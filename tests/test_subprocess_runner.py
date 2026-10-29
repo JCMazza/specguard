@@ -9,7 +9,7 @@ from specguard.infrastructure.subprocess_runner import (
     EXIT_NOT_FOUND,
     EXIT_TIMEOUT,
     SubprocessRunner,
-    _as_text,  # pyright: ignore[reportPrivateUsage]
+    read_tail,
 )
 
 
@@ -84,9 +84,26 @@ def test_empty_argv(runner: SubprocessRunner) -> None:
     assert (result.exit_code, result.stderr) == (EXIT_NOT_FOUND, "empty command")
 
 
+def test_output_is_capped_to_the_last_bytes(tmp_path: Path) -> None:
+    """Huge output keeps only its tail (bounded memory), with a truncation note."""
+    code = "print('x' * 5000 + 'END')"
+    result = SubprocessRunner(tmp_path, max_output_bytes=100).run(
+        [sys.executable, "-c", code], timeout_s=10
+    )
+    assert result.stdout.startswith("[... 4904 earlier bytes truncated ...]\n")
+    assert result.stdout.rstrip().endswith("xEND")
+
+
 @pytest.mark.parametrize(
-    ("stream", "text"), [(b"caf\xc3\xa9\xff", "caf\u00e9\ufffd"), ("s", "s"), (None, "")]
+    ("raw", "limit", "text"),
+    [
+        (b"caf\xc3\xa9\xff", 100, "caf\u00e9\ufffd"),
+        (b"", 10, ""),
+        (b"abcdef", 3, "[... 3 earlier bytes truncated ...]\ndef"),
+    ],
 )
-def test_as_text_normalises_streams(stream: str | bytes | None, text: str) -> None:
-    """Bytes are decoded as UTF-8 with replacement; str passes through; None is empty."""
-    assert _as_text(stream) == text
+def test_read_tail(tmp_path: Path, raw: bytes, limit: int, text: str) -> None:
+    """Streams decode as UTF-8 with replacement and keep only their last `limit` bytes."""
+    with (tmp_path / "stream").open("w+b") as stream:
+        stream.write(raw)
+        assert read_tail(stream, limit) == text

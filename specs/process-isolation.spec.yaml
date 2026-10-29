@@ -1,0 +1,27 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "process-isolation"
+title: "Commands are isolated: no false timeouts, no stray processes, bounded output"
+intent: "Command output goes to temp files so grandchildren holding the stream cannot fake a timeout; the whole process tree is killed on timeout and stragglers are reaped after exit; captured output keeps only the last 1 MB."
+touches:
+  - "src/specguard/infrastructure/subprocess_runner.py"
+  - "src/specguard/infrastructure/process_tree.py"
+  - "tests/test_subprocess_runner.py"
+  - "tests/test_process_tree.py"
+  - "pyproject.toml"
+  - "uv.lock"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "3f419c481837b8cb56b5de18e63e3fd102e6b0c7"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
