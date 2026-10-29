@@ -1,4 +1,4 @@
-"""Shared fixtures: real temporary git repositories with an initial commit."""
+"""Shared fixtures: real temporary git repositories, with and without an initial commit."""
 
 import subprocess
 from pathlib import Path
@@ -7,11 +7,13 @@ import pytest
 
 
 def git(cwd: Path, *args: str) -> str:
+    """Run a git command in cwd, failing the test on error, and return stdout."""
     proc = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
     return proc.stdout
 
 
 def init_repo(path: Path, *, commit: bool) -> Path:
+    """Initialise a repo with a local identity; optionally create a baseline commit."""
     git(path, "init", "-q", "-b", "main")
     git(path, "config", "user.email", "test@example.com")
     git(path, "config", "user.name", "specguard-tests")
@@ -25,11 +27,11 @@ def init_repo(path: Path, *, commit: bool) -> Path:
 
 @pytest.fixture
 def git_repo(tmp_path: Path) -> Path:
-    """A git repo whose HEAD resolves, because it has an initial commit."""
+    """Provide a git repo whose HEAD resolves, because it has an initial commit."""
     return init_repo(tmp_path, commit=True)
 
 
 @pytest.fixture
 def empty_git_repo(tmp_path: Path) -> Path:
-    """A git repo with no commits, so HEAD does not resolve."""
+    """Provide a git repo with no commits, so HEAD does not resolve."""
     return init_repo(tmp_path, commit=False)

@@ -13,6 +13,7 @@ from specguard.rules.invariant_cmd_rule import DEFAULT_TIMEOUT_S, InvariantComma
 from specguard.rules.line_limit_rule import LineLimitRule
 from specguard.rules.locked_test_rule import LockedTestRule
 from specguard.rules.touched_files_rule import TouchedFilesRule
+from specguard.services.assumption_service import AssumptionService
 from specguard.services.spec_service import SpecService
 from specguard.services.verifier_service import VerifierService
 
@@ -21,19 +22,34 @@ ROOT_ENV = "SPECGUARD_ROOT"
 
 @dataclass(frozen=True)
 class Services:
+    """The fully wired use cases that driving adapters (CLI, MCP) may call.
+
+    Attributes:
+        spec: Spec lifecycle use cases.
+        assumptions: Assumption logging use cases.
+        verifier: Verification gates.
+    """
+
     spec: SpecService
+    assumptions: AssumptionService
     verifier: VerifierService
 
 
 def project_root() -> Path:
-    """Project root for long-lived adapters: $SPECGUARD_ROOT, else the working directory."""
+    """Return $SPECGUARD_ROOT if set and non-empty, else the working directory."""
     return Path(os.environ.get(ROOT_ENV) or Path.cwd())
 
 
 def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -> Services:
-    """Wire the filesystem, git and subprocess adapters into the services."""
+    """Wire the filesystem, git and subprocess adapters into the services.
+
+    Args:
+        root: Project root that specs, git and invariant commands operate in.
+        invariant_timeout_s: Per-invariant command timeout.
+    """
     repo = FsSpecRepository(root)
     runner = SubprocessRunner(root.resolve())
+    # Report order: cheap static gates first, the expensive command gate last.
     rules: tuple[VerificationRulePort, ...] = (
         LineLimitRule(),
         TouchedFilesRule(),
@@ -43,5 +59,6 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     )
     return Services(
         spec=SpecService(repo),
+        assumptions=AssumptionService(repo),
         verifier=VerifierService(repo, GitChangeSet(runner), rules),
     )

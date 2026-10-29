@@ -17,6 +17,7 @@ STUBS = {
 
 @pytest.mark.parametrize("source", STUBS.values(), ids=STUBS.keys())
 def test_detects_stub_bodies(source: str) -> None:
+    """Every placeholder-only body shape is reported exactly once."""
     findings = python_stubs(source)
     assert len(findings) == 1
     assert "stub body" in findings[0]
@@ -27,6 +28,7 @@ def test_detects_stub_bodies(source: str) -> None:
     ["raise NotImplementedError\n", "raise NotImplementedError('soon')\n"],
 )
 def test_detects_not_implemented(source: str) -> None:
+    """NotImplementedError is flagged whether raised as a class or an instance."""
     assert python_stubs(source) == ["line 1: raises NotImplementedError"]
 
 
@@ -45,18 +47,22 @@ EXEMPT = {
 
 @pytest.mark.parametrize("source", EXEMPT.values(), ids=EXEMPT.keys())
 def test_does_not_flag_legitimate_code(source: str) -> None:
+    """Protocols, abstract/overload signatures and non-function `pass` are not slop."""
     assert python_stubs(source) == []
 
 
 def test_comment_markers_ignore_strings_and_substrings() -> None:
+    """Markers count only in comments and only as whole words."""
     source = 'MSG = "TODO in a string"\n# TODOS is not a marker\nx = 1  # FIXME: real\n'
     assert python_comment_markers(source) == ["line 3: # FIXME: real"]
 
 
 @pytest.mark.parametrize("marker", ["TODO", "FIXME", "XXX", "HACK"])
 def test_text_markers_cover_all_marker_words(marker: str) -> None:
+    """Every marker word is detected in plain text, with the line trimmed."""
     assert text_markers(f"ok\n  {marker}: later  \n") == [f"line 2: {marker}: later"]
 
 
 def test_text_markers_empty_input() -> None:
+    """Empty files produce no findings."""
     assert text_markers("") == []

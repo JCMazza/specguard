@@ -1,4 +1,8 @@
-"""Rich renderers for domain models. Presentation only: no routing, no business rules."""
+"""Rich renderers for domain models. Presentation only: no routing, no business rules.
+
+User- and agent-supplied strings are wrapped in Text so that '[...]' in file
+contents or assumptions is printed literally instead of parsed as Rich markup.
+"""
 
 from collections.abc import Sequence
 
@@ -7,7 +11,8 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from specguard.domain.models import Assumption, LoadedSpec, RuleStatus, VerificationReport
+from specguard.domain.models import Assumption, LoadedSpec
+from specguard.domain.results import RuleStatus, VerificationReport
 
 _STATUS: dict[RuleStatus, tuple[str, str]] = {
     RuleStatus.PASS: ("PASS", "bold green"),
@@ -21,7 +26,7 @@ _VERDICT: dict[bool, Text] = {
 
 
 def render_report(console: Console, report: VerificationReport, *, as_json: bool) -> None:
-    """Print the scorecard, or the raw JSON report for machine consumers."""
+    """Print the scorecard table and verdict, or the raw JSON report for machines."""
     if as_json:
         console.print_json(report.model_dump_json())
         return
@@ -51,7 +56,7 @@ def render_spec(console: Console, loaded: LoadedSpec) -> None:
 
 
 def render_assumptions(console: Console, assumptions: Sequence[Assumption]) -> None:
-    """Print logged assumptions, oldest first."""
+    """Print logged assumptions oldest first, or a note when there are none."""
     if not assumptions:
         console.print("No assumptions logged.")
         return
@@ -64,5 +69,5 @@ def render_assumptions(console: Console, assumptions: Sequence[Assumption]) -> N
 
 
 def render_error(console: Console, error: Exception) -> None:
-    """Print an expected failure without a traceback."""
+    """Print an expected failure as one red line, without a traceback."""
     console.print(Text(f"error: {error}", style="bold red"))

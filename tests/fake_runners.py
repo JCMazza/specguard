@@ -1,0 +1,33 @@
+"""In-memory fakes for the command-runner and change-set ports. No unittest.mock."""
+
+from collections.abc import Sequence
+
+from specguard.domain.results import CommandResult
+
+
+class FakeCommandRunner:
+    """Returns scripted results keyed by argv (success by default) and records calls."""
+
+    def __init__(self, results: dict[tuple[str, ...], CommandResult] | None = None) -> None:
+        """Script results for specific argv tuples."""
+        self.results: dict[tuple[str, ...], CommandResult] = dict(results or {})
+        self.calls: list[tuple[tuple[str, ...], float]] = []
+
+    def run(self, argv: Sequence[str], timeout_s: float) -> CommandResult:
+        """Record the call and return the scripted result, or exit 0."""
+        self.calls.append((tuple(argv), timeout_s))
+        return self.results.get(tuple(argv), CommandResult(exit_code=0))
+
+
+class FakeChangeSet:
+    """Returns a fixed change set and records the base refs it was asked about."""
+
+    def __init__(self, files: Sequence[str] = ()) -> None:
+        """Configure the files every query reports as changed."""
+        self.files = tuple(files)
+        self.refs: list[str] = []
+
+    def changed_files(self, base_ref: str) -> tuple[str, ...]:
+        """Record base_ref and return the configured files."""
+        self.refs.append(base_ref)
+        return self.files

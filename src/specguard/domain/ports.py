@@ -1,16 +1,15 @@
-"""Hexagonal ports. Every boundary is a typing.Protocol; adapters implement them."""
+"""Hexagonal ports: every boundary is a typing.Protocol that adapters implement.
+
+Methods are marked abstract so pyright accepts docstring-only bodies without the
+`...` placeholder that the project's anti-slop law forbids.
+"""
 
 from abc import abstractmethod
 from collections.abc import Sequence
 from typing import Protocol
 
-from specguard.domain.models import (
-    Assumption,
-    CommandResult,
-    LoadedSpec,
-    RuleResult,
-    VerificationContext,
-)
+from specguard.domain.models import Assumption, LoadedSpec
+from specguard.domain.results import CommandResult, RuleResult, VerificationContext
 
 
 class SpecRepositoryPort(Protocol):
@@ -18,19 +17,44 @@ class SpecRepositoryPort(Protocol):
 
     @abstractmethod
     def load_active(self) -> LoadedSpec:
-        """Return the active spec or raise NoActiveSpecError."""
+        """Load and validate the active spec.
+
+        Raises:
+            NoActiveSpecError: No spec has been activated.
+            SpecNotFoundError: The active spec file is missing.
+            SpecValidationError: The spec file is malformed or invalid.
+        """
 
     @abstractmethod
     def save_spec(self, spec_id: str, content: str) -> str:
-        """Persist raw spec text and return its project-relative path."""
+        """Persist raw spec text without overwriting an existing spec.
+
+        Args:
+            spec_id: Slug used to name the file.
+            content: Raw spec text.
+
+        Returns:
+            The project-relative path the spec was written to.
+        """
 
     @abstractmethod
     def set_active(self, spec_path: str) -> None:
-        """Mark the spec at spec_path as the active contract."""
+        """Mark the spec at spec_path as the active contract.
+
+        Args:
+            spec_path: Project-relative path of an existing spec file.
+        """
 
     @abstractmethod
     def read_file(self, rel_path: str) -> str | None:
-        """Return a project file's text, or None if it is absent or unreadable."""
+        """Read a project file as text.
+
+        Args:
+            rel_path: Project-relative path.
+
+        Returns:
+            The file's text, or None if it is absent, unreadable or outside the project.
+        """
 
     @abstractmethod
     def append_assumption(self, assumption: Assumption) -> None:
@@ -59,7 +83,12 @@ class CommandRunnerPort(Protocol):
 
     @abstractmethod
     def run(self, argv: Sequence[str], timeout_s: float) -> CommandResult:
-        """Execute argv and return its result; never raises for a failing command."""
+        """Execute argv and capture its outcome; never raises for a failing command.
+
+        Args:
+            argv: Program followed by its arguments.
+            timeout_s: Seconds before the process is killed.
+        """
 
 
 class ChangeSetPort(Protocol):
@@ -67,4 +96,8 @@ class ChangeSetPort(Protocol):
 
     @abstractmethod
     def changed_files(self, base_ref: str) -> tuple[str, ...]:
-        """Return posix-style project-relative paths changed since base_ref."""
+        """Return sorted posix-style project-relative paths changed since base_ref.
+
+        Raises:
+            CommandExecutionError: base_ref does not resolve or the VCS call fails.
+        """

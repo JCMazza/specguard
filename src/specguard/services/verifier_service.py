@@ -3,14 +3,14 @@
 import logging
 from collections.abc import Sequence
 
-from specguard.domain.models import (
-    Mode,
+from specguard.domain.models import Mode
+from specguard.domain.ports import ChangeSetPort, SpecRepositoryPort, VerificationRulePort
+from specguard.domain.results import (
     RuleResult,
     RuleStatus,
     VerificationContext,
     VerificationReport,
 )
-from specguard.domain.ports import ChangeSetPort, SpecRepositoryPort, VerificationRulePort
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +24,16 @@ class VerifierService:
         changes: ChangeSetPort,
         rules: Sequence[VerificationRulePort],
     ) -> None:
+        """Create the service.
+
+        Args:
+            repo: Source of the active spec.
+            changes: Reports files changed since the spec's base ref.
+            rules: Strategies to run, in report order.
+
+        Raises:
+            ValueError: rules is empty (a verifier that checks nothing always passes).
+        """
         if not rules:
             msg = "VerifierService requires at least one verification rule."
             raise ValueError(msg)
@@ -32,6 +42,11 @@ class VerifierService:
         self._rules = tuple(rules)
 
     def verify(self, mode: Mode) -> VerificationReport:
+        """Verify the working tree against the active spec.
+
+        Raises:
+            SpecGuardError: The spec cannot be loaded or the change set cannot be read.
+        """
         loaded = self._repo.load_active()
         changed = self._changes.changed_files(loaded.spec.base_ref)
         ctx = VerificationContext(loaded=loaded, changed_files=changed, mode=mode)
@@ -41,9 +56,12 @@ class VerifierService:
         return report
 
     def _evaluate(self, rule: VerificationRulePort, ctx: VerificationContext) -> RuleResult:
+        """Run one rule, converting any crash into a FAIL result."""
         try:
             result = rule.evaluate(ctx)
         except Exception as exc:
+            # Fail closed: a broken gate must never let an implementation through,
+            # and one broken gate must not hide the verdicts of the others.
             logger.exception("Rule %s crashed; failing closed", rule.rule_id)
             return RuleResult(
                 rule_id=rule.rule_id,

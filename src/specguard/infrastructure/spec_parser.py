@@ -16,10 +16,12 @@ Loader = Callable[[str], object]
 
 
 def _load_yaml(text: str) -> object:
+    """Decode YAML safely (no arbitrary object construction)."""
     loaded: object = yaml.safe_load(text)
     return loaded
 
 
+# Strategy table keyed by lowercase suffix; adding a format is one entry here.
 _LOADERS: dict[str, Loader] = {
     ".yaml": _load_yaml,
     ".yml": _load_yaml,
@@ -28,12 +30,35 @@ _LOADERS: dict[str, Loader] = {
 SUPPORTED_SUFFIXES = tuple(_LOADERS)
 
 
-def parse_spec(text: str, suffix: str, source: str) -> AtomicSpec:
-    """Decode text with the loader for suffix and validate it as an AtomicSpec."""
+def _loader_for(suffix: str, source: str) -> Loader:
+    """Return the loader registered for suffix, or raise naming the supported formats."""
     loader = _LOADERS.get(suffix.lower())
     if loader is None:
         msg = f"{source}: unsupported spec format '{suffix}' (use {', '.join(_LOADERS)})"
         raise SpecValidationError(msg)
+    return loader
+
+
+def _describe(exc: ValidationError) -> str:
+    """Flatten Pydantic's nested errors into "field.path: message" pairs."""
+    return "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
+
+
+def parse_spec(text: str, suffix: str, source: str) -> AtomicSpec:
+    """Decode text with the loader for suffix and validate it as an AtomicSpec.
+
+    Args:
+        text: Raw file contents.
+        suffix: File suffix such as '.yaml' or '.toml' (case-insensitive).
+        source: Label used in error messages, usually the file path.
+
+    Returns:
+        The validated spec.
+
+    Raises:
+        SpecValidationError: Unsupported format, malformed document or schema errors.
+    """
+    loader = _loader_for(suffix, source)
     try:
         return AtomicSpec.model_validate(loader(text))
     except (yaml.YAMLError, tomllib.TOMLDecodeError) as exc:
@@ -41,6 +66,5 @@ def parse_spec(text: str, suffix: str, source: str) -> AtomicSpec:
         msg = f"{source}: malformed {suffix} - {exc}"
         raise SpecValidationError(msg) from exc
     except ValidationError as exc:
-        errors = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
-        msg = f"{source}: invalid spec - {errors}"
+        msg = f"{source}: invalid spec - {_describe(exc)}"
         raise SpecValidationError(msg) from exc

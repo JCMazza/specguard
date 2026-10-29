@@ -1,14 +1,9 @@
-"""Builders for valid domain objects used across tests."""
+"""Builders for valid domain objects, so each test states only what it cares about."""
 
 from collections.abc import Sequence
 
-from specguard.domain.models import (
-    AtomicSpec,
-    Invariant,
-    LoadedSpec,
-    Mode,
-    VerificationContext,
-)
+from specguard.domain.models import AtomicSpec, Invariant, LoadedSpec, Mode
+from specguard.domain.results import VerificationContext
 
 SPEC_PATH = "specs/demo.spec.yaml"
 
@@ -18,6 +13,7 @@ def make_spec(
     invariants: Sequence[Invariant] = (),
     spec_id: str = "demo",
 ) -> AtomicSpec:
+    """Build a valid spec that touches src/app.py and declares no invariants by default."""
     return AtomicSpec(
         id=spec_id,
         title="Demo",
@@ -28,6 +24,7 @@ def make_spec(
 
 
 def make_loaded(spec: AtomicSpec | None = None, line_count: int = 10) -> LoadedSpec:
+    """Wrap a spec (default: make_spec()) as if loaded from SPEC_PATH."""
     return LoadedSpec(spec=spec or make_spec(), path=SPEC_PATH, line_count=line_count)
 
 
@@ -37,5 +34,6 @@ def make_ctx(
     mode: Mode = Mode.IMPLEMENTATION,
     line_count: int = 10,
 ) -> VerificationContext:
+    """Build a verification context for rule tests."""
     loaded = make_loaded(spec, line_count)
     return VerificationContext(loaded=loaded, changed_files=tuple(changed), mode=mode)

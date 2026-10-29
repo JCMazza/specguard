@@ -38,8 +38,11 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = [
     "E", "F", "W", "I", "N", "UP", "B", "C90", "ANN", "PL", "SIM",
-    "RUF", "PTH", "S", "T20", "FIX", "TD", "ERA",
+    "RUF", "PTH", "S", "T20", "FIX", "TD", "ERA", "D",
 ]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.lint.mccabe]
 max-complexity = 6
