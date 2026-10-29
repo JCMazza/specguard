@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
+[Semantic Versioning](https://semver.org/).
+
+## [0.2.0] - 2026-10-29
+
+### Added
+- `init --base REF`: the starting commit is resolved to a full sha and pinned as
+  `base_ref`, so work an agent commits stays visible to every gate.
+- Optional per-spec `policy` block: `require_tests`, `max_changed_files`,
+  `max_diff_lines`, `locked_patterns`. `init` writes the defaults.
+- `tests-added` gate: passes when a test file gained lines; warns otherwise, or
+  fails when `policy.require_tests` is set.
+- `diff-budget` gate: fails when changed files or added + deleted lines exceed the
+  policy limits (untracked files are measured from disk).
+- Cross-platform CI (Ubuntu, Windows, macOS × Python 3.12, 3.13) and a PyPI
+  release workflow using trusted publishing.
+- Docstrings on every module, class and function, enforced by ruff pydocstyle and
+  an architecture test.
+- Dogfood specs under `specs/`: specguard verifies its own changes.
+
+### Changed
+- `locked-tests` reads its patterns from the spec's policy (empty list opts out).
+- Change detection uses NUL-delimited `git diff --numstat --no-renames`, so paths
+  with tabs, newlines or quotes are handled and renames show as delete + add.
+- Assumption use cases moved from `SpecService` to `AssumptionService`.
+
+### Fixed
+- Subprocess output is decoded as UTF-8 instead of the locale codec, which
+  garbled non-ASCII paths on Windows.
+- `init` in a repository without commits now fails with guidance before writing
+  anything (previously the error only surfaced at `check`).
+
+## [0.1.0] - 2026-10-29
+
+### Added
+- Atomic `.spec.yaml` / `.spec.toml` contracts capped at 50 lines.
+- Gates: `line-limit`, `touched-files`, `anti-slop`, `locked-tests`, `invariants`.
+- Typer + Rich CLI (`init`, `use`, `show`, `check`, `assumptions`) and a FastMCP
+  server (`get_active_spec`, `log_assumption`, `verify_implementation`).
+
+[0.2.0]: https://github.com/JCMazza/specguard/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/JCMazza/specguard/releases/tag/v0.1.0

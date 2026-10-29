@@ -1,10 +1,28 @@
 [project]
 name = "specguard"
-version = "0.1.0"
+version = "0.2.0"
 description = "Agent-agnostic Spec-Driven Development referee: atomic specs, anti-slop verification, CLI + MCP."
 readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "JCMazza" }]
 requires-python = ">=3.12"
+keywords = [
+    "spec-driven-development", "ai-agents", "coding-agents", "mcp",
+    "verification", "code-quality", "claude-code", "cursor",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
 dependencies = [
     "pydantic>=2.9",
     "typer>=0.12",
@@ -12,6 +30,11 @@ dependencies = [
     "fastmcp>=2.3",
     "pyyaml>=6.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/JCMazza/specguard"
+Issues = "https://github.com/JCMazza/specguard/issues"
+Changelog = "https://github.com/JCMazza/specguard/blob/main/CHANGELOG.md"
 
 [project.scripts]
 specguard = "specguard.adapters.cli:app"
