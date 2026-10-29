@@ -5,10 +5,10 @@ import os
 from pathlib import Path
 
 from specguard.domain.system_ports import CommandRunnerPort
+from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, git_argv
 
 logger = logging.getLogger(__name__)
 
-GIT_TIMEOUT_S = 30.0
 MAX_FILES = 5000
 # Directories that never hold the code a task is about (vendored, generated, caches).
 SKIP_DIRS = frozenset({"node_modules", "__pycache__", "venv", "dist", "build", "target"})
@@ -38,10 +38,10 @@ class GitRepoScanner:
         self._timeout_s = timeout_s
         self._max_files = max_files
 
-    def list_tracked_files(self) -> tuple[str, ...]:
+    def list_files(self) -> tuple[str, ...]:
         """Return tracked plus untracked, non-ignored files (see RepoScannerPort)."""
-        argv = ("git", "-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others")
-        result = self._runner.run((*argv, "--exclude-standard"), self._timeout_s)
+        argv = git_argv("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        result = self._runner.run(argv, self._timeout_s)
         if result.ok:
             return tuple(sorted(set(filter(None, result.stdout.split("\0")))))
         logger.info("git ls-files failed (%s); walking %s", result.stderr.strip(), self._root)

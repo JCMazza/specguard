@@ -10,6 +10,7 @@ from enum import StrEnum
 from pydantic import Field
 
 from specguard.domain.base import FrozenModel
+from specguard.domain.conventions import SLUG_PATTERN
 from specguard.domain.invariant import Invariant
 from specguard.domain.policy import Policy
 
@@ -39,7 +40,7 @@ class AtomicSpec(FrozenModel):
         policy: Optional gate settings; defaults are lenient.
     """
 
-    id: str = Field(min_length=1, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    id: str = Field(min_length=1, pattern=SLUG_PATTERN)
     title: str = Field(min_length=1)
     intent: str = Field(min_length=1)
     touches: tuple[str, ...] = Field(min_length=1)

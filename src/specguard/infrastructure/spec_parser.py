@@ -67,7 +67,7 @@ def _loader_for(suffix: str, source: str) -> Loader:
     """Return the loader registered for suffix, or raise naming the supported formats."""
     loader = _LOADERS.get(suffix.lower())
     if loader is None:
-        msg = f"{source}: unsupported spec format '{suffix}' (use {', '.join(_LOADERS)})"
+        msg = f"{source}: unsupported spec format '{suffix}' (use {', '.join(SUPPORTED_SUFFIXES)})"
         raise SpecValidationError(msg)
     return loader
 

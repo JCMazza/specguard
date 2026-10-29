@@ -7,6 +7,7 @@ from tokenize import TokenError
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.rules.markdown_markers import markdown_markers
+from specguard.rules.result import result
 from specguard.rules.slop_detectors import python_comment_markers, python_stubs, text_markers
 
 Detector = Callable[[str], list[str]]
@@ -60,13 +61,9 @@ class AntiSlopRule:
         """Scan every declared file and collect findings prefixed with its path."""
         findings = [f for path in ctx.loaded.spec.touches for f in self._scan(path)]
         if findings:
-            return RuleResult(
-                rule_id=self.rule_id,
-                status=RuleStatus.FAIL,
-                message=f"{len(findings)} unfinished-work signal(s) found.",
-                findings=tuple(findings),
-            )
-        return RuleResult(rule_id=self.rule_id, status=RuleStatus.PASS, message="No slop detected.")
+            message = f"{len(findings)} unfinished-work signal(s) found."
+            return result(self.rule_id, RuleStatus.FAIL, message, findings)
+        return result(self.rule_id, RuleStatus.PASS, "No slop detected.")
 
     def _scan(self, path: str) -> list[str]:
         """Scan one file; a declared file that cannot be read cannot be verified, so it fails."""

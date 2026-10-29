@@ -35,7 +35,7 @@ def _call(tool: str, arguments: dict[str, object] | None = None) -> dict[str, ob
     return asyncio.run(go())
 
 
-def test_lists_exactly_three_tools() -> None:
+def test_lists_exactly_five_tools() -> None:
     """The server advertises exactly the three documented tools."""
 
     async def names() -> set[str]:

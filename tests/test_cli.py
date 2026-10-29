@@ -71,6 +71,15 @@ def test_assumptions_add_and_list(git_repo: Path) -> None:
     assert "Ints only" in run_cli(git_repo, "assumptions")[1]
 
 
+def test_assumptions_all_lists_every_spec(git_repo: Path) -> None:
+    """--all shows assumptions logged against earlier specs too."""
+    init_committed_spec(git_repo)
+    run_cli(git_repo, "assumptions", "--add", "from calc")
+    run_cli(git_repo, "init", "other", "-t", "other.py")
+    assert "from calc" not in run_cli(git_repo, "assumptions")[1]
+    assert "from calc" in run_cli(git_repo, "assumptions", "--all")[1]
+
+
 def test_use_and_show(git_repo: Path) -> None:
     """A hand-written TOML spec can be activated with `use` and displayed with `show`."""
     spec = 'id = "t"\ntitle = "Toml spec"\nintent = "I"\ntouches = ["a.py"]\n'

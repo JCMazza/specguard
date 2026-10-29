@@ -3,6 +3,7 @@
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.results import FileChange, RuleResult, RuleStatus, VerificationContext
 from specguard.rules.paths import is_bookkeeping
+from specguard.rules.result import result
 
 
 class DiffBudgetRule:
@@ -37,10 +38,12 @@ class DiffBudgetRule:
         ]
         summary = f"{files} file(s), {lines} line(s)"
         if breaches:
-            return self._result(RuleStatus.FAIL, f"Diff exceeds budget ({summary}).", breaches)
+            return result(
+                self.rule_id, RuleStatus.FAIL, f"Diff exceeds budget ({summary}).", breaches
+            )
         declared = any(cap is not None for _, _, cap in limits)
         message = f"Within budget ({summary})." if declared else f"No budget declared ({summary})."
-        return self._result(RuleStatus.PASS, message, [])
+        return result(self.rule_id, RuleStatus.PASS, message, [])
 
     def _size(self, change: FileChange) -> int:
         """Lines changed; untracked files count every line they contain."""
@@ -48,9 +51,3 @@ class DiffBudgetRule:
             return change.added + change.deleted
         text = self._reader.read_file(change.path)
         return len(text.splitlines()) if text is not None else 0
-
-    def _result(self, status: RuleStatus, message: str, findings: list[str]) -> RuleResult:
-        """Build a RuleResult for this rule."""
-        return RuleResult(
-            rule_id=self.rule_id, status=status, message=message, findings=tuple(findings)
-        )

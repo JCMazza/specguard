@@ -68,7 +68,7 @@ class FramingService:
         """Score every eligible file; skip the scan entirely when there is nothing to match."""
         if not keywords:
             return ()
-        files = self._scanner.list_tracked_files()
+        files = self._scanner.list_files()
         paths = [p for p in files if not (is_contract(p) or is_state(p))]
         readable = read_budget(paths, keywords, self._max_source_files)
         sources = (

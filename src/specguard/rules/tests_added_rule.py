@@ -7,6 +7,7 @@ from specguard.domain.conventions import is_code, is_contract
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.results import FileChange, RuleResult, RuleStatus, VerificationContext
 from specguard.rules.paths import normalize
+from specguard.rules.result import result
 
 TEST_NAME_PATTERNS = ("test_*.py", "*_test.py", "*_test.go", "*.test.*", "*.spec.*", "*_spec.rb")
 TEST_DIRS = frozenset({"tests", "test", "__tests__", "spec"})
@@ -48,15 +49,9 @@ class TestsAddedRule:
         grown = sorted(c.path for c in ctx.diff if is_test_path(c.path) and self._gained(c))
         if grown:
             message = f"{len(grown)} test file(s) added or extended."
-            return RuleResult(
-                rule_id=self.rule_id, status=RuleStatus.PASS, message=message, findings=tuple(grown)
-            )
-        strict = ctx.loaded.spec.policy.require_tests
-        return RuleResult(
-            rule_id=self.rule_id,
-            status=RuleStatus.FAIL if strict else RuleStatus.WARN,
-            message="No test file gained lines; the change is unproven.",
-        )
+            return result(self.rule_id, RuleStatus.PASS, message, grown)
+        status = RuleStatus.FAIL if ctx.loaded.spec.policy.require_tests else RuleStatus.WARN
+        return result(self.rule_id, status, "No test file gained lines; the change is unproven.")
 
     def _gained(self, change: FileChange) -> bool:
         """Tracked files need added lines; new files need non-blank content."""

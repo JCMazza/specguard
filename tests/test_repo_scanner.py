@@ -3,15 +3,13 @@
 from pathlib import Path
 
 from specguard.domain.results import CommandResult
+from specguard.infrastructure.git_cli import git_argv
 from specguard.infrastructure.repo_scanner import GitRepoScanner
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from tests.conftest import git
 from tests.fake_runners import FakeCommandRunner
 
-LS_FILES = (
-    "git", "-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others",
-    "--exclude-standard",
-)  # fmt: skip
+LS_FILES = git_argv("ls-files", "-z", "--cached", "--others", "--exclude-standard")
 
 
 def _write(root: Path, *paths: str) -> None:
@@ -28,7 +26,7 @@ def test_git_lists_tracked_and_untracked_but_not_ignored(git_repo: Path) -> None
     (git_repo / ".gitignore").write_text("*.log\n", encoding="utf-8")
     git(git_repo, "add", ".gitignore")
     scanner = GitRepoScanner(SubprocessRunner(git_repo), git_repo)
-    assert scanner.list_tracked_files() == (".gitignore", "README.md", "src/cart.py")
+    assert scanner.list_files() == (".gitignore", "README.md", "src/cart.py")
 
 
 def test_walk_fallback_skips_hidden_and_vendored_paths(tmp_path: Path) -> None:
@@ -44,15 +42,15 @@ def test_walk_fallback_skips_hidden_and_vendored_paths(tmp_path: Path) -> None:
         "README.md",
     )
     scanner = GitRepoScanner(SubprocessRunner(tmp_path), tmp_path)
-    assert scanner.list_tracked_files() == ("README.md", "src/a.py", "src/b.py")
+    assert scanner.list_files() == ("README.md", "src/a.py", "src/b.py")
 
 
 def test_walk_fallback_cap_is_deterministic(tmp_path: Path) -> None:
     """The cap stops the walk early yet always returns the same first files."""
     _write(tmp_path, *(f"d{i}/f{j}.py" for i in range(3) for j in range(3)))
     failing = FakeCommandRunner({LS_FILES: CommandResult(exit_code=128, stderr="not a repo")})
-    first = GitRepoScanner(failing, tmp_path, max_files=4).list_tracked_files()
-    again = GitRepoScanner(failing, tmp_path, max_files=4).list_tracked_files()
+    first = GitRepoScanner(failing, tmp_path, max_files=4).list_files()
+    again = GitRepoScanner(failing, tmp_path, max_files=4).list_files()
     assert first == again == ("d0/f0.py", "d0/f1.py", "d0/f2.py", "d1/f0.py")
 
 
@@ -60,5 +58,5 @@ def test_git_listing_is_complete_sorted_and_deduplicated(tmp_path: Path) -> None
     """Git listings are never truncated: an alphabetical cut-off hid late files from framing."""
     listing = "c.py\0a.py\0b.py\0a.py\0"
     runner = FakeCommandRunner({LS_FILES: CommandResult(exit_code=0, stdout=listing)})
-    files = GitRepoScanner(runner, tmp_path, max_files=2).list_tracked_files()
+    files = GitRepoScanner(runner, tmp_path, max_files=2).list_files()
     assert files == ("a.py", "b.py", "c.py")

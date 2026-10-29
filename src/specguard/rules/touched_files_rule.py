@@ -2,6 +2,7 @@
 
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.rules.paths import is_bookkeeping, normalize
+from specguard.rules.result import result
 
 
 class TouchedFilesRule:
@@ -18,15 +19,15 @@ class TouchedFilesRule:
         changed = {normalize(p) for p in ctx.changed_files}
         missing = sorted(declared - changed)
         if missing:
-            return self._result(RuleStatus.FAIL, "Declared files were not modified.", missing)
+            return result(
+                self.rule_id, RuleStatus.FAIL, "Declared files were not modified.", missing
+            )
         spec_path = ctx.loaded.path
         undeclared = sorted(p for p in changed - declared if not is_bookkeeping(p, spec_path))
         if undeclared:
-            return self._result(RuleStatus.WARN, "Files changed outside spec scope.", undeclared)
-        return self._result(RuleStatus.PASS, f"All {len(declared)} declared files modified.", [])
-
-    def _result(self, status: RuleStatus, message: str, findings: list[str]) -> RuleResult:
-        """Build a RuleResult for this rule."""
-        return RuleResult(
-            rule_id=self.rule_id, status=status, message=message, findings=tuple(findings)
+            return result(
+                self.rule_id, RuleStatus.WARN, "Files changed outside spec scope.", undeclared
+            )
+        return result(
+            self.rule_id, RuleStatus.PASS, f"All {len(declared)} declared files modified.", []
         )

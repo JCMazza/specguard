@@ -50,5 +50,5 @@ class RepoScannerPort(Protocol):
     """Lists the project's files so prompts can be grounded in real code."""
 
     @abstractmethod
-    def list_tracked_files(self) -> tuple[str, ...]:
-        """Return sorted posix-style project-relative paths, excluding ignored files."""
+    def list_files(self) -> tuple[str, ...]:
+        """Return sorted project-relative paths: tracked and untracked, never ignored ones."""

@@ -1,0 +1,45 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "structure-cleanup"
+title: "One way to do each thing: no duplicated helpers or misleading names"
+intent: "Rules build verdicts through one helper; git argv and timeout live in one module; the slug pattern has one source; the scanner port is named list_files; parser errors list SUPPORTED_SUFFIXES; assumptions --all lists every spec's history; test names match what they assert."
+touches:
+  - "src/specguard/rules/result.py"
+  - "src/specguard/rules/anti_slop_rule.py"
+  - "src/specguard/rules/diff_budget_rule.py"
+  - "src/specguard/rules/invariant_cmd_rule.py"
+  - "src/specguard/rules/line_limit_rule.py"
+  - "src/specguard/rules/locked_test_rule.py"
+  - "src/specguard/rules/spec_integrity_rule.py"
+  - "src/specguard/rules/tests_added_rule.py"
+  - "src/specguard/rules/touched_files_rule.py"
+  - "src/specguard/infrastructure/git_cli.py"
+  - "src/specguard/infrastructure/git_changes.py"
+  - "src/specguard/infrastructure/repo_scanner.py"
+  - "src/specguard/infrastructure/spec_parser.py"
+  - "src/specguard/domain/conventions.py"
+  - "src/specguard/domain/models.py"
+  - "src/specguard/domain/framing.py"
+  - "src/specguard/domain/system_ports.py"
+  - "src/specguard/services/framing_service.py"
+  - "src/specguard/adapters/cli.py"
+  - "tests/fake_runners.py"
+  - "tests/test_repo_scanner.py"
+  - "tests/test_git_changes_errors.py"
+  - "tests/test_mcp_server.py"
+  - "tests/test_cli.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "b4f4651f584eb00e9a90f8d0d416dc29d1618944"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

@@ -5,10 +5,9 @@ import logging
 from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import FileChange
 from specguard.domain.system_ports import CommandRunnerPort
+from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, git_argv
 
 logger = logging.getLogger(__name__)
-
-GIT_TIMEOUT_S = 30.0
 
 
 def _count(field: str) -> int:
@@ -96,8 +95,7 @@ class GitChangeSet:
 
     def _git(self, *args: str) -> str:
         """Run a git subcommand and return stdout, raising on any failure."""
-        # quotepath=off keeps non-ASCII paths readable instead of octal-escaped.
-        result = self._runner.run(("git", "-c", "core.quotepath=off", *args), self._timeout_s)
+        result = self._runner.run(git_argv(*args), self._timeout_s)
         if not result.ok:
             detail = "timed out" if result.timed_out else result.stderr.strip()
             msg = f"git {args[0]} failed: {detail}"

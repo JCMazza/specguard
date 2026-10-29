@@ -3,6 +3,8 @@
 from fnmatch import fnmatch
 from pathlib import PurePosixPath
 
+# Spec ids and frame slugs: lowercase words joined by '-' or '_', safe as file names.
+SLUG_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"
 STATE_DIR = ".specguard"
 SPEC_DIR = "specs"
 CONTRACT_PATTERNS = ("*.spec.yaml", "*.spec.yml", "*.spec.toml")

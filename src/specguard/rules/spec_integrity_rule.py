@@ -2,6 +2,7 @@
 
 from specguard.domain.models import Mode
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
+from specguard.rules.result import result
 
 UNAPPROVED = (
     "Spec is not approved: it was proposed by an agent or edited since approval. "
@@ -21,9 +22,7 @@ class SpecIntegrityRule:
         """Compare the spec's fingerprint with the human-approved one."""
         if ctx.approved:
             message = "Spec matches the version a human approved."
-            return RuleResult(rule_id=self.rule_id, status=RuleStatus.PASS, message=message)
+            return result(self.rule_id, RuleStatus.PASS, message)
         # While authoring, humans are still shaping the contract: flag it, don't block.
         status = RuleStatus.FAIL if ctx.mode is Mode.IMPLEMENTATION else RuleStatus.WARN
-        return RuleResult(
-            rule_id=self.rule_id, status=status, message=UNAPPROVED, findings=(ctx.loaded.path,)
-        )
+        return result(self.rule_id, status, UNAPPROVED, [ctx.loaded.path])

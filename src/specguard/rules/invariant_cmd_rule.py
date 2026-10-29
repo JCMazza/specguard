@@ -1,8 +1,11 @@
 """Executes the deterministic command bound to each spec invariant."""
 
+from collections.abc import Sequence
+
 from specguard.domain.models import Invariant
 from specguard.domain.results import CommandResult, RuleResult, RuleStatus, VerificationContext
 from specguard.domain.system_ports import CommandRunnerPort
+from specguard.rules.result import result
 
 DEFAULT_TIMEOUT_S = 300.0
 
@@ -40,21 +43,20 @@ class InvariantCommandRule:
         if invariants and not ctx.approved:
             # Commands written by an agent must never run until a human has seen them.
             message = "Invariant commands not run: spec is not approved (`specguard approve`)."
-            return self._result(RuleStatus.FAIL, message, [inv.command for inv in invariants])
+            return result(self.rule_id, RuleStatus.FAIL, message, [i.command for i in invariants])
         if not invariants:
             # A spec with nothing to prove is suspicious but not, by itself, a failure.
-            return self._result(RuleStatus.WARN, "No invariants declared; nothing proven.", [])
-        failures = [
-            _describe_failure(inv, result)
-            for inv in invariants
-            if not (result := self._runner.run(inv.argv, self._timeout_s)).ok
-        ]
+            return result(self.rule_id, RuleStatus.WARN, "No invariants declared; nothing proven.")
+        failures = self._failures(invariants)
         if failures:
-            return self._result(RuleStatus.FAIL, f"{len(failures)} invariant(s) failed.", failures)
-        return self._result(RuleStatus.PASS, f"All {len(invariants)} invariant(s) hold.", [])
+            message = f"{len(failures)} invariant(s) failed."
+            return result(self.rule_id, RuleStatus.FAIL, message, failures)
+        return result(self.rule_id, RuleStatus.PASS, f"All {len(invariants)} invariant(s) hold.")
 
-    def _result(self, status: RuleStatus, message: str, findings: list[str]) -> RuleResult:
-        """Build a RuleResult for this rule."""
-        return RuleResult(
-            rule_id=self.rule_id, status=status, message=message, findings=tuple(findings)
-        )
+    def _failures(self, invariants: Sequence[Invariant]) -> list[str]:
+        """Run each invariant command and describe the ones that did not succeed."""
+        return [
+            _describe_failure(inv, outcome)
+            for inv in invariants
+            if not (outcome := self._runner.run(inv.argv, self._timeout_s)).ok
+        ]

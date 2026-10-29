@@ -70,12 +70,14 @@ def check(
 def assumptions(
     ctx: typer.Context,
     add: Annotated[str | None, typer.Option("--add", "-a", help="Log a new assumption.")] = None,
+    every: Annotated[bool, typer.Option("--all", help="List every spec's assumptions.")] = False,
 ) -> None:
-    """List assumptions for the active spec, or log one with --add first."""
+    """List assumptions for the active spec (or --all), optionally logging one with --add."""
     service = services_for(ctx).assumptions
     if add is not None:
         service.log(add)
-    formatters.render_assumptions(Console(), service.for_active())
+    logged = service.history() if every else service.for_active()
+    formatters.render_assumptions(Console(), logged)
 
 
 # Spec lifecycle commands live in cli_contracts to keep this module small.
