@@ -6,6 +6,8 @@ import re
 import tokenize
 
 _MARKER = re.compile(r"\b(TODO|FIXME|XXX|HACK)\b")
+_INLINE_CODE = re.compile(r"`[^`\n]*`")
+_FENCES = ("```", "~~~")
 # Abstract and overload signatures legitimately have placeholder bodies.
 _EXEMPT_DECORATORS = frozenset({"abstractmethod", "overload"})
 
@@ -81,6 +83,22 @@ def text_markers(source: str) -> list[str]:
     """Return TODO-style markers found anywhere in non-Python text."""
     lines = enumerate(source.splitlines(), start=1)
     return [f"line {n}: {line.strip()}" for n, line in lines if _MARKER.search(line)]
+
+
+def markdown_markers(source: str) -> list[str]:
+    """Return TODO-style markers in Markdown prose.
+
+    Inline code spans and fenced code blocks quote text rather than defer work, so
+    documentation can describe the markers without tripping the gate.
+    """
+    findings: list[str] = []
+    in_fence = False
+    for number, line in enumerate(source.splitlines(), start=1):
+        if line.lstrip().startswith(_FENCES):
+            in_fence = not in_fence
+        elif not in_fence and _MARKER.search(_INLINE_CODE.sub("", line)):
+            findings.append(f"line {number}: {line.strip()}")
+    return findings
 
 
 def python_stubs(source: str) -> list[str]:

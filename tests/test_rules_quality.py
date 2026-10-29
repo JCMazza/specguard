@@ -45,6 +45,13 @@ def test_anti_slop_scans_non_python_text() -> None:
     )
 
 
+def test_anti_slop_uses_markdown_rules_for_docs() -> None:
+    """README-style docs may quote markers in code spans; prose markers still fail."""
+    ctx = make_ctx(make_spec(touches=("README.md", "docs/guide.markdown")))
+    files = {"README.md": "Catches `TODO` markers.\n", "docs/guide.markdown": "FIXME: finish\n"}
+    assert _slop(files).evaluate(ctx).findings == ("docs/guide.markdown: line 1: FIXME: finish",)
+
+
 def test_anti_slop_skips_missing_files() -> None:
     """Missing files are left to TouchedFilesRule instead of being double-reported."""
     assert _slop({}).evaluate(make_ctx()).status is RuleStatus.PASS

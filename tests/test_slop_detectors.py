@@ -2,7 +2,12 @@
 
 import pytest
 
-from specguard.rules.slop_detectors import python_comment_markers, python_stubs, text_markers
+from specguard.rules.slop_detectors import (
+    markdown_markers,
+    python_comment_markers,
+    python_stubs,
+    text_markers,
+)
 
 STUBS = {
     "pass": "def f():\n    pass\n",
@@ -66,3 +71,27 @@ def test_text_markers_cover_all_marker_words(marker: str) -> None:
 def test_text_markers_empty_input() -> None:
     """Empty files produce no findings."""
     assert text_markers("") == []
+
+
+def test_markdown_ignores_code_spans_and_fences() -> None:
+    """Quoted markers in `code` or fenced blocks are documentation; prose markers are not."""
+    source = (
+        "Flags `TODO` and `FIXME` markers.\n"
+        "```python\n"
+        "# TODO inside a fence\n"
+        "```\n"
+        "~~~\n"
+        "HACK in a tilde fence\n"
+        "~~~\n"
+        "TODO: write the install section\n"
+        "Mixed `ok` then XXX here\n"
+    )
+    assert markdown_markers(source) == [
+        "line 8: TODO: write the install section",
+        "line 9: Mixed `ok` then XXX here",
+    ]
+
+
+def test_markdown_unclosed_fence_hides_the_rest() -> None:
+    """An unclosed fence is treated as code to the end of the file, as Markdown renders it."""
+    assert markdown_markers("```\nTODO\n") == []

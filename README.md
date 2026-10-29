@@ -6,9 +6,9 @@ An agent-agnostic **Spec-Driven Development referee** for Claude Code, Cursor, C
 OpenCode, or any MCP client.
 
 - **Atomic contracts**: each `.spec.yaml` / `.spec.toml` is capped at 50 lines.
-- **Anti-slop gates**: untouched declared files, unfinished-work markers, stub
-  bodies, `NotImplementedError`, tampered locked tests, missing tests, oversized
-  diffs, and failing invariant commands.
+- **Anti-slop gates**: untouched declared files, unfinished-work markers (`TODO`,
+  `FIXME`, `XXX`, `HACK`), stub bodies, `NotImplementedError`, tampered locked
+  tests, missing tests, oversized diffs, and failing invariant commands.
 - **Two front doors**: a `typer` + `rich` CLI for humans and a `fastmcp` server
   for agents.
 
@@ -54,7 +54,7 @@ policy:                               # optional; lenient defaults shown
 | `touched-files` | a declared file was not modified (warns on undeclared changes) |
 | `diff-budget` | changed files or lines exceed the policy limits |
 | `tests-added` | no test file gained lines and `require_tests` is set (otherwise warns) |
-| `anti-slop` | a declared file has unfinished-work markers, stub bodies or `NotImplementedError` |
+| `anti-slop` | a declared file has `TODO`-style markers, stub bodies or `NotImplementedError` (Markdown: prose only, code spans and fences are quotes) |
 | `locked-tests` | a file matching `locked_patterns` changed in implementation mode |
 | `invariants` | an invariant command exits non-zero or times out |
 

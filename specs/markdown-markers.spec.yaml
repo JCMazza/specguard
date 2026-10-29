@@ -1,0 +1,25 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: markdown-markers
+title: "Markdown docs may quote marker words in code spans and fences"
+intent: "anti-slop scans Markdown prose only: markers inside inline code spans or fenced code blocks are quotations, not deferred work, so docs describing the gate no longer fail it."
+touches:
+  - "src/specguard/rules/slop_detectors.py"
+  - "src/specguard/rules/anti_slop_rule.py"
+  - "tests/test_slop_detectors.py"
+  - "tests/test_rules_quality.py"
+  - "README.md"
+  - "CHANGELOG.md"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "764e4f4ab33528b88b562b601145b8a99ca1d05f"
+policy:
+  require_tests: true
+  max_changed_files: 8

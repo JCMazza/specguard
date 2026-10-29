@@ -6,7 +6,12 @@ from tokenize import TokenError
 
 from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
-from specguard.rules.slop_detectors import python_comment_markers, python_stubs, text_markers
+from specguard.rules.slop_detectors import (
+    markdown_markers,
+    python_comment_markers,
+    python_stubs,
+    text_markers,
+)
 
 Detector = Callable[[str], list[str]]
 
@@ -21,7 +26,12 @@ def _scan_python(source: str) -> list[str]:
 
 
 # Strategy table keyed by file suffix; anything unlisted gets the plain-text scan.
-_DETECTORS: dict[str, Detector] = {".py": _scan_python, ".pyi": _scan_python}
+_DETECTORS: dict[str, Detector] = {
+    ".py": _scan_python,
+    ".pyi": _scan_python,
+    ".md": markdown_markers,
+    ".markdown": markdown_markers,
+}
 
 
 class AntiSlopRule:

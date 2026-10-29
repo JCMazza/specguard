@@ -3,3 +3,4 @@
 {"spec_id":"diff-stats","text":"Renames are reported as delete + add (--no-renames) so every touched path is visible and numstat stays parseable.","logged_at":"2026-10-29T11:58:47.015810Z"}
 {"spec_id":"diff-stats","text":"Failure-mode tests moved to test_git_changes_errors.py to respect the 120-line law; declared in touches.","logged_at":"2026-10-29T12:00:45.556034Z"}
 {"spec_id":"policy-rules","text":"Bookkeeping paths (spec file, .specguard/) are shared via rules/paths.is_bookkeeping, so touched-files and diff-budget agree; both files declared.","logged_at":"2026-10-29T12:03:28.524839Z"}
+{"spec_id":"markdown-markers","text":"Rule-level coverage for .md routing lives in test_rules_quality.py; declared in touches.","logged_at":"2026-10-29T12:13:21.830173Z"}

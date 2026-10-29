@@ -28,6 +28,8 @@ All notable changes to this project are documented here. The format follows
 - Assumption use cases moved from `SpecService` to `AssumptionService`.
 
 ### Fixed
+- `anti-slop` no longer flags marker words quoted in Markdown inline code spans or
+  fenced code blocks, so docs can describe the gate without failing it.
 - Subprocess output is decoded as UTF-8 instead of the locale codec, which
   garbled non-ASCII paths on Windows.
 - `init` in a repository without commits now fails with guidance before writing
