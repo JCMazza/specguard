@@ -33,6 +33,10 @@ All notable changes to this project are documented here. The format follows
 - Commands run with stdin closed. Under `specguard-mcp`, stdin is the JSON-RPC stream.
 - Executables resolve only from absolute `PATH` entries. On Windows,
   `shutil.which` searched the working directory, so a planted `git.bat` could run.
+- Edits hidden from `git diff` via `--skip-worktree` / `--assume-unchanged` are detected
+  by content hash, so locked tests can't be weakened invisibly.
+- Untrusted text is stripped of terminal control characters before display.
+- GitHub Actions are pinned to commit SHAs.
 
 ### Fixed
 - A rejected spec (invalid or over 50 lines) no longer replaces the active one. The
@@ -47,11 +51,35 @@ All notable changes to this project are documented here. The format follows
   keywords at 12, and no longer drops files that sort after the first 5,000. Instead it
   reads at most 5,000 code files, strongest path matches first.
 
+- Commands write output to temporary files and are waited on directly. A grandchild
+  holding a stream can no longer turn a successful exit into a timeout, and the whole
+  process tree is killed on timeout and cleaned up after exit. Captured output is capped
+  at the last 1 MB.
+- `anti-slop`: abstract, `@overload` and `Protocol` / `Protocol[T]` methods may raise
+  `NotImplementedError`; stubs nested inside interfaces are still flagged; `.pyi` files
+  are only scanned for markers; Markdown fences close only on a matching fence, and an
+  unclosed fence no longer hides the rest of the file.
+- Invariant commands split identically on every OS, keeping backslashes, so Windows
+  paths work.
+- A corrupt `assumptions.jsonl` line is a clean error naming the line.
+- `__version__` no longer crashes when running from an uninstalled source tree.
+
+### Performance
+- Keyword matching uses a prefix index (O(tokens + keywords) per file), top-k uses a
+  heap, sources are size-checked before reading, and directory containment is resolved
+  once per directory. `frame` over a real 10,986-file tree went from 4.77 s to 2.48 s.
+
 ### Changed
 - Releases are private by default: a version tag builds, verifies and attaches the
   sdist and wheel to a GitHub Release. Publishing to PyPI only happens when the
   repository variable `PUBLISH_TO_PYPI` is `true`.
 - README rewritten: install, workflow, agent setup, spec/policy/gate/CLI reference.
+- `specguard assumptions --all` lists every spec's assumptions.
+- Internal cleanups: one verdict helper for all rules, one git invocation module, one
+  slug pattern, a read-only `SourceReaderPort`, and `RepoScannerPort.list_files`.
+- Every `CLAUDE.md` law is now enforced by tested AST detectors: layer direction, a pure
+  domain, `Any` in any form, placeholders, dict returns, long `if/elif` chains and runtime
+  patching in tests.
 
 ## [0.2.0] - 2026-10-29
 

@@ -1,0 +1,23 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "docs-0-3"
+title: "Docs describe everything 0.3.0 actually does"
+intent: "README and CHANGELOG cover process isolation, backslash-safe commands, hidden-edit detection, precise anti-slop rules, terminal sanitising, assumptions --all and the full set of enforced laws, with no stale limitations."
+touches:
+  - "README.md"
+  - "CHANGELOG.md"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "28760342a4e3e26bdf63a06c2cd708ed307e3c73"
+policy:
+  require_tests: false
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

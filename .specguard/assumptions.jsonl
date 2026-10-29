@@ -9,3 +9,4 @@
 {"spec_id":"task-framer","text":"SpecDraft gained title/intent defaults, so test_spec_service.py's draft helper changed; declared in touches.","logged_at":"2026-10-29T12:21:11.182881Z"}
 {"spec_id":"release-0-3-0","text":"A docs/release change adds no tests; tests-added is expected to WARN (require_tests stays false).","logged_at":"2026-10-29T14:34:45.345556Z"}
 {"spec_id":"contract-approval","text":"Service callers must now state approve= explicitly, so three existing test files changed; declared in touches (spec edit voided the approval, re-approved).","logged_at":"2026-10-29T15:13:59.953977Z"}
+{"spec_id":"docs-0-3","text":"Docs-only spec: require_tests is false, so tests-added warns instead of failing.","logged_at":"2026-10-29T15:46:49.314031Z"}

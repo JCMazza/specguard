@@ -210,8 +210,14 @@ policy:                                    # optional; these are the defaults
   locked_patterns: ["*.locked.test.*"]
 ```
 
-Invariant commands run **without a shell** (arguments are split with shell-style quoting),
-with a 300-second timeout each, in the project root.
+Invariant commands run **without a shell**, in the project root:
+
+- Arguments are split with shell-style quoting, and backslashes are kept literally, so
+  `python scripts\check.py "C:\my dir"` works the same on every OS.
+- stdin is closed, each command has a 300-second timeout, and on timeout the whole
+  process tree is killed. Background processes a command leaves behind are cleaned up.
+- Output goes to temporary files, so a child that keeps a stream open cannot fake a
+  timeout. Only the last 1 MB of stdout and stderr is kept.
 
 ### Policy
 
@@ -239,12 +245,17 @@ Each gate returns PASS, WARN or FAIL. Only FAIL fails the verdict.
 
 Notes:
 - **Changes** are everything since `base_ref`: committed, staged, unstaged and untracked
-  files (gitignored files excluded). Renames count as a delete plus an add.
+  files (gitignored files excluded). Renames count as a delete plus an add. Edits hidden
+  from `git diff` with `--skip-worktree` or `--assume-unchanged` are still detected by
+  comparing content hashes, so a locked test can't be weakened that way.
 - The spec file itself and `.specguard/` state never count as scope creep or diff size.
-- `anti-slop` parses Python with `ast`, so abstract methods, `@overload` signatures and
-  `Protocol` classes are not stubs. Other files get a line scan. In Markdown, markers
-  inside inline code or fenced blocks are treated as quotations. A declared file that
-  cannot be read (deleted, binary, not UTF-8) fails the gate, because it cannot be verified.
+- `anti-slop` parses Python with `ast`. Interface methods (abstract, `@overload`, or
+  declared in a `Protocol` / `Protocol[T]`) may have placeholder bodies and raise
+  `NotImplementedError`; code nested inside them is still checked. `.pyi` stub files are
+  only scanned for markers. Other files get a line scan. In Markdown, markers inside
+  inline code or closed fenced blocks are quotations; an unclosed fence does not hide the
+  rest of the file. A declared file that cannot be read (deleted, binary, not UTF-8)
+  fails the gate, because it cannot be verified.
 - `tests-added` counts test-named files (`test_*.py`, `*.test.ts`, ...) and source files in
   `tests/`-style folders that gained lines; `__init__.py`, `conftest.py`, fixtures and
   blank new files do not count.
@@ -299,7 +310,7 @@ specguard [-C ROOT] [-v] COMMAND
 | `show` | Print the active spec and whether it is approved | |
 | `approve` | Show the active spec, then approve its exact text (commands included) | `-y/--yes` skips the confirmation |
 | `check` | Run every gate | `-m/--mode authoring\|implementation` (default `implementation`), `--json` |
-| `assumptions` | List assumptions for the active spec | `-a/--add TEXT` to log one first |
+| `assumptions` | List assumptions for the active spec | `-a/--add TEXT` to log one first, `--all` for every spec |
 
 Global options: `-C/--root DIR` sets the project root (default `.`), and `-v/--verbose`
 writes debug logs to stderr.
@@ -329,9 +340,10 @@ specguard is a referee, not a sandbox. It is designed around three kinds of acto
   Editing the spec after approval voids the approval.
 - **Repository content** (including a spec file you didn't write) is untrusted data:
   specs are parsed with `yaml.safe_load` / `tomllib`, duplicate YAML keys are rejected,
-  file access is confined to the project root, and commands run without a shell, with
-  stdin closed, a timeout, and executables resolved only from absolute `PATH` entries
-  (never the working directory).
+  file access is confined to the project root (symlinks included), and commands run
+  without a shell, with stdin closed, a timeout that kills the whole process tree, and
+  executables resolved only from absolute `PATH` entries (never the working directory).
+  Text from files and agents is stripped of terminal control characters before display.
 
 What it cannot do: an agent that also has a shell or unrestricted file access can edit
 anything specguard can, including `.specguard/approved`. Committing that file makes such
@@ -354,12 +366,19 @@ src/specguard/
 The rules in [`CLAUDE.md`](CLAUDE.md) are enforced by
 [`tests/test_architecture.py`](tests/test_architecture.py), not by convention:
 
-- at most 120 lines per file and 25 lines per function;
-- no framework or `os` imports in `domain/`;
+- at most 120 lines per file, 25 lines per function and 80 lines per rule;
+- dependencies point inward: `domain` imports only `domain`; `rules`, `services` and
+  `infrastructure` never import each other's layers or `adapters`;
+- the domain is pure: no frameworks, `os`, `pathlib`, `io`, sockets or `open()`;
 - no parsing in the entry adapters;
-- no `Any`, no stubs or `TODO`s in `src/`;
-- no mocks in tests;
+- no `Any` in any form (including `typing.Any`, aliases and string annotations), no
+  `pass` / `...`, no stubs or `TODO`s, no functions returning `dict`, no `if/elif` chains
+  longer than two `elif`s;
+- no mocks and no runtime patching in tests;
 - a docstring on every module, class and function.
+
+Each of these detectors is itself tested against good and bad code snippets
+([`tests/test_law_checks.py`](tests/test_law_checks.py)).
 
 ## Development
 
@@ -399,8 +418,10 @@ The next version tag will then also publish to PyPI.
   as one word is split (*JavaScript* → *java*, *script*).
 - Question 2's three answer options are generic; tailor them in your reply when needed.
 - `anti-slop` scans the files declared in `touches`, not every changed file.
-- Invariant commands are split with POSIX shell quoting, so on Windows write paths with
-  forward slashes (`python scripts/check.py`).
+- Edits found only through skip-worktree / assume-unchanged count as changed files but
+  add no lines to `diff-budget`.
+- A background process that detaches into its own session immediately after starting
+  can escape cleanup; everything else a command spawns is killed with it.
 - specguard needs a git repository with at least one commit; `init` says so if not.
 
 ## License
