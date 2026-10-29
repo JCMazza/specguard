@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Cold-start framing: `specguard frame "<rough idea>"` and the `frame_task` MCP tool
+  turn a one-line idea into a `TaskFrame`. A frame holds keywords, a kebab-case slug,
+  up to 5 candidate files and a 3-question `[a]/[b]/[c]` triage covering scope,
+  failure invariant and verification gate. It also carries an instruction telling
+  agents to stop and ask before coding. Candidates are ranked deterministically by
+  keyword hits in paths (x3) and symbol definitions (x2). There is no LLM.
+- `init_spec` MCP tool, so agents can lock triage answers into an active spec.
+- `init --intent` (and `SpecDraft.intent`) records the chosen invariant instead of a
+  placeholder; the title now defaults to the spec id in the service layer.
+- `RepoScannerPort` with `GitRepoScanner`: tracked plus untracked, non-ignored files
+  from `git ls-files`, with a deterministic, capped directory walk outside git.
+
 ## [0.2.0] - 2026-10-29
 
 ### Added

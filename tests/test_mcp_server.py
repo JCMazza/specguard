@@ -22,7 +22,7 @@ def project(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return git_repo
 
 
-def _call(tool: str, arguments: dict[str, str] | None = None) -> dict[str, object]:
+def _call(tool: str, arguments: dict[str, object] | None = None) -> dict[str, object]:
     """Call a tool through a real MCP client session and decode its JSON payload."""
 
     async def go() -> dict[str, object]:
@@ -43,7 +43,36 @@ def test_lists_exactly_three_tools() -> None:
         async with Client(mcp_server.mcp) as client:
             return {tool.name for tool in await client.list_tools()}
 
-    assert asyncio.run(names()) == {"get_active_spec", "log_assumption", "verify_implementation"}
+    assert asyncio.run(names()) == {
+        "frame_task",
+        "init_spec",
+        "get_active_spec",
+        "log_assumption",
+        "verify_implementation",
+    }
+
+
+def test_frame_task_then_init_spec_full_cycle(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An agent frames a rough idea, then locks the triage answers into an active spec."""
+    (git_repo / "cart.py").write_text("def update_cart(): return 1\n", encoding="utf-8")
+    monkeypatch.setenv(ROOT_ENV, str(git_repo))
+    frame = _call("frame_task", {"rough_idea": "race in cart update"})
+    assert frame["slug"] == "race-cart-update"
+    assert str(frame["agent_instruction"]).startswith("STOP.")
+    arguments: dict[str, object] = {
+        "spec_id": "race-cart-update",
+        "touches": ["cart.py"],
+        "intent": "Serialize concurrent updates.",
+    }
+    spec = _call("init_spec", arguments)
+    assert (spec["id"], spec["intent"], spec["title"]) == (
+        "race-cart-update",
+        "Serialize concurrent updates.",
+        "race-cart-update",
+    )
+    assert _call("get_active_spec")["path"] == "specs/race-cart-update.spec.yaml"
 
 
 def test_get_active_spec(project: Path) -> None:

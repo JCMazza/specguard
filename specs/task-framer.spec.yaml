@@ -1,0 +1,46 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: task-framer
+title: "Cold-start prompt framer: specguard frame + frame_task"
+intent: "frame turns a one-line idea into a deterministic TaskFrame (slug, keywords, top-5 grounded candidate files, 3 [a]/[b]/[c] triage questions, agent STOP instruction) via CLI and MCP, and MCP init_spec locks the answers."
+touches:
+  - "src/specguard/domain/framing.py"
+  - "src/specguard/domain/ports.py"
+  - "src/specguard/infrastructure/repo_scanner.py"
+  - "src/specguard/services/keywords.py"
+  - "src/specguard/services/ranking.py"
+  - "src/specguard/services/triage.py"
+  - "src/specguard/services/framing_service.py"
+  - "src/specguard/services/spec_draft.py"
+  - "src/specguard/adapters/wiring.py"
+  - "src/specguard/adapters/cli.py"
+  - "src/specguard/adapters/frame_formatter.py"
+  - "src/specguard/adapters/mcp_server.py"
+  - "tests/fake_runners.py"
+  - "tests/test_framing_service.py"
+  - "tests/test_grounding.py"
+  - "tests/test_repo_scanner.py"
+  - "tests/test_cli_frame.py"
+  - "tests/test_mcp_server.py"
+  - "tests/test_spec_service.py"
+  - "README.md"
+  - "CHANGELOG.md"
+  - "pyproject.toml"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+  - id: "format"
+    description: "Code is ruff-formatted."
+    command: "uv run ruff format --check ."
+base_ref: "8325c0223475900190c80fa9fe17c9f806ac5bdf"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

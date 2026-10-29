@@ -39,11 +39,7 @@ class SpecRepositoryPort(Protocol):
 
     @abstractmethod
     def set_active(self, spec_path: str) -> None:
-        """Mark the spec at spec_path as the active contract.
-
-        Args:
-            spec_path: Project-relative path of an existing spec file.
-        """
+        """Mark the existing spec at project-relative spec_path as the active contract."""
 
     @abstractmethod
     def read_file(self, rel_path: str) -> str | None:
@@ -111,3 +107,11 @@ class ChangeSetPort(Protocol):
         Raises:
             CommandExecutionError: base_ref does not resolve or the VCS call fails.
         """
+
+
+class RepoScannerPort(Protocol):
+    """Lists the project's files so prompts can be grounded in real code."""
+
+    @abstractmethod
+    def list_tracked_files(self) -> tuple[str, ...]:
+        """Return sorted posix-style project-relative paths, excluding ignored files."""

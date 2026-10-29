@@ -7,6 +7,7 @@ from pathlib import Path
 from specguard.domain.ports import VerificationRulePort
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.infrastructure.git_changes import GitChangeSet
+from specguard.infrastructure.repo_scanner import GitRepoScanner
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from specguard.rules.anti_slop_rule import AntiSlopRule
 from specguard.rules.diff_budget_rule import DiffBudgetRule
@@ -16,6 +17,7 @@ from specguard.rules.locked_test_rule import LockedTestRule
 from specguard.rules.tests_added_rule import TestsAddedRule
 from specguard.rules.touched_files_rule import TouchedFilesRule
 from specguard.services.assumption_service import AssumptionService
+from specguard.services.framing_service import FramingService
 from specguard.services.spec_service import SpecService
 from specguard.services.verifier_service import VerifierService
 
@@ -30,16 +32,33 @@ class Services:
         spec: Spec lifecycle use cases.
         assumptions: Assumption logging use cases.
         verifier: Verification gates.
+        framing: Cold-start grounding of rough task ideas.
     """
 
     spec: SpecService
     assumptions: AssumptionService
     verifier: VerifierService
+    framing: FramingService
 
 
 def project_root() -> Path:
     """Return $SPECGUARD_ROOT if set and non-empty, else the working directory."""
     return Path(os.environ.get(ROOT_ENV) or Path.cwd())
+
+
+def _rules(
+    repo: FsSpecRepository, runner: SubprocessRunner, timeout_s: float
+) -> tuple[VerificationRulePort, ...]:
+    """Return every gate in report order: cheap static gates first, commands last."""
+    return (
+        LineLimitRule(),
+        TouchedFilesRule(),
+        DiffBudgetRule(repo),
+        TestsAddedRule(),
+        AntiSlopRule(repo),
+        LockedTestRule(),
+        InvariantCommandRule(runner, timeout_s),
+    )
 
 
 def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -> Services:
@@ -51,19 +70,10 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     """
     repo = FsSpecRepository(root)
     runner = SubprocessRunner(root.resolve())
-    # Report order: cheap static gates first, the expensive command gate last.
-    rules: tuple[VerificationRulePort, ...] = (
-        LineLimitRule(),
-        TouchedFilesRule(),
-        DiffBudgetRule(repo),
-        TestsAddedRule(),
-        AntiSlopRule(repo),
-        LockedTestRule(),
-        InvariantCommandRule(runner, invariant_timeout_s),
-    )
     changes = GitChangeSet(runner)
     return Services(
         spec=SpecService(repo, changes),
         assumptions=AssumptionService(repo),
-        verifier=VerifierService(repo, changes, rules),
+        verifier=VerifierService(repo, changes, _rules(repo, runner, invariant_timeout_s)),
+        framing=FramingService(GitRepoScanner(runner, root.resolve()), repo),
     )

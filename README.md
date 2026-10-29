@@ -9,23 +9,42 @@ OpenCode, or any MCP client.
 - **Anti-slop gates**: untouched declared files, unfinished-work markers (`TODO`,
   `FIXME`, `XXX`, `HACK`), stub bodies, `NotImplementedError`, tampered locked
   tests, missing tests, oversized diffs, and failing invariant commands.
+- **Cold-start framing**: turns a one-line brain dump into grounded candidate files
+  and a 3-question triage, so nobody codes from a vague prompt.
 - **Two front doors**: a `typer` + `rich` CLI for humans and a `fastmcp` server
   for agents.
 
-## Quick start
+specguard is fully deterministic: no LLM, no API keys. It gathers evidence and
+enforces contracts; the human (or the host agent) supplies the judgement.
+
+## The workflow: frame → init → log assumptions → check
 
 ```bash
-uv tool install specguard        # or: uvx specguard --help
+uv tool install specguard              # or: uvx specguard --help
 git add -A && git commit -m baseline   # specguard diffs against a real commit
-specguard init login-rate-limit -t src/auth/login.py --check-cmd "pytest -q tests/test_login.py"
-specguard check                   # exit 0 pass, 1 verification failed, 2 usage/spec error
-specguard check --json            # machine-readable report
-specguard assumptions --add "Rate limit is per IP, not per account."
-specguard use specs/other.spec.toml && specguard show
+
+# 1. Frame: ground the rough idea in the codebase and get 3 questions to answer.
+specguard frame "fix race condition when user interrupts voice stream during cart update"
+
+# 2. Init: lock your shorthand answers (e.g. "1a 2b 3a") into an atomic spec.
+specguard init race-condition-user-interrupts-voice -t src/voice/stream.py \
+  --intent "Concurrent cart updates apply in a consistent order" \
+  --check-cmd "pytest -q tests/test_race_condition_user_interrupts_voice.py"
+
+# 3. Log every assumption made while implementing.
+specguard assumptions --add "Interrupts arrive on the event loop thread."
+
+# 4. Check: exit 0 pass, 1 verification failed, 2 usage/spec error.
+specguard check                        # or: specguard check --json
 ```
 
-`init` pins the current commit (or `--base REF`) as `base_ref`, so the agent can
-commit its work and the gates still see every change.
+`frame` ranks up to 5 files by keyword hits in their paths (x3) and in the names of
+the functions, classes and types they define (x2), ignoring stopwords and spec
+files. Its triage always covers (1) the scope and owning seam, (2) the failure
+invariant and (3) the verification command. `init` pins the current commit (or
+`--base REF`) as `base_ref`, so the agent can commit its work and the gates still
+see every change. `specguard use <file>` and `specguard show` switch between and
+display existing specs.
 
 ## Spec format
 
@@ -60,7 +79,16 @@ policy:                               # optional; lenient defaults shown
 
 ## MCP server
 
-Tools: `get_active_spec`, `log_assumption`, `verify_implementation`.
+| Tool | Purpose |
+|---|---|
+| `frame_task(rough_idea)` | Ground a vague request: slug, candidate files, 3-question triage, and an instruction to STOP and ask the user before coding |
+| `init_spec(spec_id, touches, check_cmd, title, intent, base)` | Lock the user's shorthand answers (e.g. `1a 2b 3a`) into an active spec |
+| `get_active_spec()` | Read the contract before coding |
+| `log_assumption(text)` | Record every guess |
+| `verify_implementation(mode)` | Run all gates before declaring the task done |
+
+An agent in Claude Code, Cursor or OpenCode can therefore go full-cycle:
+`frame_task` → ask the user → `init_spec` → write code → `verify_implementation`.
 
 ```json
 { "mcpServers": { "specguard": {

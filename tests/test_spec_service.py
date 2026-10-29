@@ -24,10 +24,10 @@ def _draft(spec_id: str = "x", touches: tuple[str, ...] = ("a.py",), **kw: str) 
     """Build a draft with sensible defaults; keyword args override title/check_cmd/base."""
     return SpecDraft(
         spec_id,
-        kw.get("title", "t"),
         touches,
         kw.get("check_cmd", "pytest"),
-        kw.get("base", "HEAD"),
+        title=kw.get("title", "t"),
+        base=kw.get("base", "HEAD"),
     )
 
 
@@ -41,6 +41,17 @@ def test_init_spec_writes_activates_and_stays_within_budget() -> None:
     assert loaded.line_count <= MAX_SPEC_LINES
     assert loaded.spec.base_ref == HEAD_SHA
     assert repo.active == loaded
+
+
+def test_draft_defaults_title_to_id_and_accepts_intent() -> None:
+    """Without a title the id is used; a triage-locked intent replaces the placeholder."""
+    spec = SpecDraft("cart-race", ("cart.py",), intent="Last write wins.").to_spec()
+    assert (spec.title, spec.intent, spec.invariants[0].command) == (
+        "cart-race",
+        "Last write wins.",
+        "pytest -q",
+    )
+    assert "Describe the single" in SpecDraft("x", ("a.py",)).to_spec().intent
 
 
 def test_init_spec_rejects_invalid_id_with_clear_message() -> None:

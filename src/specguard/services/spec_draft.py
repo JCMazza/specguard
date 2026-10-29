@@ -17,16 +17,19 @@ class SpecDraft:
 
     Attributes:
         spec_id: Slug id; also names the file.
-        title: Human title.
         touches: Files the implementation must modify.
         check_cmd: Command for the starter invariant.
+        title: Human title (defaults to the id).
+        intent: The behaviour to deliver, e.g. the failure invariant chosen in triage
+            (defaults to a placeholder the author should replace).
         base: Ref whose commit becomes base_ref (resolved by SpecService).
     """
 
     spec_id: str
-    title: str
     touches: Sequence[str]
-    check_cmd: str
+    check_cmd: str = "pytest -q"
+    title: str | None = None
+    intent: str | None = None
     base: str = "HEAD"
 
     def to_spec(self) -> AtomicSpec:
@@ -39,8 +42,8 @@ class SpecDraft:
             check = Invariant(id="checks-pass", description="Checks pass.", command=self.check_cmd)
             return AtomicSpec(
                 id=self.spec_id,
-                title=self.title,
-                intent=DEFAULT_INTENT,
+                title=self.title or self.spec_id,
+                intent=self.intent or DEFAULT_INTENT,
                 touches=tuple(self.touches),
                 invariants=(check,),
             )

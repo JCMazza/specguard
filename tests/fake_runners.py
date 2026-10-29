@@ -43,3 +43,17 @@ class FakeChangeSet:
         """Record base_ref and return the configured changes."""
         self.refs.append(base_ref)
         return self.changes
+
+
+class FakeRepoScanner:
+    """Returns a fixed file list and counts how often it was scanned."""
+
+    def __init__(self, files: Sequence[str] = ()) -> None:
+        """Configure the files every scan reports."""
+        self.files = tuple(files)
+        self.scans = 0
+
+    def list_tracked_files(self) -> tuple[str, ...]:
+        """Count the scan and return the configured files."""
+        self.scans += 1
+        return self.files
