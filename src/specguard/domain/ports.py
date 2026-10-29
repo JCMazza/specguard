@@ -51,6 +51,14 @@ class SpecRepositoryPort(Protocol):
         """Mark the existing spec at project-relative spec_path as the active contract."""
 
     @abstractmethod
+    def approve(self, fingerprint: str) -> None:
+        """Record fingerprint as the spec version a human approved."""
+
+    @abstractmethod
+    def approved_fingerprint(self) -> str | None:
+        """Return the last approved fingerprint, or None if nothing was approved."""
+
+    @abstractmethod
     def read_file(self, rel_path: str) -> str | None:
         """Read a project file as text.
 

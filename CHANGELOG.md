@@ -19,6 +19,34 @@ All notable changes to this project are documented here. The format follows
 - `RepoScannerPort` with `GitRepoScanner`: tracked plus untracked, non-ignored files
   from `git ls-files`, with a deterministic, capped directory walk outside git.
 
+### Security
+- Human approval of contracts. `init`, `use` and the new `specguard approve` (CLI, human)
+  record the SHA-256 of the spec text in `.specguard/approved`. The new `spec-integrity`
+  gate fails in implementation mode when the spec is not the approved text, whether it
+  was proposed by an agent or edited after approval. Invariant commands of an
+  unapproved spec are never executed. MCP `init_spec` only proposes, so an MCP client
+  can no longer run arbitrary commands.
+- MCP `verify_implementation` no longer accepts a `mode`, so agents cannot switch off
+  the locked-test gate.
+- Duplicate YAML keys are rejected, so a second block can't silently override the
+  contract a reviewer read.
+- Commands run with stdin closed. Under `specguard-mcp`, stdin is the JSON-RPC stream.
+- Executables resolve only from absolute `PATH` entries. On Windows,
+  `shutil.which` searched the working directory, so a planted `git.bat` could run.
+
+### Fixed
+- A rejected spec (invalid or over 50 lines) no longer replaces the active one. The
+  pointer is written atomically as a canonical root-relative path.
+- `init` round-trips every valid slug (`on`, `null` and `1234` used to load as
+  bool/null/int) and any Unicode, including emoji and YAML-unsafe characters.
+- Monorepo subdirectory roots: changed paths are root-relative.
+- `anti-slop` fails on declared files it cannot read instead of passing silently, and
+  tolerates UTF-8 byte-order marks.
+- `tests-added` no longer counts `__init__.py`, `conftest.py`, fixtures or blank files.
+- `frame` is linear on hostile input (a 500 KB file took 22.7 s; now 0.017 s), caps
+  keywords at 12, and no longer drops files that sort after the first 5,000. Instead it
+  reads at most 5,000 code files, strongest path matches first.
+
 ### Changed
 - Releases are private by default: a version tag builds, verifies and attaches the
   sdist and wheel to a GitHub Release. Publishing to PyPI only happens when the

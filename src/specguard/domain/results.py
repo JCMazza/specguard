@@ -61,11 +61,13 @@ class VerificationContext(FrozenModel):
         loaded: The active spec and its file metadata.
         diff: Files changed since the spec's base ref, sorted by path.
         mode: Workflow phase the verification runs in.
+        approved: True when a human approved this exact spec text.
     """
 
     loaded: LoadedSpec
     diff: tuple[FileChange, ...]
     mode: Mode
+    approved: bool
 
     @property
     def changed_files(self) -> tuple[str, ...]:

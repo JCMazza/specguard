@@ -83,11 +83,13 @@ class LoadedSpec(FrozenModel):
         spec: The parsed contract.
         path: Project-relative path of the spec file.
         line_count: Number of lines in the raw file, used by the line budget.
+        fingerprint: SHA-256 of the raw text; approval pins this exact version.
     """
 
     spec: AtomicSpec
     path: str
     line_count: int = Field(ge=0)
+    fingerprint: str = Field(min_length=1)
 
 
 class Assumption(FrozenModel):

@@ -41,11 +41,13 @@ def render_report(console: Console, report: VerificationReport, *, as_json: bool
     console.print(_VERDICT[report.passed])
 
 
-def render_spec(console: Console, loaded: LoadedSpec) -> None:
-    """Print the active spec contract as a panel."""
+def render_spec(console: Console, loaded: LoadedSpec, *, approved: bool) -> None:
+    """Print a spec contract as a panel, including whether a human approved it."""
     spec = loaded.spec
+    approval = "approved" if approved else "NOT APPROVED - review it, then `specguard approve`"
     lines = [
         f"{spec.title}  [{loaded.path}, {loaded.line_count} lines, base {spec.base_ref}]",
+        f"Approval: {approval}",
         f"Intent: {spec.intent}",
         "Touches:",
         *(f"  - {path}" for path in spec.touches),

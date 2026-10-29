@@ -78,10 +78,12 @@ max-returns = 4
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S603", "S607", "PLR2004"]
+# Test builders expose every field as an optional override.
+"tests/builders.py" = ["PLR0913"]
 "src/specguard/infrastructure/subprocess_runner.py" = ["S603"]
 # Typer and FastMCP map every option/tool argument to one function parameter, so entry
 # points may exceed max-args.
-"src/specguard/adapters/cli.py" = ["PLR0913", "PLR0917"]
+"src/specguard/adapters/cli_contracts.py" = ["PLR0913", "PLR0917"]
 "src/specguard/adapters/mcp_server.py" = ["PLR0913", "PLR0917"]
 
 [tool.pyright]

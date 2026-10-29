@@ -1,5 +1,6 @@
 """Filesystem implementation of SpecRepositoryPort."""
 
+import hashlib
 import logging
 from pathlib import Path
 
@@ -13,12 +14,13 @@ from specguard.domain.exceptions import (
 from specguard.domain.models import Assumption, LoadedSpec
 from specguard.infrastructure.assumption_log import AssumptionLog
 from specguard.infrastructure.spec_parser import parse_spec
+from specguard.infrastructure.state_store import StateStore
 
 logger = logging.getLogger(__name__)
 
 
 class FsSpecRepository:
-    """Stores specs under specs/ and state (active pointer, assumptions) under .specguard/."""
+    """Stores specs under specs/ and state (pointer, approval, assumptions) in .specguard/."""
 
     def __init__(self, root: Path) -> None:
         """Create a repository rooted at a project directory.
@@ -27,15 +29,16 @@ class FsSpecRepository:
             root: Project root; every path the repository touches must stay inside it.
         """
         self._root = root.resolve()
-        self._active = self._root / STATE_DIR / "active"
+        self._state = StateStore(self._root / STATE_DIR)
         self._log = AssumptionLog(self._root / STATE_DIR / "assumptions.jsonl")
 
     def load_active(self) -> LoadedSpec:
         """Load the spec named by .specguard/active (see SpecRepositoryPort)."""
-        if not self._active.is_file():
+        active = self._state.read_active()
+        if active is None:
             msg = "No active spec. Run `specguard init <id>` first."
             raise NoActiveSpecError(msg)
-        return self.load_spec(self._active.read_text(encoding="utf-8").strip())
+        return self.load_spec(active)
 
     def load_spec(self, spec_path: str) -> LoadedSpec:
         """Load and validate a spec by path without activating it (see SpecRepositoryPort)."""
@@ -46,7 +49,10 @@ class FsSpecRepository:
             raise SpecNotFoundError(msg)
         spec = parse_spec(text, Path(rel).suffix, rel)
         logger.debug("Loaded spec %s from %s", spec.id, rel)
-        return LoadedSpec(spec=spec, path=rel, line_count=len(text.splitlines()))
+        fingerprint = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        return LoadedSpec(
+            spec=spec, path=rel, line_count=len(text.splitlines()), fingerprint=fingerprint
+        )
 
     def save_spec(self, spec_id: str, content: str) -> str:
         """Write specs/<spec_id>.spec.yaml, refusing to overwrite (see SpecRepositoryPort)."""
@@ -69,12 +75,17 @@ class FsSpecRepository:
         if not (self._root / rel).is_file():
             msg = f"Spec '{spec_path}' does not exist."
             raise SpecNotFoundError(msg)
-        self._active.parent.mkdir(parents=True, exist_ok=True)
-        # Write then rename: a crash can never leave a half-written pointer behind.
-        pending = self._active.with_name("active.tmp")
-        pending.write_text(rel + "\n", encoding="utf-8")
-        pending.replace(self._active)
+        self._state.write_active(rel)
         logger.info("Active spec set to %s", rel)
+
+    def approve(self, fingerprint: str) -> None:
+        """Record the approved spec fingerprint in .specguard/approved."""
+        self._state.write_approval(fingerprint)
+        logger.info("Approved spec fingerprint %s", fingerprint[:12])
+
+    def approved_fingerprint(self) -> str | None:
+        """Return the fingerprint stored in .specguard/approved, if any."""
+        return self._state.read_approval()
 
     def read_file(self, rel_path: str) -> str | None:
         """Read a project file as UTF-8, or None if unavailable (see SpecRepositoryPort)."""

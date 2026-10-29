@@ -35,8 +35,12 @@ class InvariantCommandRule:
         return "invariants"
 
     def evaluate(self, ctx: VerificationContext) -> RuleResult:
-        """Run every invariant command in declaration order."""
+        """Run every invariant command in declaration order, if a human approved them."""
         invariants = ctx.loaded.spec.invariants
+        if invariants and not ctx.approved:
+            # Commands written by an agent must never run until a human has seen them.
+            message = "Invariant commands not run: spec is not approved (`specguard approve`)."
+            return self._result(RuleStatus.FAIL, message, [inv.command for inv in invariants])
         if not invariants:
             # A spec with nothing to prove is suspicious but not, by itself, a failure.
             return self._result(RuleStatus.WARN, "No invariants declared; nothing proven.", [])

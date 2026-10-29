@@ -1,5 +1,6 @@
 """In-memory fakes for the repository port and for verification rules. No unittest.mock."""
 
+import hashlib
 from pathlib import Path
 
 from specguard.domain.exceptions import NoActiveSpecError, SpecNotFoundError, SpecValidationError
@@ -19,6 +20,7 @@ class FakeRepository:
         self.active_path: str | None = None
         self.files: dict[str, str] = dict(files or {})
         self.logged: list[Assumption] = []
+        self.approval: str | None = None
 
     def load_active(self) -> LoadedSpec:
         """Return the preset spec, or load the pointed-to file, or raise like the real repo."""
@@ -34,7 +36,9 @@ class FakeRepository:
             raise SpecNotFoundError(spec_path)
         text = self.files[spec_path]
         spec = parse_spec(text, Path(spec_path).suffix, spec_path)
-        return LoadedSpec(spec=spec, path=spec_path, line_count=len(text.splitlines()))
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        lines = len(text.splitlines())
+        return LoadedSpec(spec=spec, path=spec_path, line_count=lines, fingerprint=digest)
 
     def save_spec(self, spec_id: str, content: str) -> str:
         """Store content under specs/<id>.spec.yaml, refusing to overwrite."""
@@ -49,6 +53,14 @@ class FakeRepository:
         if spec_path not in self.files:
             raise SpecNotFoundError(spec_path)
         self.active, self.active_path = None, spec_path
+
+    def approve(self, fingerprint: str) -> None:
+        """Remember the approved fingerprint."""
+        self.approval = fingerprint
+
+    def approved_fingerprint(self) -> str | None:
+        """Return the remembered fingerprint."""
+        return self.approval
 
     def read_file(self, rel_path: str) -> str | None:
         """Return a stored file or None."""

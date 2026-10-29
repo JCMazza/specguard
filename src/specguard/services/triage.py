@@ -7,7 +7,8 @@ from specguard.domain.framing import CandidateFile, TriageQuestion
 AGENT_INSTRUCTION = (
     "STOP. Do NOT write code yet. Present the discovered candidate seams and ask the user "
     "3 multiple-choice questions ([a]/[b]/[c]) based on these findings. Wait for the user's "
-    "shorthand reply (e.g. '1a 2b 3a'), then call `init_spec` with the locked choices."
+    "shorthand reply (e.g. '1a 2b 3a'), then call `init_spec` with the locked choices "
+    "and ask the user to review and run `specguard approve` before you implement."
 )
 
 

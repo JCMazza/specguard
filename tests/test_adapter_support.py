@@ -86,6 +86,7 @@ def test_build_services_wires_all_rules_in_report_order(tmp_path: Path) -> None:
     rule_ids = [r.rule_id for r in services.verifier._rules]  # pyright: ignore[reportPrivateUsage]
     assert rule_ids == [
         "line-limit",
+        "spec-integrity",
         "touched-files",
         "diff-budget",
         "tests-added",

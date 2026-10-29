@@ -25,6 +25,7 @@ Coding agents fail in predictable ways:
 | Specs that bloat into vague essays | **Atomic specs**, hard-capped at 50 lines, one behaviour each |
 | "Done!" with untouched files, stubs and `TODO`s | **Verification gates** that read the actual diff and source |
 | Tests quietly edited until they pass | **Locked tests** that cannot change during implementation |
+| Contracts quietly weakened mid-task | **Human approval**: agents can propose a spec, only a human can approve it, and any later edit voids the approval |
 | Unstated guesses baked into the code | An **assumption log** the agent must write to |
 
 ## How it works
@@ -36,12 +37,13 @@ Coding agents fail in predictable ways:
                                          you answer  "1a 2b 3a"
                                                            │
                                          specguard init    ▼
-                                         specs/<id>.spec.yaml  (≤ 50 lines, pinned base commit)
+                                         specs/<id>.spec.yaml  (≤ 50 lines, pinned base commit,
+                                                                approved by you)
                                                            │
                                          agent codes, logs assumptions
                                                            │
                                          specguard check   ▼
-                                         7 gates ──▶ PASS (exit 0) / FAIL (exit 1)
+                                         8 gates ──▶ PASS (exit 0) / FAIL (exit 1)
 ```
 
 ## Install
@@ -100,7 +102,7 @@ Answer in shorthand, e.g. '1a 2b 3a':
 ```
 
 **2. Lock the answers into a spec.** `init` writes `specs/<id>.spec.yaml`, pins the current
-commit as the diff base and makes the spec active:
+commit as the diff base, makes the spec active and records your approval of its exact text:
 
 ```bash
 specguard init anti-slop-flag-stub-bodies \
@@ -120,17 +122,19 @@ work the agent has already committed. Example scorecard from a small project:
 
 ```console
 $ specguard check
-┏━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Rule          ┃ Status ┃ Details                                     ┃
-┡━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ line-limit    │ PASS   │ Spec is 17/50 lines.                        │
-│ touched-files │ PASS   │ All 2 declared files modified.              │
-│ diff-budget   │ PASS   │ No budget declared (2 file(s), 11 line(s)). │
-│ tests-added   │ PASS   │ 1 test file(s) added or extended.           │
-│ anti-slop     │ PASS   │ No slop detected.                           │
-│ locked-tests  │ PASS   │ No locked tests modified.                   │
-│ invariants    │ PASS   │ All 1 invariant(s) hold.                    │
-└───────────────┴────────┴─────────────────────────────────────────────┘
+┏━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Rule           ┃ Status ┃ Details                                     ┃
+┡━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ line-limit     │ PASS   │ Spec is 17/50 lines.                        │
+│ spec-integrity │ PASS   │ Spec matches the version a human approved.  │
+│ touched-files  │ PASS   │ All 2 declared files modified.              │
+│ diff-budget    │ PASS   │ No budget declared (2 file(s), 11 line(s)). │
+│ tests-added    │ PASS   │ 1 test file(s) added or extended.           │
+│                │        │ - tests/test_calc.py                        │
+│ anti-slop      │ PASS   │ No slop detected.                           │
+│ locked-tests   │ PASS   │ No locked tests modified.                   │
+│ invariants     │ PASS   │ All 1 invariant(s) hold.                    │
+└────────────────┴────────┴─────────────────────────────────────────────┘
 VERDICT: PASS - implementation satisfies the contract
 ```
 
@@ -141,10 +145,10 @@ VERDICT: PASS - implementation satisfies the contract
 | Tool | Purpose |
 |---|---|
 | `frame_task(rough_idea)` | Ground a vague request: slug, candidate files, 3-question triage, and an instruction to **stop and ask the user** before coding |
-| `init_spec(spec_id, touches, check_cmd="pytest -q", title=None, intent=None, base="HEAD")` | Lock the user's shorthand answers into an active spec |
+| `init_spec(spec_id, touches, check_cmd="pytest -q", title=None, intent=None, base="HEAD")` | **Propose** a spec from the user's answers. It is active but unapproved: verification fails and its commands never run until a human runs `specguard approve` |
 | `get_active_spec()` | Read the contract before coding |
 | `log_assumption(text)` | Record a guess against the active spec |
-| `verify_implementation(mode="implementation")` | Run every gate and return the scorecard |
+| `verify_implementation()` | Run every gate (always in implementation mode) and return the scorecard |
 
 **Claude Code** (run in your project directory):
 
@@ -175,9 +179,10 @@ To make agents use it consistently, add something like this to your `CLAUDE.md` 
 ```markdown
 For any request that is not already a precise spec: call `frame_task`, present the
 candidate files and the three questions to the user, and wait for their answer (e.g.
-"1a 2b 3a"). Then call `init_spec` with those choices. Read `get_active_spec` before
-coding, call `log_assumption` for every guess, and run `verify_implementation` before
-saying you are done. A FAIL verdict means the task is not done.
+"1a 2b 3a"). Then call `init_spec` with those choices and ask the user to review the spec
+and run `specguard approve`. Read `get_active_spec` before coding, call `log_assumption`
+for every guess, and run `verify_implementation` before saying you are done. A FAIL
+verdict means the task is not done.
 ```
 
 ## The spec
@@ -224,12 +229,13 @@ Each gate returns PASS, WARN or FAIL. Only FAIL fails the verdict.
 | Gate | FAIL when | WARN when |
 |---|---|---|
 | `line-limit` | the spec file is over 50 lines | |
+| `spec-integrity` | the spec is not the exact text a human approved (proposed by an agent, or edited since) | same condition in authoring mode |
 | `touched-files` | a file in `touches` was not modified | files outside `touches` changed (scope creep) |
 | `diff-budget` | changed files or lines exceed the policy limits | |
 | `tests-added` | no test file gained lines and `require_tests` is true | no test file gained lines |
 | `anti-slop` | a declared file contains `TODO` / `FIXME` / `XXX` / `HACK` markers, stub bodies (`pass`, `...`, docstring-only) or `raise NotImplementedError` | |
 | `locked-tests` | a locked test changed in implementation mode | |
-| `invariants` | an invariant command exits non-zero or times out | the spec declares no invariants |
+| `invariants` | an invariant command exits non-zero or times out, or the spec is not approved (its commands are then never run) | the spec declares no invariants |
 
 Notes:
 - **Changes** are everything since `base_ref`: committed, staged, unstaged and untracked
@@ -237,7 +243,13 @@ Notes:
 - The spec file itself and `.specguard/` state never count as scope creep or diff size.
 - `anti-slop` parses Python with `ast`, so abstract methods, `@overload` signatures and
   `Protocol` classes are not stubs. Other files get a line scan. In Markdown, markers
-  inside inline code or fenced blocks are treated as quotations.
+  inside inline code or fenced blocks are treated as quotations. A declared file that
+  cannot be read (deleted, binary, not UTF-8) fails the gate, because it cannot be verified.
+- `tests-added` counts test-named files (`test_*.py`, `*.test.ts`, ...) and source files in
+  `tests/`-style folders that gained lines; `__init__.py`, `conftest.py`, fixtures and
+  blank new files do not count.
+- The project root may be a subdirectory of a repository (monorepos): paths are relative
+  to it and changes elsewhere in the repository are ignored.
 - A gate that crashes is reported as FAIL with the error; specguard fails closed.
 
 ### Locked tests
@@ -254,9 +266,10 @@ them.
 1. **Keywords**: the idea is split into words (including `camelCase` and `snake_case`).
    Words shorter than 3 characters, numbers, and stopwords such as *fix*, *bug*, *when*,
    *the* and *handle* are dropped.
+   At most 12 keywords are kept, which bounds the matching cost for very long prompts.
 2. **Candidates**: every file from `git ls-files` (tracked and untracked, gitignored files
-   excluded; outside git, a bounded directory walk that skips hidden, `node_modules`,
-   `venv`, `build`-style folders) is scored:
+   excluded; outside git, a directory walk capped at 5,000 files that skips hidden,
+   `node_modules`, `venv`, `build`-style folders) is scored:
    - **+3** per keyword found in the file's path,
    - **+2** per keyword found in the names of symbols it defines: lines that start with
      `def`, `class`, `function`, `func`, `fn`, `interface`, `struct`, `enum`, `trait` or
@@ -266,6 +279,8 @@ them.
 
    Words match when equal or when they share a prefix of at least 4 letters
    (*interrupt* ↔ *interrupts*). Spec files and `.specguard/` are never candidates.
+   Every path is scored; on very large repositories, symbol scanning reads at most 5,000
+   code files, strongest path matches first.
 3. **Triage**: the three questions always cover the scope and owning seam, the failure
    invariant, and the verification command. With no matching files, question 1 asks where
    the change should live.
@@ -280,8 +295,9 @@ specguard [-C ROOT] [-v] COMMAND
 |---|---|---|
 | `frame IDEA` | Ground a rough idea and print the triage | `--top N` (1-20, default 5), `--json` |
 | `init ID` | Create a spec, pin the base commit, activate it | `-t/--touch FILE` (repeatable, required), `--title`, `--intent`, `--check-cmd` (default `pytest -q`), `--base REF` (default `HEAD`) |
-| `use PATH` | Activate an existing spec file | |
-| `show` | Print the active spec | |
+| `use PATH` | Activate and approve an existing spec file | |
+| `show` | Print the active spec and whether it is approved | |
+| `approve` | Show the active spec, then approve its exact text (commands included) | `-y/--yes` skips the confirmation |
 | `check` | Run every gate | `-m/--mode authoring\|implementation` (default `implementation`), `--json` |
 | `assumptions` | List assumptions for the active spec | `-a/--add TEXT` to log one first |
 
@@ -291,9 +307,35 @@ writes debug logs to stderr.
 **Exit codes:** `0` passed, `1` verification failed, `2` usage or spec error (printed as a
 one-line `error:` message).
 
-**Files specguard writes:** `specs/<id>.spec.yaml`; `.specguard/active` (the active-spec
-pointer; add it to `.gitignore`); `.specguard/assumptions.jsonl` (commit it, it is the
-project's assumption history).
+**Files specguard writes:**
+
+| File | What it is | Commit it? |
+|---|---|---|
+| `specs/<id>.spec.yaml` | the contract | yes |
+| `.specguard/approved` | SHA-256 of the spec text a human approved | yes: approvals then show up in review |
+| `.specguard/assumptions.jsonl` | the assumption history | yes |
+| `.specguard/active` | the active-spec pointer | no, add it to `.gitignore` |
+
+## Security model
+
+specguard is a referee, not a sandbox. It is designed around three kinds of actor:
+
+- **You, at the CLI**, are trusted. `init`, `use` and `approve` record your approval of a
+  spec's exact text.
+- **An agent over MCP** can read contracts, propose new ones (`init_spec`), log
+  assumptions and run verification. It cannot approve a spec, cannot pick the
+  authoring mode, and cannot get a command executed that you have not approved: an
+  unapproved spec fails `spec-integrity` and its invariant commands are never run.
+  Editing the spec after approval voids the approval.
+- **Repository content** (including a spec file you didn't write) is untrusted data:
+  specs are parsed with `yaml.safe_load` / `tomllib`, duplicate YAML keys are rejected,
+  file access is confined to the project root, and commands run without a shell, with
+  stdin closed, a timeout, and executables resolved only from absolute `PATH` entries
+  (never the working directory).
+
+What it cannot do: an agent that also has a shell or unrestricted file access can edit
+anything specguard can, including `.specguard/approved`. Committing that file makes such
+edits visible in code review; use your agent's permission system to restrict it further.
 
 ## Architecture
 
@@ -357,6 +399,8 @@ The next version tag will then also publish to PyPI.
   as one word is split (*JavaScript* → *java*, *script*).
 - Question 2's three answer options are generic; tailor them in your reply when needed.
 - `anti-slop` scans the files declared in `touches`, not every changed file.
+- Invariant commands are split with POSIX shell quoting, so on Windows write paths with
+  forward slashes (`python scripts/check.py`).
 - specguard needs a git repository with at least one commit; `init` says so if not.
 
 ## License
