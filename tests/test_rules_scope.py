@@ -48,7 +48,9 @@ def test_touched_files_fail_when_nothing_changed() -> None:
     assert TouchedFilesRule().evaluate(make_ctx(changed=())).status is RuleStatus.FAIL
 
 
-@pytest.mark.parametrize("declared", ["src\\app.py", "./src/app.py", " src/app.py "])
+@pytest.mark.parametrize(
+    "declared", ["src\\app.py", "./src/app.py", " src/app.py ", "lib/../src/./app.py"]
+)
 def test_touched_files_normalises_paths(declared: str) -> None:
     """Windows separators, './' prefixes and stray spaces in specs still match git paths."""
     ctx = make_ctx(make_spec(touches=(declared,)), changed=("src/app.py",))

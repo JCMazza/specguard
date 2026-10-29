@@ -7,12 +7,12 @@ from pathlib import Path
 from specguard.domain.conventions import SPEC_DIR, STATE_DIR
 from specguard.domain.exceptions import (
     NoActiveSpecError,
-    SpecGuardError,
     SpecNotFoundError,
     SpecValidationError,
 )
 from specguard.domain.models import Assumption, LoadedSpec
 from specguard.infrastructure.assumption_log import AssumptionLog
+from specguard.infrastructure.project_files import ProjectFiles
 from specguard.infrastructure.spec_parser import parse_spec
 from specguard.infrastructure.state_store import StateStore
 
@@ -28,7 +28,8 @@ class FsSpecRepository:
         Args:
             root: Project root; every path the repository touches must stay inside it.
         """
-        self._root = root.resolve()
+        self._files = ProjectFiles(root)
+        self._root = self._files.root
         self._state = StateStore(self._root / STATE_DIR)
         self._log = AssumptionLog(self._root / STATE_DIR / "assumptions.jsonl")
 
@@ -42,7 +43,7 @@ class FsSpecRepository:
 
     def load_spec(self, spec_path: str) -> LoadedSpec:
         """Load and validate a spec by path without activating it (see SpecRepositoryPort)."""
-        rel = self._relative(spec_path)
+        rel = self._files.relative(spec_path)
         text = self.read_file(rel)
         if text is None:
             msg = f"Spec '{spec_path}' does not exist."
@@ -57,7 +58,7 @@ class FsSpecRepository:
     def save_spec(self, spec_id: str, content: str) -> str:
         """Write specs/<spec_id>.spec.yaml, refusing to overwrite (see SpecRepositoryPort)."""
         rel = f"{SPEC_DIR}/{spec_id}.spec.yaml"
-        target = self._resolve(rel)
+        target = self._files.resolve(rel)
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
             # Mode "x" makes the existence check and the create a single atomic step.
@@ -71,7 +72,7 @@ class FsSpecRepository:
 
     def set_active(self, spec_path: str) -> None:
         """Point .specguard/active at an existing spec file (see SpecRepositoryPort)."""
-        rel = self._relative(spec_path)
+        rel = self._files.relative(spec_path)
         if not (self._root / rel).is_file():
             msg = f"Spec '{spec_path}' does not exist."
             raise SpecNotFoundError(msg)
@@ -88,13 +89,12 @@ class FsSpecRepository:
         return self._state.read_approval()
 
     def read_file(self, rel_path: str) -> str | None:
-        """Read a project file as UTF-8, or None if unavailable (see SpecRepositoryPort)."""
-        try:
-            # utf-8-sig drops a leading byte-order mark, which would otherwise break parsing.
-            return self._resolve(rel_path).read_text(encoding="utf-8-sig")
-        except (OSError, UnicodeDecodeError, SpecGuardError):
-            logger.debug("Unreadable project file %s", rel_path, exc_info=True)
-            return None
+        """Read a project file as UTF-8, or None if unavailable (see SourceReaderPort)."""
+        return self._files.read(rel_path)
+
+    def read_source(self, rel_path: str, max_bytes: int) -> str | None:
+        """Read a file of at most max_bytes, or None (see SourceReaderPort)."""
+        return self._files.read(rel_path, max_bytes)
 
     def append_assumption(self, assumption: Assumption) -> None:
         """Append to .specguard/assumptions.jsonl."""
@@ -103,16 +103,3 @@ class FsSpecRepository:
     def list_assumptions(self) -> tuple[Assumption, ...]:
         """Return all assumptions from .specguard/assumptions.jsonl."""
         return self._log.read_all()
-
-    def _relative(self, rel_path: str) -> str:
-        """Canonical root-relative posix form, so './x', 'a/../x' and absolute paths agree."""
-        return self._resolve(rel_path).relative_to(self._root).as_posix()
-
-    def _resolve(self, rel_path: str) -> Path:
-        """Resolve a project-relative path, rejecting anything that escapes the root."""
-        # resolve() collapses '..' and symlinks first, so the containment check is real.
-        target = (self._root / rel_path).resolve()
-        if not target.is_relative_to(self._root):
-            msg = f"Path '{rel_path}' escapes the project root."
-            raise SpecValidationError(msg)
-        return target

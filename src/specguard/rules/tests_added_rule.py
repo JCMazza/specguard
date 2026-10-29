@@ -4,7 +4,7 @@ from fnmatch import fnmatch
 from pathlib import PurePosixPath
 
 from specguard.domain.conventions import is_code, is_contract
-from specguard.domain.ports import SpecRepositoryPort
+from specguard.domain.ports import SourceReaderPort
 from specguard.domain.results import FileChange, RuleResult, RuleStatus, VerificationContext
 from specguard.rules.paths import normalize
 
@@ -30,13 +30,13 @@ class TestsAddedRule:
 
     __test__ = False  # Not a pytest test class, despite the name.
 
-    def __init__(self, repo: SpecRepositoryPort) -> None:
+    def __init__(self, reader: SourceReaderPort) -> None:
         """Create the rule.
 
         Args:
-            repo: Reads new (untracked) files, whose content git does not count.
+            reader: Reads new (untracked) files, whose content git does not count.
         """
-        self._repo = repo
+        self._reader = reader
 
     @property
     def rule_id(self) -> str:
@@ -62,4 +62,4 @@ class TestsAddedRule:
         """Tracked files need added lines; new files need non-blank content."""
         if not change.untracked:
             return change.added > 0
-        return bool((self._repo.read_file(change.path) or "").strip())
+        return bool((self._reader.read_file(change.path) or "").strip())

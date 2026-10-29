@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from specguard.domain.conventions import is_contract, is_state
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.framing import CandidateFile, TaskFrame
-from specguard.domain.ports import SpecRepositoryPort
+from specguard.domain.ports import SourceReaderPort
 from specguard.domain.system_ports import RepoScannerPort
 from specguard.services.keywords import extract_keywords, slugify
 from specguard.services.ranking import read_budget, score_file, top_candidates
@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_MAX_CANDIDATES = 5
 # Symbol scans read whole files; beyond this many code files, read the best path matches.
 MAX_SOURCE_FILES = 5000
+# Larger files (generated or vendored code) are scored by path only.
+MAX_SOURCE_BYTES = 500_000
 
 
 class FramingService:
@@ -25,18 +27,18 @@ class FramingService:
     def __init__(
         self,
         scanner: RepoScannerPort,
-        repo: SpecRepositoryPort,
+        reader: SourceReaderPort,
         max_source_files: int = MAX_SOURCE_FILES,
     ) -> None:
         """Create the service.
 
         Args:
             scanner: Lists the project's files.
-            repo: Reads source files to find symbol definitions.
+            reader: Reads source files to find symbol definitions.
             max_source_files: Most code files read per frame (every path is still scored).
         """
         self._scanner = scanner
-        self._repo = repo
+        self._reader = reader
         self._max_source_files = max_source_files
 
     def frame(self, raw_idea: str, max_candidates: int = DEFAULT_MAX_CANDIDATES) -> TaskFrame:
@@ -69,6 +71,8 @@ class FramingService:
         files = self._scanner.list_tracked_files()
         paths = [p for p in files if not (is_contract(p) or is_state(p))]
         readable = read_budget(paths, keywords, self._max_source_files)
-        sources = (self._repo.read_file(p) if p in readable else None for p in paths)
+        sources = (
+            self._reader.read_source(p, MAX_SOURCE_BYTES) if p in readable else None for p in paths
+        )
         scored = (score_file(p, src, keywords) for p, src in zip(paths, sources, strict=True))
         return top_candidates((c for c in scored if c is not None), limit)

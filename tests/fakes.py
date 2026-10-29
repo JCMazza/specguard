@@ -66,6 +66,11 @@ class FakeRepository:
         """Return a stored file or None."""
         return self.files.get(rel_path)
 
+    def read_source(self, rel_path: str, max_bytes: int) -> str | None:
+        """Return a stored file of at most max_bytes (UTF-8), or None."""
+        text = self.files.get(rel_path)
+        return text if text is not None and len(text.encode()) <= max_bytes else None
+
     def append_assumption(self, assumption: Assumption) -> None:
         """Record an assumption in memory."""
         self.logged.append(assumption)

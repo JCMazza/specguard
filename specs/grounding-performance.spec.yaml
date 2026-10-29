@@ -1,0 +1,38 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "grounding-performance"
+title: "Faster grounding with leaner I/O"
+intent: "Keyword matching uses a prefix index (linear in tokens), top-k uses a heap, sources are size-checked before reading with cached directory containment, path normalisation collapses '..', and rules/framing depend only on a read-only SourceReaderPort."
+touches:
+  - "src/specguard/services/keywords.py"
+  - "src/specguard/services/ranking.py"
+  - "src/specguard/services/framing_service.py"
+  - "src/specguard/rules/paths.py"
+  - "src/specguard/domain/ports.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "src/specguard/infrastructure/project_files.py"
+  - "src/specguard/rules/anti_slop_rule.py"
+  - "src/specguard/rules/diff_budget_rule.py"
+  - "src/specguard/rules/tests_added_rule.py"
+  - "tests/fakes.py"
+  - "tests/test_grounding.py"
+  - "tests/test_ranking.py"
+  - "tests/test_framing_service.py"
+  - "tests/test_fs_repository.py"
+  - "tests/test_project_files.py"
+  - "tests/test_rules_scope.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "46096f976496455f19872e87df16fc39ad01b6c3"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

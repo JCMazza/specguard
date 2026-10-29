@@ -2,7 +2,13 @@
 
 import pytest
 
-from specguard.services.keywords import extract_keywords, slugify, split_identifier, terms_match
+from specguard.services.keywords import (
+    TokenIndex,
+    extract_keywords,
+    slugify,
+    split_identifier,
+    terms_match,
+)
 
 
 def test_keywords_drop_stopwords_short_words_digits_and_duplicates() -> None:
@@ -51,6 +57,7 @@ def test_slugify_bounds(keywords: tuple[str, ...], slug: str) -> None:
         ("cart", "cart", True),
         ("interrupt", "interrupts", True),
         ("streaming", "stream", True),
+        ("cart", "carts", True),
         ("cart", "car", False),
         ("api", "apis", False),
         ("voice", "invoice", False),
@@ -61,3 +68,14 @@ def test_terms_match_requires_equality_or_a_four_letter_stem(
 ) -> None:
     """Shared prefixes of 4+ characters match; shorter overlaps and infixes do not."""
     assert terms_match(keyword, token) is expected
+
+
+WORDS = ("cart", "carts", "car", "cartography", "stream", "streaming", "str", "voice", "invoice")
+
+
+def test_token_index_agrees_with_pairwise_matching() -> None:
+    """The prefix index gives exactly the answers of checking every token pair."""
+    index = TokenIndex.of([*WORDS, "cart"])
+    for keyword in (*WORDS, "cartographer", "x", "stre"):
+        expected = any(terms_match(keyword, token) for token in WORDS)
+        assert index.matches(keyword) is expected, keyword

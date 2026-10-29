@@ -5,7 +5,6 @@ import time
 from specguard.domain.conventions import is_code, is_contract, is_state
 from specguard.domain.framing import CandidateFile
 from specguard.services.ranking import (
-    MAX_SOURCE_CHARS,
     read_budget,
     score_file,
     symbol_tokens,
@@ -54,13 +53,17 @@ def test_score_weights_path_hits_over_symbol_hits() -> None:
     assert score_file("src/other.py", "x = 1", keywords) is None
 
 
-def test_score_skips_symbols_for_missing_or_oversized_sources() -> None:
-    """Without readable or reasonably sized source, only the path counts."""
-    big = "def cart(): ...\n" * (MAX_SOURCE_CHARS // 10)
+def test_score_without_source_uses_the_path_only() -> None:
+    """When no source is available, only path hits count."""
     assert score_file("cart.py", None, ("cart",)) == CandidateFile(
         path="cart.py", score=3, matched_terms=("cart",)
     )
-    assert score_file("x.py", big, ("cart",)) is None
+
+
+def test_top_candidates_handle_limits_beyond_the_input() -> None:
+    """Asking for more candidates than exist returns them all, still ordered."""
+    files = [CandidateFile(path=p, score=1, matched_terms=("k",)) for p in ("b", "a")]
+    assert [c.path for c in top_candidates(files, 10)] == ["a", "b"]
 
 
 def test_top_candidates_sort_by_score_then_path_and_cap() -> None:

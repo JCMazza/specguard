@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import PurePosixPath
 from tokenize import TokenError
 
-from specguard.domain.ports import SpecRepositoryPort
+from specguard.domain.ports import SourceReaderPort
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.rules.markdown_markers import markdown_markers
 from specguard.rules.slop_detectors import python_comment_markers, python_stubs, text_markers
@@ -43,13 +43,13 @@ _DETECTORS: dict[str, Detector] = {
 class AntiSlopRule:
     """Fails when any declared file contains unfinished-work signals."""
 
-    def __init__(self, repo: SpecRepositoryPort) -> None:
+    def __init__(self, reader: SourceReaderPort) -> None:
         """Create the rule.
 
         Args:
-            repo: Reads the contents of declared files.
+            reader: Reads the contents of declared files.
         """
-        self._repo = repo
+        self._reader = reader
 
     @property
     def rule_id(self) -> str:
@@ -70,7 +70,7 @@ class AntiSlopRule:
 
     def _scan(self, path: str) -> list[str]:
         """Scan one file; a declared file that cannot be read cannot be verified, so it fails."""
-        source = self._repo.read_file(path)
+        source = self._reader.read_file(path)
         if source is None:
             return [f"{path}: cannot be read (deleted, binary, not UTF-8 or outside the project)"]
         detector = _DETECTORS.get(PurePosixPath(path).suffix, text_markers)

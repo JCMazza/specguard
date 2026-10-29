@@ -1,16 +1,16 @@
 """Scores files against prompt keywords using their paths and symbol definitions."""
 
+import heapq
 import re
 from collections.abc import Iterable, Sequence
 
 from specguard.domain.conventions import is_code
 from specguard.domain.framing import CandidateFile
-from specguard.services.keywords import split_identifier, terms_match
+from specguard.services.keywords import TokenIndex, split_identifier
 
 # A path hit names the owning module; a symbol hit only shows the concept is used there.
 PATH_WEIGHT = 3
 SYMBOL_WEIGHT = 2
-MAX_SOURCE_CHARS = 500_000
 # "[^)\n]" stops at a line end: with "[^)]" an unclosed "func (" scanned to the end
 # of the file from every such line, which is quadratic on hostile input.
 _SYMBOL = re.compile(
@@ -26,17 +26,16 @@ def symbol_tokens(source: str) -> set[str]:
     return {token for name in _SYMBOL.findall(source) for token in split_identifier(name)}
 
 
-def _hits(keywords: Sequence[str], tokens: set[str]) -> set[str]:
+def _hits(keywords: Sequence[str], tokens: Iterable[str]) -> set[str]:
     """Return the keywords that match at least one token."""
-    return {kw for kw in keywords if any(terms_match(kw, token) for token in tokens)}
+    index = TokenIndex.of(tokens)
+    return {kw for kw in keywords if index.matches(kw)}
 
 
 def score_file(path: str, source: str | None, keywords: Sequence[str]) -> CandidateFile | None:
-    """Score one file; None when nothing matches. Oversized sources skip symbol scanning."""
-    in_path = _hits(keywords, set(split_identifier(path)))
-    in_symbols: set[str] = set()
-    if source is not None and len(source) <= MAX_SOURCE_CHARS:
-        in_symbols = _hits(keywords, symbol_tokens(source))
+    """Score one file from its path and, when given, its source; None when nothing matches."""
+    in_path = _hits(keywords, split_identifier(path))
+    in_symbols = _hits(keywords, symbol_tokens(source)) if source is not None else set[str]()
     score = PATH_WEIGHT * len(in_path) + SYMBOL_WEIGHT * len(in_symbols)
     if not score:
         return None
@@ -46,7 +45,7 @@ def score_file(path: str, source: str | None, keywords: Sequence[str]) -> Candid
 
 def path_hits(path: str, keywords: Sequence[str]) -> int:
     """Return how many keywords match the path's own words."""
-    return len(_hits(keywords, set(split_identifier(path))))
+    return len(_hits(keywords, split_identifier(path)))
 
 
 def read_budget(paths: Sequence[str], keywords: Sequence[str], limit: int) -> set[str]:
@@ -58,9 +57,12 @@ def read_budget(paths: Sequence[str], keywords: Sequence[str], limit: int) -> se
     code = [p for p in paths if is_code(p)]
     if len(code) <= limit:
         return set(code)
-    return set(sorted(code, key=lambda p: (-path_hits(p, keywords), p))[:limit])
+    return set(heapq.nsmallest(limit, code, key=lambda p: (-path_hits(p, keywords), p)))
 
 
 def top_candidates(scored: Iterable[CandidateFile], limit: int) -> tuple[CandidateFile, ...]:
-    """Return the best `limit` candidates: highest score first, ties broken by path."""
-    return tuple(sorted(scored, key=lambda c: (-c.score, c.path))[:limit])
+    """Return the best `limit` candidates: highest score first, ties broken by path.
+
+    A heap keeps this O(n log limit) rather than sorting every scored file.
+    """
+    return tuple(heapq.nsmallest(limit, scored, key=lambda c: (-c.score, c.path)))

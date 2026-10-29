@@ -12,8 +12,27 @@ from specguard.domain.models import Assumption, LoadedSpec
 from specguard.domain.results import RuleResult, VerificationContext
 
 
-class SpecRepositoryPort(Protocol):
-    """Persistence for specs, the active-spec pointer, project files and assumptions."""
+class SourceReaderPort(Protocol):
+    """Read-only access to project files: all that rules and framing need."""
+
+    @abstractmethod
+    def read_file(self, rel_path: str) -> str | None:
+        """Read a project file as text.
+
+        Args:
+            rel_path: Project-relative path.
+
+        Returns:
+            The file's text, or None if it is absent, unreadable or outside the project.
+        """
+
+    @abstractmethod
+    def read_source(self, rel_path: str, max_bytes: int) -> str | None:
+        """Like read_file, but None for files over max_bytes (checked before reading)."""
+
+
+class SpecRepositoryPort(SourceReaderPort, Protocol):
+    """Persistence for specs, the active-spec pointer, approvals and assumptions."""
 
     @abstractmethod
     def load_active(self) -> LoadedSpec:
@@ -57,17 +76,6 @@ class SpecRepositoryPort(Protocol):
     @abstractmethod
     def approved_fingerprint(self) -> str | None:
         """Return the last approved fingerprint, or None if nothing was approved."""
-
-    @abstractmethod
-    def read_file(self, rel_path: str) -> str | None:
-        """Read a project file as text.
-
-        Args:
-            rel_path: Project-relative path.
-
-        Returns:
-            The file's text, or None if it is absent, unreadable or outside the project.
-        """
 
     @abstractmethod
     def append_assumption(self, assumption: Assumption) -> None:

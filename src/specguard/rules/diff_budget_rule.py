@@ -1,6 +1,6 @@
 """Caps how large a change may be, keeping each spec's implementation reviewable."""
 
-from specguard.domain.ports import SpecRepositoryPort
+from specguard.domain.ports import SourceReaderPort
 from specguard.domain.results import FileChange, RuleResult, RuleStatus, VerificationContext
 from specguard.rules.paths import is_bookkeeping
 
@@ -8,13 +8,13 @@ from specguard.rules.paths import is_bookkeeping
 class DiffBudgetRule:
     """Fails when changed files or changed lines exceed the spec's policy limits."""
 
-    def __init__(self, repo: SpecRepositoryPort) -> None:
+    def __init__(self, reader: SourceReaderPort) -> None:
         """Create the rule.
 
         Args:
-            repo: Reads untracked files, whose size git does not report.
+            reader: Reads untracked files, whose size git does not report.
         """
-        self._repo = repo
+        self._reader = reader
 
     @property
     def rule_id(self) -> str:
@@ -46,7 +46,7 @@ class DiffBudgetRule:
         """Lines changed; untracked files count every line they contain."""
         if not change.untracked:
             return change.added + change.deleted
-        text = self._repo.read_file(change.path)
+        text = self._reader.read_file(change.path)
         return len(text.splitlines()) if text is not None else 0
 
     def _result(self, status: RuleStatus, message: str, findings: list[str]) -> RuleResult:
