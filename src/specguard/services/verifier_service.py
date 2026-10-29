@@ -4,13 +4,14 @@ import logging
 from collections.abc import Sequence
 
 from specguard.domain.models import Mode
-from specguard.domain.ports import ChangeSetPort, SpecRepositoryPort, VerificationRulePort
+from specguard.domain.ports import SpecRepositoryPort, VerificationRulePort
 from specguard.domain.results import (
     RuleResult,
     RuleStatus,
     VerificationContext,
     VerificationReport,
 )
+from specguard.domain.system_ports import ChangeSetPort
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,8 @@ class VerifierService:
         """
         loaded = self._repo.load_active()
         diff = self._changes.changes_since(loaded.spec.base_ref)
-        ctx = VerificationContext(loaded=loaded, diff=diff, mode=mode)
+        approved = self._repo.approved_fingerprint() == loaded.fingerprint
+        ctx = VerificationContext(loaded=loaded, diff=diff, mode=mode, approved=approved)
         results = tuple(self._evaluate(rule, ctx) for rule in self._rules)
         report = VerificationReport(spec_id=loaded.spec.id, mode=mode, results=results)
         logger.info("Verified %s in %s mode: passed=%s", report.spec_id, mode, report.passed)

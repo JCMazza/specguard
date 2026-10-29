@@ -53,7 +53,7 @@ class FakeRepoScanner:
         self.files = tuple(files)
         self.scans = 0
 
-    def list_tracked_files(self) -> tuple[str, ...]:
+    def list_files(self) -> tuple[str, ...]:
         """Count the scan and return the configured files."""
         self.scans += 1
         return self.files

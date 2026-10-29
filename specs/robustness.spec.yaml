@@ -1,0 +1,30 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "robustness"
+title: "Robust edges: corrupt logs, terminal escapes, argv, versions, pinned CI"
+intent: "A corrupt assumptions line is a clean error with its line number; untrusted text is stripped of terminal control characters before rendering; invariant commands split identically on every OS with backslashes kept literal; CRLF specs load with the same fingerprint; __version__ never crashes uninstalled; CI actions are pinned to commit SHAs."
+touches:
+  - "src/specguard/infrastructure/assumption_log.py"
+  - "src/specguard/adapters/formatters.py"
+  - "src/specguard/adapters/frame_formatter.py"
+  - "src/specguard/domain/models.py"
+  - "src/specguard/domain/invariant.py"
+  - "src/specguard/__init__.py"
+  - ".github/workflows/ci.yml"
+  - ".github/workflows/release.yml"
+  - "tests/test_robustness.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "45513e20ceb699deb3fa735471b15e7d2be72c03"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

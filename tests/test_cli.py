@@ -49,7 +49,7 @@ def test_check_json_output_is_machine_readable(git_repo: Path) -> None:
     code, out = run_cli(git_repo, "check", "--json", "--mode", "authoring")
     report = json.loads(out)
     assert code == 0
-    assert (report["passed"], report["mode"], len(report["results"])) == (True, "authoring", 7)
+    assert (report["passed"], report["mode"], len(report["results"])) == (True, "authoring", 8)
 
 
 def test_locked_test_tampering_fails_only_in_implementation_mode(git_repo: Path) -> None:
@@ -71,6 +71,15 @@ def test_assumptions_add_and_list(git_repo: Path) -> None:
     assert "Ints only" in run_cli(git_repo, "assumptions")[1]
 
 
+def test_assumptions_all_lists_every_spec(git_repo: Path) -> None:
+    """--all shows assumptions logged against earlier specs too."""
+    init_committed_spec(git_repo)
+    run_cli(git_repo, "assumptions", "--add", "from calc")
+    run_cli(git_repo, "init", "other", "-t", "other.py")
+    assert "from calc" not in run_cli(git_repo, "assumptions")[1]
+    assert "from calc" in run_cli(git_repo, "assumptions", "--all")[1]
+
+
 def test_use_and_show(git_repo: Path) -> None:
     """A hand-written TOML spec can be activated with `use` and displayed with `show`."""
     spec = 'id = "t"\ntitle = "Toml spec"\nintent = "I"\ntouches = ["a.py"]\n'
@@ -84,4 +93,4 @@ def test_verbose_logs_to_stderr(git_repo: Path) -> None:
     init_committed_spec(git_repo)
     result = RUNNER.invoke(app, ["-C", str(git_repo), "-v", "show"], env=WIDE)
     assert result.exit_code == 0
-    assert "Loaded active spec calc" in result.stderr
+    assert "Loaded spec calc" in result.stderr

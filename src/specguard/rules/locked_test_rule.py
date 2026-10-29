@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 from specguard.domain.models import Mode
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.rules.paths import normalize
+from specguard.rules.result import result
 
 
 def _is_locked(path: str, patterns: tuple[str, ...]) -> bool:
@@ -25,16 +26,12 @@ class LockedTestRule:
     def evaluate(self, ctx: VerificationContext) -> RuleResult:
         """Flag changed locked tests, unless humans are still authoring them."""
         if ctx.mode is not Mode.IMPLEMENTATION:
-            return self._result(RuleStatus.PASS, "Authoring mode: locked tests editable.", [])
+            return result(
+                self.rule_id, RuleStatus.PASS, "Authoring mode: locked tests editable.", []
+            )
         patterns = ctx.loaded.spec.policy.locked_patterns
         changed = map(normalize, ctx.changed_files)
         tampered = sorted(p for p in changed if _is_locked(p, patterns))
         if tampered:
-            return self._result(RuleStatus.FAIL, "Locked tests were modified.", tampered)
-        return self._result(RuleStatus.PASS, "No locked tests modified.", [])
-
-    def _result(self, status: RuleStatus, message: str, findings: list[str]) -> RuleResult:
-        """Build a RuleResult for this rule."""
-        return RuleResult(
-            rule_id=self.rule_id, status=status, message=message, findings=tuple(findings)
-        )
+            return result(self.rule_id, RuleStatus.FAIL, "Locked tests were modified.", tampered)
+        return result(self.rule_id, RuleStatus.PASS, "No locked tests modified.", [])

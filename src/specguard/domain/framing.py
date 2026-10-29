@@ -7,8 +7,7 @@ question scaffolds; the host agent or human supplies the judgement.
 from pydantic import Field
 
 from specguard.domain.base import FrozenModel
-
-SLUG_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"
+from specguard.domain.conventions import SLUG_PATTERN
 
 
 class CandidateFile(FrozenModel):

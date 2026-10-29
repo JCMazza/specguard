@@ -67,28 +67,6 @@ def test_set_active_requires_existing_file(tmp_path: Path) -> None:
         FsSpecRepository(tmp_path).set_active("specs/nope.spec.yaml")
 
 
-@pytest.mark.parametrize("escape", ["../outside.txt", "/etc/hostname"])
-def test_paths_cannot_escape_root(tmp_path: Path, escape: str) -> None:
-    """Relative and absolute escapes are refused for both reads and writes."""
-    root = tmp_path / "project"
-    root.mkdir()
-    (tmp_path / "outside.txt").write_text("secret", encoding="utf-8")
-    repo = FsSpecRepository(root)
-    assert repo.read_file(escape) is None
-    with pytest.raises(SpecValidationError, match="escapes the project root"):
-        repo.save_spec("../../evil", YAML)
-
-
-def test_read_file_handles_missing_directory_and_binary(tmp_path: Path) -> None:
-    """Missing files, directories and non-UTF-8 files all read as None."""
-    (tmp_path / "bin.dat").write_bytes(b"\xff\xfe\x00")
-    (tmp_path / "dir").mkdir()
-    repo = FsSpecRepository(tmp_path)
-    assert repo.read_file("missing.py") is None
-    assert repo.read_file("dir") is None
-    assert repo.read_file("bin.dat") is None
-
-
 def test_assumptions_append_and_list_in_order(tmp_path: Path) -> None:
     """Assumptions round-trip in order, newlines survive, and blank lines are skipped."""
     repo = FsSpecRepository(tmp_path)

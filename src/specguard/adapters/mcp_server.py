@@ -5,6 +5,7 @@ $SPECGUARD_ROOT and the latest files on disk.
 """
 
 import os
+from collections.abc import Callable
 
 from fastmcp import FastMCP
 
@@ -21,9 +22,9 @@ mcp = FastMCP(
     name="specguard",
     instructions=(
         "For a vague request, call frame_task first and follow its agent_instruction. "
-        "Lock the user's answers with init_spec, call get_active_spec before coding, "
-        "log_assumption for every guess you make, and verify_implementation before "
-        "declaring the task done."
+        "Propose the user's answers with init_spec, then ask them to review and run "
+        "`specguard approve`. Call get_active_spec before coding, log_assumption for every "
+        "guess you make, and verify_implementation before declaring the task done."
     ),
 )
 
@@ -41,9 +42,13 @@ def init_spec(
     intent: str | None = None,
     base: str = "HEAD",
 ) -> AtomicSpec:
-    """Lock triage answers into a new atomic spec pinned to base, and activate it."""
+    """Propose a spec from triage answers: activated but NOT approved.
+
+    Its invariant commands will not run, and verification fails, until a human reviews it
+    and runs `specguard approve`. Agents can propose contracts, never ratify them.
+    """
     draft = SpecDraft(spec_id, touches, check_cmd, title=title, intent=intent, base=base)
-    return build_services(project_root()).spec.init_spec(draft).spec
+    return build_services(project_root()).spec.init_spec(draft, approve=False).spec
 
 
 def get_active_spec() -> LoadedSpec:
@@ -56,9 +61,13 @@ def log_assumption(text: str) -> Assumption:
     return build_services(project_root()).assumptions.log(text)
 
 
-def verify_implementation(mode: Mode = Mode.IMPLEMENTATION) -> VerificationReport:
-    """Run every specguard gate on the working tree and return the scorecard."""
-    return build_services(project_root()).verifier.verify(mode)
+def verify_implementation() -> VerificationReport:
+    """Run every specguard gate on the working tree and return the scorecard.
+
+    Always implementation mode: an agent must not be able to switch off the locked-test
+    and approval gates. Authoring mode is for humans, via the CLI.
+    """
+    return build_services(project_root()).verifier.verify(Mode.IMPLEMENTATION)
 
 
 # Register plain typed functions (rather than decorating) so they stay directly callable
@@ -67,7 +76,11 @@ for _tool in (frame_task, init_spec, get_active_spec, log_assumption, verify_imp
     mcp.tool(_tool)
 
 
-def main() -> None:
-    """Console entry point: serve over stdio, logging to stderr only."""
+def main(run: Callable[[], None] | None = None) -> None:
+    """Console entry point: serve over stdio, logging to stderr only.
+
+    Args:
+        run: Server loop to start; defaults to the stdio server (tests pass a fake).
+    """
     configure_logging(level_from_name(os.environ.get(LOG_LEVEL_ENV)), rich=False)
-    mcp.run()
+    (run or mcp.run)()

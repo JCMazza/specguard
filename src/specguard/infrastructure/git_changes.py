@@ -3,12 +3,11 @@
 import logging
 
 from specguard.domain.exceptions import CommandExecutionError
-from specguard.domain.ports import CommandRunnerPort
 from specguard.domain.results import FileChange
+from specguard.domain.system_ports import CommandRunnerPort
+from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, git_argv
 
 logger = logging.getLogger(__name__)
-
-GIT_TIMEOUT_S = 30.0
 
 
 def _count(field: str) -> int:
@@ -29,6 +28,11 @@ def parse_numstat(output: str) -> list[FileChange]:
     return changes
 
 
+def flagged_paths(listing: str) -> list[str]:
+    """Parse `git ls-files -v -z`: tag 'S' is skip-worktree, a lowercase tag assume-unchanged."""
+    return [r[2:] for r in filter(None, listing.split("\0")) if r[0] == "S" or r[0].islower()]
+
+
 class GitChangeSet:
     """Reports files changed since base_ref. Requires base_ref to resolve to a commit."""
 
@@ -47,12 +51,34 @@ class GitChangeSet:
         self.resolve_commit(base_ref)
         # `git diff <base>` compares the base with the working tree, so committed,
         # staged and unstaged edits all count. Renames become delete + add.
-        numstat = self._git("diff", "--numstat", "-z", "--no-renames", base_ref, "--")
+        # --relative keeps paths relative to the project root even when it is a
+        # subdirectory of the repository, matching `ls-files` and the spec's touches.
+        numstat = self._git("diff", "--numstat", "-z", "--no-renames", "--relative", base_ref, "--")
         untracked = self._git("ls-files", "-z", "--others", "--exclude-standard")
         changes = parse_numstat(numstat)
         changes += [FileChange(path=p, untracked=True) for p in filter(None, untracked.split("\0"))]
+        changes += self._hidden_changes(base_ref, {change.path for change in changes})
         logger.debug("%d changed file(s) since %s", len(changes), base_ref)
         return tuple(sorted(changes, key=lambda change: change.path))
+
+    def _hidden_changes(self, base_ref: str, known: set[str]) -> list[FileChange]:
+        """Edits git diff cannot see: flagged skip-worktree or assume-unchanged files.
+
+        An agent could flag a locked test and then edit it invisibly. Flagged files are
+        rare, so each is compared by content hash with its version at base_ref.
+        """
+        flagged = flagged_paths(self._git("ls-files", "-v", "-z"))
+        hidden = [p for p in flagged if p not in known and self._differs(base_ref, p)]
+        return [FileChange(path=path) for path in hidden]
+
+    def _differs(self, base_ref: str, path: str) -> bool:
+        """Return True if the file on disk differs from (or is absent at) base_ref."""
+        current = self._runner.run(("git", "hash-object", "--", path), self._timeout_s)
+        if not current.ok:
+            return False  # Not on disk (e.g. outside a sparse checkout): nothing was edited.
+        at_base = ("git", "rev-parse", "--verify", "--quiet", f"{base_ref}:./{path}")
+        base = self._runner.run(at_base, self._timeout_s)
+        return not base.ok or base.stdout.strip() != current.stdout.strip()
 
     def resolve_commit(self, ref: str) -> str:
         """Return the full sha of ref, failing fast with guidance when there is none."""
@@ -69,8 +95,7 @@ class GitChangeSet:
 
     def _git(self, *args: str) -> str:
         """Run a git subcommand and return stdout, raising on any failure."""
-        # quotepath=off keeps non-ASCII paths readable instead of octal-escaped.
-        result = self._runner.run(("git", "-c", "core.quotepath=off", *args), self._timeout_s)
+        result = self._runner.run(git_argv(*args), self._timeout_s)
         if not result.ok:
             detail = "timed out" if result.timed_out else result.stderr.strip()
             msg = f"git {args[0]} failed: {detail}"

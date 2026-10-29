@@ -1,4 +1,4 @@
-"""Executable CLAUDE.md: size limits, layer boundaries, zero slop, docs and no mocks."""
+"""Executable CLAUDE.md: every law, applied to every file (detectors live in law_checks*)."""
 
 import ast
 from pathlib import Path
@@ -6,17 +6,19 @@ from pathlib import Path
 import pytest
 
 from specguard.rules.slop_detectors import python_comment_markers, python_stubs
+from tests.law_checks import any_usages, domain_violations, imported_modules, layer_violations
+from tests.law_checks_style import (
+    dict_return_violations,
+    elif_chain_violations,
+    patch_violations,
+    placeholder_violations,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "specguard"
-TESTS = ROOT / "tests"
 SRC_FILES = sorted(SRC.rglob("*.py"))
-TEST_FILES = sorted(TESTS.rglob("*.py"))
+TEST_FILES = sorted((ROOT / "tests").rglob("*.py"))
 PY_FILES = SRC_FILES + TEST_FILES
-MAX_FILE_LINES = 120
-MAX_FUNCTION_LINES = 25
-MAX_RULE_LINES = 80
-DOMAIN_BANNED = {"typer", "fastmcp", "subprocess", "rich", "os"}
 DOCUMENTED = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
 
@@ -30,79 +32,67 @@ def _tree(path: Path) -> ast.Module:
     return ast.parse(path.read_text(encoding="utf-8"))
 
 
-def _imported_roots(tree: ast.Module) -> set[str]:
-    """Return the top-level package names a module imports."""
-    roots: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            roots |= {alias.name.split(".")[0] for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            roots.add(node.module.split(".")[0])
-    return roots
+def _layer(path: Path) -> str:
+    """Return the specguard layer (first package under src/specguard) of a source file."""
+    parts = path.relative_to(SRC).parts
+    return parts[0] if len(parts) > 1 else "top"
 
 
 @pytest.mark.parametrize("path", PY_FILES, ids=_rel)
-def test_no_god_files(path: Path) -> None:
-    """Law 1: no .py file exceeds 120 lines."""
-    assert len(path.read_text(encoding="utf-8").splitlines()) <= MAX_FILE_LINES
+def test_size_laws(path: Path) -> None:
+    """Law 1: files have at most 120 lines and functions at most 25 (docstrings included)."""
+    tree = _tree(path)
+    funcs = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
+    long = [f.name for f in funcs if (f.end_lineno or f.lineno) - f.lineno + 1 > 25]
+    assert len(path.read_text(encoding="utf-8").splitlines()) <= 120
+    assert long == []
 
 
 @pytest.mark.parametrize("path", sorted((SRC / "rules").glob("*_rule.py")), ids=_rel)
 def test_rule_files_stay_small(path: Path) -> None:
     """Each Strategy rule stays under 80 lines."""
-    assert len(path.read_text(encoding="utf-8").splitlines()) < MAX_RULE_LINES
+    assert len(path.read_text(encoding="utf-8").splitlines()) < 80
 
 
-@pytest.mark.parametrize("path", PY_FILES, ids=_rel)
-def test_functions_stay_short(path: Path) -> None:
-    """Law 1: no function or method exceeds 25 lines, docstring included."""
-    funcs = (
-        n for n in ast.walk(_tree(path)) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
-    )
-    long = [f.name for f in funcs if (f.end_lineno or f.lineno) - f.lineno + 1 > MAX_FUNCTION_LINES]
-    assert long == []
-
-
-@pytest.mark.parametrize("path", sorted((SRC / "domain").glob("*.py")), ids=_rel)
-def test_domain_has_no_framework_or_os_imports(path: Path) -> None:
-    """Law 2: the domain never imports frameworks, subprocess or os."""
-    assert _imported_roots(_tree(path)) & DOMAIN_BANNED == set()
+@pytest.mark.parametrize("path", SRC_FILES, ids=_rel)
+def test_dependency_laws(path: Path) -> None:
+    """Law 2: imports follow the layer direction, and the domain stays pure (no I/O)."""
+    tree = _tree(path)
+    assert layer_violations(_layer(path), tree) == []
+    assert (domain_violations(tree) if _layer(path) == "domain" else []) == []
 
 
 @pytest.mark.parametrize("name", ["cli.py", "mcp_server.py"])
 def test_entry_adapters_stay_thin(name: str) -> None:
     """Law 2: entry adapters do no parsing or regex work and delegate to specguard code."""
-    roots = _imported_roots(_tree(SRC / "adapters" / name))
+    roots = {m.split(".")[0] for m in imported_modules(_tree(SRC / "adapters" / name))}
     assert roots & {"re", "yaml", "tomllib", "json", "subprocess", "ast"} == set()
     assert "specguard" in roots
 
 
 @pytest.mark.parametrize("path", SRC_FILES, ids=_rel)
-def test_zero_slop_in_implementation(path: Path) -> None:
-    """Law 4: no stubs, NotImplementedError or TODO-style comments in src."""
-    source = path.read_text(encoding="utf-8")
+def test_code_shape_laws(path: Path) -> None:
+    """Laws 3-4: no Any, no pass/..., no dict returns, no long if/elif chains, no TODOs."""
+    tree, source = _tree(path), path.read_text(encoding="utf-8")
+    assert any_usages(tree) == []
+    assert placeholder_violations(tree) == []
+    assert dict_return_violations(tree) == []
+    assert elif_chain_violations(tree) == []
     assert python_stubs(source) + python_comment_markers(source) == []
-
-
-@pytest.mark.parametrize("path", SRC_FILES, ids=_rel)
-def test_no_any(path: Path) -> None:
-    """Law 4: `Any` is never referenced in src."""
-    names = {n.id for n in ast.walk(_tree(path)) if isinstance(n, ast.Name)}
-    assert "Any" not in names
 
 
 @pytest.mark.parametrize("path", PY_FILES, ids=_rel)
 def test_every_module_class_and_function_is_documented(path: Path) -> None:
     """Every module, class, function and method carries a docstring summary."""
     tree = _tree(path)
-    undocumented = [
-        n.name for n in ast.walk(tree) if isinstance(n, DOCUMENTED) and not ast.get_docstring(n)
-    ]
+    nodes = [n for n in ast.walk(tree) if isinstance(n, DOCUMENTED)]
     assert ast.get_docstring(tree)
-    assert undocumented == []
+    assert [n.name for n in nodes if not ast.get_docstring(n)] == []
 
 
 @pytest.mark.parametrize("path", TEST_FILES, ids=_rel)
-def test_tests_use_fakes_not_mocks(path: Path) -> None:
-    """Law 3: tests rely on in-memory fakes, never unittest.mock."""
-    assert not {"mock", "unittest"} & _imported_roots(_tree(path))
+def test_tests_use_fakes_not_mocks_or_patching(path: Path) -> None:
+    """Law 3: tests rely on in-memory fakes: no unittest.mock and no runtime patching."""
+    tree = _tree(path)
+    assert not {"mock", "unittest"} & {m.split(".")[0] for m in imported_modules(tree)}
+    assert patch_violations(tree) == []

@@ -7,11 +7,12 @@ import pytest
 from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import CommandResult
 from specguard.infrastructure.git_changes import GitChangeSet
+from specguard.infrastructure.git_cli import git_argv
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from tests.fake_runners import FakeCommandRunner
 
 VERIFY = ("git", "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-DIFF = ("git", "-c", "core.quotepath=off", "diff", "--numstat", "-z", "--no-renames", "HEAD", "--")
+DIFF = git_argv("diff", "--numstat", "-z", "--no-renames", "--relative", "HEAD", "--")
 
 
 def test_repo_without_initial_commit_is_rejected(empty_git_repo: Path) -> None:

@@ -1,0 +1,23 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "hidden-changes"
+title: "Edits hidden from git diff are still seen"
+intent: "Files flagged skip-worktree or assume-unchanged whose content differs from the base commit (by git hash-object) are reported as changes, so a quietly edited locked test still fails; flagged files that are unchanged or absent (sparse checkouts) are ignored."
+touches:
+  - "src/specguard/infrastructure/git_changes.py"
+  - "tests/test_hidden_changes.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "c07985cc12186263998060b7d23eb8d1d10a6263"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

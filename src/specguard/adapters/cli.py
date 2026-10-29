@@ -10,7 +10,7 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
-from specguard.adapters import formatters
+from specguard.adapters import cli_contracts, formatters
 from specguard.adapters.cli_support import (
     EXIT_FAILED,
     CliOptions,
@@ -22,7 +22,6 @@ from specguard.adapters.cli_support import (
 from specguard.adapters.frame_formatter import render_frame
 from specguard.adapters.logging_setup import configure_logging
 from specguard.domain.models import Mode
-from specguard.services.spec_draft import SpecDraft
 
 app = typer.Typer(
     name="specguard",
@@ -41,22 +40,6 @@ def main(ctx: typer.Context, root: RootOpt = Path(), verbose: VerboseOpt = False
 
 @app.command()
 @guarded
-def init(
-    ctx: typer.Context,
-    spec_id: Annotated[str, typer.Argument(help="Slug id, e.g. login-rate-limit.")],
-    touch: Annotated[list[str], typer.Option("--touch", "-t", help="File the change must modify.")],
-    title: Annotated[str | None, typer.Option(help="Human title (defaults to the id).")] = None,
-    intent: Annotated[str | None, typer.Option(help="Behaviour or invariant to deliver.")] = None,
-    check_cmd: Annotated[str, typer.Option(help="Invariant command.")] = "pytest -q",
-    base: Annotated[str, typer.Option(help="Ref whose commit is the diff base.")] = "HEAD",
-) -> None:
-    """Create an atomic spec (<= 50 lines) pinned to a base commit, and activate it."""
-    draft = SpecDraft(spec_id, touch, check_cmd, title=title, intent=intent, base=base)
-    formatters.render_spec(Console(), services_for(ctx).spec.init_spec(draft))
-
-
-@app.command()
-@guarded
 def frame(
     ctx: typer.Context,
     idea: Annotated[str, typer.Argument(help="Rough one-line task idea, in quotes.")],
@@ -66,20 +49,6 @@ def frame(
     """Ground a rough idea in the codebase and print a 3-question triage to answer."""
     task_frame = services_for(ctx).framing.frame(idea, top)
     render_frame(Console(), task_frame, as_json=as_json)
-
-
-@app.command()
-@guarded
-def use(ctx: typer.Context, spec_path: Annotated[str, typer.Argument()]) -> None:
-    """Activate an existing .spec.yaml / .spec.toml file."""
-    formatters.render_spec(Console(), services_for(ctx).spec.activate(spec_path))
-
-
-@app.command()
-@guarded
-def show(ctx: typer.Context) -> None:
-    """Show the active spec contract."""
-    formatters.render_spec(Console(), services_for(ctx).spec.active_spec())
 
 
 @app.command()
@@ -101,9 +70,16 @@ def check(
 def assumptions(
     ctx: typer.Context,
     add: Annotated[str | None, typer.Option("--add", "-a", help="Log a new assumption.")] = None,
+    every: Annotated[bool, typer.Option("--all", help="List every spec's assumptions.")] = False,
 ) -> None:
-    """List assumptions for the active spec, or log one with --add first."""
+    """List assumptions for the active spec (or --all), optionally logging one with --add."""
     service = services_for(ctx).assumptions
     if add is not None:
         service.log(add)
-    formatters.render_assumptions(Console(), service.for_active())
+    logged = service.history() if every else service.for_active()
+    formatters.render_assumptions(Console(), logged)
+
+
+# Spec lifecycle commands live in cli_contracts to keep this module small.
+for _command in (cli_contracts.init, cli_contracts.use, cli_contracts.show, cli_contracts.approve):
+    app.command()(_command)

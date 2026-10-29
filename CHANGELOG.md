@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] - 2026-10-29
 
 ### Added
 - Cold-start framing: `specguard frame "<rough idea>"` and the `frame_task` MCP tool
@@ -18,6 +18,68 @@ All notable changes to this project are documented here. The format follows
   placeholder; the title now defaults to the spec id in the service layer.
 - `RepoScannerPort` with `GitRepoScanner`: tracked plus untracked, non-ignored files
   from `git ls-files`, with a deterministic, capped directory walk outside git.
+
+### Security
+- Human approval of contracts. `init`, `use` and the new `specguard approve` (CLI, human)
+  record the SHA-256 of the spec text in `.specguard/approved`. The new `spec-integrity`
+  gate fails in implementation mode when the spec is not the approved text, whether it
+  was proposed by an agent or edited after approval. Invariant commands of an
+  unapproved spec are never executed. MCP `init_spec` only proposes, so an MCP client
+  can no longer run arbitrary commands.
+- MCP `verify_implementation` no longer accepts a `mode`, so agents cannot switch off
+  the locked-test gate.
+- Duplicate YAML keys are rejected, so a second block can't silently override the
+  contract a reviewer read.
+- Commands run with stdin closed. Under `specguard-mcp`, stdin is the JSON-RPC stream.
+- Executables resolve only from absolute `PATH` entries. On Windows,
+  `shutil.which` searched the working directory, so a planted `git.bat` could run.
+- Edits hidden from `git diff` via `--skip-worktree` / `--assume-unchanged` are detected
+  by content hash, so locked tests can't be weakened invisibly.
+- Untrusted text is stripped of terminal control characters before display.
+- GitHub Actions are pinned to commit SHAs.
+
+### Fixed
+- A rejected spec (invalid or over 50 lines) no longer replaces the active one. The
+  pointer is written atomically as a canonical root-relative path.
+- `init` round-trips every valid slug (`on`, `null` and `1234` used to load as
+  bool/null/int) and any Unicode, including emoji and YAML-unsafe characters.
+- Monorepo subdirectory roots: changed paths are root-relative.
+- `anti-slop` fails on declared files it cannot read instead of passing silently, and
+  tolerates UTF-8 byte-order marks.
+- `tests-added` no longer counts `__init__.py`, `conftest.py`, fixtures or blank files.
+- `frame` is linear on hostile input (a 500 KB file took 22.7 s; now 0.017 s), caps
+  keywords at 12, and no longer drops files that sort after the first 5,000. Instead it
+  reads at most 5,000 code files, strongest path matches first.
+
+- Commands write output to temporary files and are waited on directly. A grandchild
+  holding a stream can no longer turn a successful exit into a timeout, and the whole
+  process tree is killed on timeout and cleaned up after exit. Captured output is capped
+  at the last 1 MB.
+- `anti-slop`: abstract, `@overload` and `Protocol` / `Protocol[T]` methods may raise
+  `NotImplementedError`; stubs nested inside interfaces are still flagged; `.pyi` files
+  are only scanned for markers; Markdown fences close only on a matching fence, and an
+  unclosed fence no longer hides the rest of the file.
+- Invariant commands split identically on every OS, keeping backslashes, so Windows
+  paths work.
+- A corrupt `assumptions.jsonl` line is a clean error naming the line.
+- `__version__` no longer crashes when running from an uninstalled source tree.
+
+### Performance
+- Keyword matching uses a prefix index (O(tokens + keywords) per file), top-k uses a
+  heap, sources are size-checked before reading, and directory containment is resolved
+  once per directory. `frame` over a real 10,986-file tree went from 4.77 s to 2.48 s.
+
+### Changed
+- Releases are private by default: a version tag builds, verifies and attaches the
+  sdist and wheel to a GitHub Release. Publishing to PyPI only happens when the
+  repository variable `PUBLISH_TO_PYPI` is `true`.
+- README rewritten: install, workflow, agent setup, spec/policy/gate/CLI reference.
+- `specguard assumptions --all` lists every spec's assumptions.
+- Internal cleanups: one verdict helper for all rules, one git invocation module, one
+  slug pattern, a read-only `SourceReaderPort`, and `RepoScannerPort.list_files`.
+- Every `CLAUDE.md` law is now enforced by tested AST detectors: layer direction, a pure
+  domain, `Any` in any form, placeholders, dict returns, long `if/elif` chains and runtime
+  patching in tests.
 
 ## [0.2.0] - 2026-10-29
 
@@ -58,5 +120,6 @@ All notable changes to this project are documented here. The format follows
 - Typer + Rich CLI (`init`, `use`, `show`, `check`, `assumptions`) and a FastMCP
   server (`get_active_spec`, `log_assumption`, `verify_implementation`).
 
-[0.2.0]: https://github.com/JCMazza/specguard/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/JCMazza/specguard/releases/tag/v0.1.0
+[0.3.0]: https://github.com/JCMazza/specguard/releases/tag/v0.3.0
+[0.2.0]: https://github.com/JCMazza/specguard/compare/5d880bc...8325c02
+[0.1.0]: https://github.com/JCMazza/specguard/tree/5d880bc

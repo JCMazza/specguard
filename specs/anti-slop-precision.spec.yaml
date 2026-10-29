@@ -1,0 +1,26 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "anti-slop-precision"
+title: "anti-slop judges interfaces, stubs and Markdown precisely"
+intent: "Interface methods (abstract, overload, directly in a Protocol or Protocol[T] class) may have placeholder bodies and raise NotImplementedError, but nested code is still checked; .pyi stubs are only scanned for markers; Markdown fences close only on a matching fence and an unclosed fence no longer hides the rest."
+touches:
+  - "src/specguard/rules/slop_detectors.py"
+  - "src/specguard/rules/markdown_markers.py"
+  - "src/specguard/rules/anti_slop_rule.py"
+  - "tests/test_slop_detectors.py"
+  - "tests/test_rules_quality.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "f926814d934eb402e0c37055e6fe4394e123ff46"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

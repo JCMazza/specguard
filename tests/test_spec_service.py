@@ -34,13 +34,15 @@ def _draft(spec_id: str = "x", touches: tuple[str, ...] = ("a.py",), **kw: str) 
 def test_init_spec_writes_activates_and_stays_within_budget() -> None:
     """Creating a spec writes parseable YAML, activates it and stays within 50 lines."""
     service, repo = _service()
-    loaded = service.init_spec(_draft("login", title='Title: with "quotes"', check_cmd="pytest -q"))
+    loaded = service.init_spec(
+        _draft("login", title='Title: with "quotes"', check_cmd="pytest -q"), approve=True
+    )
     assert loaded.path == "specs/login.spec.yaml"
     assert loaded.spec.title == 'Title: with "quotes"'
     assert loaded.spec.invariants[0].argv == ("pytest", "-q")
     assert loaded.line_count <= MAX_SPEC_LINES
     assert loaded.spec.base_ref == HEAD_SHA
-    assert repo.active == loaded
+    assert repo.load_active() == loaded
 
 
 def test_draft_defaults_title_to_id_and_accepts_intent() -> None:
@@ -58,7 +60,7 @@ def test_init_spec_rejects_invalid_id_with_clear_message() -> None:
     """Invalid input names the offending field and writes nothing."""
     service, repo = _service()
     with pytest.raises(SpecValidationError, match="Invalid spec 'Bad Id': id"):
-        service.init_spec(_draft("Bad Id"))
+        service.init_spec(_draft("Bad Id"), approve=True)
     assert repo.files == {}
 
 
@@ -67,16 +69,16 @@ def test_init_spec_rejects_bloated_spec_before_writing() -> None:
     service, repo = _service()
     touches = tuple(f"src/f{i}.py" for i in range(60))
     with pytest.raises(SpecValidationError, match="limit is 50"):
-        service.init_spec(_draft("big", touches))
+        service.init_spec(_draft("big", touches), approve=True)
     assert repo.files == {}
 
 
 def test_init_spec_refuses_to_overwrite() -> None:
     """Re-running init for an existing id never clobbers the contract."""
     service, _ = _service()
-    service.init_spec(_draft())
+    service.init_spec(_draft(), approve=True)
     with pytest.raises(SpecValidationError, match="exists"):
-        service.init_spec(_draft())
+        service.init_spec(_draft(), approve=True)
 
 
 def test_activate_rejects_hand_written_bloated_spec() -> None:
@@ -84,7 +86,7 @@ def test_activate_rejects_hand_written_bloated_spec() -> None:
     body = "id: big\ntitle: t\nintent: i\ntouches: [a.py]\n" + "# pad\n" * 60
     service, _ = _service(FakeRepository(files={"specs/big.spec.yaml": body}))
     with pytest.raises(SpecValidationError, match="64 lines"):
-        service.activate("specs/big.spec.yaml")
+        service.activate("specs/big.spec.yaml", approve=True)
 
 
 def test_active_spec_round_trip_and_missing() -> None:
@@ -92,7 +94,7 @@ def test_active_spec_round_trip_and_missing() -> None:
     service, _ = _service()
     with pytest.raises(NoActiveSpecError):
         service.active_spec()
-    loaded = service.init_spec(_draft())
+    loaded = service.init_spec(_draft(), approve=True)
     assert service.active_spec() == loaded
 
 
@@ -100,7 +102,7 @@ def test_init_spec_pins_requested_base_and_rejects_unknown_refs() -> None:
     """--base resolves through the VCS port; unknown refs fail before anything is written."""
     repo = FakeRepository()
     service = SpecService(repo, FakeChangeSet(commits={"main": "b" * 40}))
-    assert service.init_spec(_draft(base="main")).spec.base_ref == "b" * 40
+    assert service.init_spec(_draft(base="main"), approve=True).spec.base_ref == "b" * 40
     with pytest.raises(CommandExecutionError, match="'HEAD' does not resolve"):
-        service.init_spec(_draft("other"))
+        service.init_spec(_draft("other"), approve=True)
     assert list(repo.files) == ["specs/x.spec.yaml"]

@@ -1,39 +1,24 @@
 """Scores files against prompt keywords using their paths and symbol definitions."""
 
+import heapq
 import re
 from collections.abc import Iterable, Sequence
-from fnmatch import fnmatch
-from pathlib import PurePosixPath
 
+from specguard.domain.conventions import is_code
 from specguard.domain.framing import CandidateFile
-from specguard.services.keywords import split_identifier, terms_match
+from specguard.services.keywords import TokenIndex, split_identifier
 
 # A path hit names the owning module; a symbol hit only shows the concept is used there.
 PATH_WEIGHT = 3
 SYMBOL_WEIGHT = 2
-MAX_SOURCE_CHARS = 500_000
-_CODE_SUFFIX_TEXT = (
-    ".py .pyi .js .jsx .ts .tsx .go .rs .java .kt .rb .cs .swift .php .c .h .cpp .hpp"
-)
-CODE_SUFFIXES = frozenset(_CODE_SUFFIX_TEXT.split())
-# Spec contracts and specguard state echo the prompt's own words; they are never the seam.
-EXCLUDED_PATTERNS = ("*.spec.yaml", "*.spec.yml", "*.spec.toml", ".specguard/*")
+# "[^)\n]" stops at a line end: with "[^)]" an unclosed "func (" scanned to the end
+# of the file from every such line, which is quadratic on hostile input.
 _SYMBOL = re.compile(
-    r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:pub(?:\([^)]*\))?[ \t]+)?(?:async[ \t]+)?"
+    r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:pub(?:\([^)\n]*\))?[ \t]+)?(?:async[ \t]+)?"
     r"(?:def|class|function|func|fn|interface|struct|enum|trait|type)[ \t]+"
-    r"(?:\([^)]*\)[ \t]*)?([A-Za-z_][A-Za-z0-9_]*)",
+    r"(?:\([^)\n]*\)[ \t]*)?([A-Za-z_][A-Za-z0-9_]*)",
     re.MULTILINE,
 )
-
-
-def is_code(path: str) -> bool:
-    """Return True if path has a source-code suffix worth scanning for symbols."""
-    return PurePosixPath(path).suffix.lower() in CODE_SUFFIXES
-
-
-def is_excluded(path: str) -> bool:
-    """Return True for spec contracts and specguard state, which are never candidates."""
-    return any(fnmatch(path, pattern) for pattern in EXCLUDED_PATTERNS)
 
 
 def symbol_tokens(source: str) -> set[str]:
@@ -41,24 +26,43 @@ def symbol_tokens(source: str) -> set[str]:
     return {token for name in _SYMBOL.findall(source) for token in split_identifier(name)}
 
 
-def _hits(keywords: Sequence[str], tokens: set[str]) -> set[str]:
+def _hits(keywords: Sequence[str], tokens: Iterable[str]) -> set[str]:
     """Return the keywords that match at least one token."""
-    return {kw for kw in keywords if any(terms_match(kw, token) for token in tokens)}
+    index = TokenIndex.of(tokens)
+    return {kw for kw in keywords if index.matches(kw)}
 
 
 def score_file(path: str, source: str | None, keywords: Sequence[str]) -> CandidateFile | None:
-    """Score one file; None when nothing matches. Oversized sources skip symbol scanning."""
-    path_hits = _hits(keywords, set(split_identifier(path)))
-    symbol_hits: set[str] = set()
-    if source is not None and len(source) <= MAX_SOURCE_CHARS:
-        symbol_hits = _hits(keywords, symbol_tokens(source))
-    score = PATH_WEIGHT * len(path_hits) + SYMBOL_WEIGHT * len(symbol_hits)
+    """Score one file from its path and, when given, its source; None when nothing matches."""
+    in_path = _hits(keywords, split_identifier(path))
+    in_symbols = _hits(keywords, symbol_tokens(source)) if source is not None else set[str]()
+    score = PATH_WEIGHT * len(in_path) + SYMBOL_WEIGHT * len(in_symbols)
     if not score:
         return None
-    matched = tuple(kw for kw in keywords if kw in path_hits | symbol_hits)
+    matched = tuple(kw for kw in keywords if kw in in_path | in_symbols)
     return CandidateFile(path=path, score=score, matched_terms=matched)
 
 
+def path_hits(path: str, keywords: Sequence[str]) -> int:
+    """Return how many keywords match the path's own words."""
+    return len(_hits(keywords, split_identifier(path)))
+
+
+def read_budget(paths: Sequence[str], keywords: Sequence[str], limit: int) -> set[str]:
+    """Pick the code files worth a symbol scan: strongest path matches first, then by path.
+
+    Bounds I/O on huge repositories without the old alphabetical cut-off, which hid
+    every file sorting after the first few thousand.
+    """
+    code = [p for p in paths if is_code(p)]
+    if len(code) <= limit:
+        return set(code)
+    return set(heapq.nsmallest(limit, code, key=lambda p: (-path_hits(p, keywords), p)))
+
+
 def top_candidates(scored: Iterable[CandidateFile], limit: int) -> tuple[CandidateFile, ...]:
-    """Return the best `limit` candidates: highest score first, ties broken by path."""
-    return tuple(sorted(scored, key=lambda c: (-c.score, c.path))[:limit])
+    """Return the best `limit` candidates: highest score first, ties broken by path.
+
+    A heap keeps this O(n log limit) rather than sorting every scored file.
+    """
+    return tuple(heapq.nsmallest(limit, scored, key=lambda c: (-c.score, c.path)))

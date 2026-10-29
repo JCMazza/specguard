@@ -2,6 +2,7 @@
 
 import logging
 import tomllib
+from collections import Counter
 from collections.abc import Callable
 
 import yaml
@@ -15,8 +16,40 @@ logger = logging.getLogger(__name__)
 Loader = Callable[[str], object]
 
 
+def _reject_duplicate_keys(root: yaml.Node) -> None:
+    """Fail on repeated mapping keys, which YAML would otherwise resolve as 'last one wins'.
+
+    A second `invariants:` block could silently replace the one a reviewer read. The walk
+    is iterative and tracks visited nodes, so recursive aliases (&a [*a]) terminate.
+    """
+    pending, seen = [root], set[int]()
+    while pending:
+        node = pending.pop()
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, yaml.MappingNode):
+            counts = Counter(str(key.value) for key, _ in node.value)
+            repeated = sorted(key for key, count in counts.items() if count > 1)
+            if repeated:
+                line = node.start_mark.line + 1
+                raise yaml.YAMLError(
+                    f"duplicate key(s) {', '.join(repeated)} in mapping at line {line}"
+                )
+            pending += [value for _, value in node.value]
+        elif isinstance(node, yaml.SequenceNode):
+            pending += node.value
+
+
 def _load_yaml(text: str) -> object:
-    """Decode YAML safely (no arbitrary object construction)."""
+    """Decode YAML safely (no arbitrary object construction), rejecting duplicate keys."""
+    loader = yaml.SafeLoader(text)
+    try:
+        root = loader.get_single_node()
+    finally:
+        loader.dispose()
+    if root is not None:
+        _reject_duplicate_keys(root)
     loaded: object = yaml.safe_load(text)
     return loaded
 
@@ -34,7 +67,7 @@ def _loader_for(suffix: str, source: str) -> Loader:
     """Return the loader registered for suffix, or raise naming the supported formats."""
     loader = _LOADERS.get(suffix.lower())
     if loader is None:
-        msg = f"{source}: unsupported spec format '{suffix}' (use {', '.join(_LOADERS)})"
+        msg = f"{source}: unsupported spec format '{suffix}' (use {', '.join(SUPPORTED_SUFFIXES)})"
         raise SpecValidationError(msg)
     return loader
 

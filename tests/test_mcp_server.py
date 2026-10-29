@@ -35,7 +35,7 @@ def _call(tool: str, arguments: dict[str, object] | None = None) -> dict[str, ob
     return asyncio.run(go())
 
 
-def test_lists_exactly_three_tools() -> None:
+def test_lists_exactly_five_tools() -> None:
     """The server advertises exactly the three documented tools."""
 
     async def names() -> set[str]:
@@ -50,29 +50,6 @@ def test_lists_exactly_three_tools() -> None:
         "log_assumption",
         "verify_implementation",
     }
-
-
-def test_frame_task_then_init_spec_full_cycle(
-    git_repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An agent frames a rough idea, then locks the triage answers into an active spec."""
-    (git_repo / "cart.py").write_text("def update_cart(): return 1\n", encoding="utf-8")
-    monkeypatch.setenv(ROOT_ENV, str(git_repo))
-    frame = _call("frame_task", {"rough_idea": "race in cart update"})
-    assert frame["slug"] == "race-cart-update"
-    assert str(frame["agent_instruction"]).startswith("STOP.")
-    arguments: dict[str, object] = {
-        "spec_id": "race-cart-update",
-        "touches": ["cart.py"],
-        "intent": "Serialize concurrent updates.",
-    }
-    spec = _call("init_spec", arguments)
-    assert (spec["id"], spec["intent"], spec["title"]) == (
-        "race-cart-update",
-        "Serialize concurrent updates.",
-        "race-cart-update",
-    )
-    assert _call("get_active_spec")["path"] == "specs/race-cart-update.spec.yaml"
 
 
 def test_get_active_spec(project: Path) -> None:
@@ -90,7 +67,13 @@ def test_verify_implementation_fail_then_pass(project: Path) -> None:
     """verify_implementation fails before the work and passes after it."""
     assert _call("verify_implementation")["passed"] is False
     (project / "calc.py").write_text("def f() -> int:\n    return 1\n", encoding="utf-8")
-    assert _call("verify_implementation", {"mode": "authoring"})["passed"] is True
+    assert _call("verify_implementation")["passed"] is True
+
+
+def test_agents_cannot_switch_off_gates_with_a_mode(project: Path) -> None:
+    """The MCP tool takes no mode: authoring mode (locked tests editable) is human-only."""
+    with pytest.raises(ToolError):
+        _call("verify_implementation", {"mode": "authoring"})
 
 
 def test_domain_errors_surface_as_tool_errors(
@@ -106,7 +89,6 @@ def test_main_configures_stderr_logging_then_serves(monkeypatch: pytest.MonkeyPa
     """main() honours SPECGUARD_LOG_LEVEL and then starts serving."""
     served: list[bool] = []
     monkeypatch.setenv(mcp_server.LOG_LEVEL_ENV, "debug")
-    monkeypatch.setattr(mcp_server.mcp, "run", lambda: served.append(True))
-    mcp_server.main()
+    mcp_server.main(run=lambda: served.append(True))
     assert served == [True]
     assert logging.getLogger("specguard").level == logging.DEBUG

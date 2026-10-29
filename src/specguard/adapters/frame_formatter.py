@@ -7,6 +7,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from specguard.adapters.formatters import plain
 from specguard.domain.framing import TaskFrame
 
 
@@ -38,7 +39,7 @@ def _evidence(frame: TaskFrame) -> Table | Text:
         table.add_column(column)
     for rank, candidate in enumerate(frame.candidates, start=1):
         terms = ", ".join(candidate.matched_terms)
-        table.add_row(str(rank), Text(candidate.path), str(candidate.score), Text(terms))
+        table.add_row(str(rank), plain(candidate.path), str(candidate.score), plain(terms))
     return table
 
 
@@ -48,7 +49,7 @@ def render_frame(console: Console, frame: TaskFrame, *, as_json: bool) -> None:
         console.print_json(frame.model_dump_json())
         return
     keywords = ", ".join(frame.keywords) or "(none: every word was a stopword)"
-    header = Text(f"Slug: {frame.slug}\nKeywords: {keywords}")
+    header = plain(f"Slug: {frame.slug}\nKeywords: {keywords}")
     console.print(Panel(header, title="specguard frame"))
     console.print(_evidence(frame))
-    console.print(Panel(Text(triage_prompt(frame)), title="Triage: answer, then init"))
+    console.print(Panel(plain(triage_prompt(frame)), title="Triage: answer, then init"))

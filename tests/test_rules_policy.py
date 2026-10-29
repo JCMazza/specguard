@@ -29,6 +29,10 @@ def _spec_with(**policy: object) -> AtomicSpec:
         ("specs/login.spec.yaml", False),
         ("tests/fixtures/x.spec.toml", False),
         ("contest/prize.py", False),
+        ("tests/__init__.py", False),
+        ("tests/conftest.py", False),
+        ("tests/fixtures/payload.json", False),
+        ("tests/helpers.py", True),
     ],
 )
 def test_is_test_path(path: str, expected: bool) -> None:
@@ -43,7 +47,8 @@ def test_tests_added_passes_on_new_or_extended_tests() -> None:
         FileChange(path="tests/test_app.py", added=2),
         FileChange(path="tests/test_new.py", untracked=True),
     )
-    result = TestsAddedRule().evaluate(make_ctx(diff=diff))
+    repo = FakeRepository(files={"tests/test_new.py": "def test_x() -> None:\n    assert 1\n"})
+    result = TestsAddedRule(repo).evaluate(make_ctx(diff=diff))
     assert result.status is RuleStatus.PASS
     assert result.findings == ("tests/test_app.py", "tests/test_new.py")
     assert result.rule_id == "tests-added"
@@ -54,7 +59,18 @@ def test_tests_added_strictness_follows_policy(require: bool, status: RuleStatus
     """Deleting test lines is not testing: warn by default, fail when tests are required."""
     diff = (FileChange(path="src/app.py", added=3), FileChange(path="tests/test_app.py", deleted=4))
     ctx = make_ctx(_spec_with(require_tests=require), diff=diff)
-    assert TestsAddedRule().evaluate(ctx).status is status
+    assert TestsAddedRule(FakeRepository()).evaluate(ctx).status is status
+
+
+def test_tests_added_ignores_empty_or_unreadable_new_test_files() -> None:
+    """A blank or unreadable new test file is not a test; with require_tests it fails."""
+    diff = (
+        FileChange(path="tests/test_blank.py", untracked=True),
+        FileChange(path="tests/test_gone.py", untracked=True),
+    )
+    rule = TestsAddedRule(FakeRepository(files={"tests/test_blank.py": "  \n\n"}))
+    ctx = make_ctx(_spec_with(require_tests=True), diff=diff)
+    assert rule.evaluate(ctx).status is RuleStatus.FAIL
 
 
 def _budget(files: dict[str, str] | None = None) -> DiffBudgetRule:

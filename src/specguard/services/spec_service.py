@@ -4,7 +4,8 @@ import logging
 
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import MAX_SPEC_LINES, LoadedSpec
-from specguard.domain.ports import ChangeSetPort, SpecRepositoryPort
+from specguard.domain.ports import SpecRepositoryPort
+from specguard.domain.system_ports import ChangeSetPort
 from specguard.services.spec_draft import SpecDraft
 from specguard.services.spec_template import render_spec_yaml
 
@@ -28,8 +29,13 @@ class SpecService:
         self._changes = changes
         self._max_lines = max_lines
 
-    def init_spec(self, draft: SpecDraft) -> LoadedSpec:
+    def init_spec(self, draft: SpecDraft, *, approve: bool) -> LoadedSpec:
         """Write a starter spec from draft, pinned to its base commit, and activate it.
+
+        Args:
+            draft: What to create.
+            approve: True only when a human asked for it (CLI). Specs proposed by an
+                agent stay unapproved until a human runs `specguard approve`.
 
         Raises:
             SpecValidationError: Invalid draft, over budget, or the spec already exists.
@@ -43,20 +49,37 @@ class SpecService:
         # Check the budget before writing so a bloated spec never lands on disk.
         self._check_budget(len(content.splitlines()), spec.id)
         path = self._repo.save_spec(spec.id, content)
-        return self.activate(path)
+        return self.activate(path, approve=approve)
 
-    def activate(self, spec_path: str) -> LoadedSpec:
+    def activate(self, spec_path: str, *, approve: bool) -> LoadedSpec:
         """Make an existing spec file active after validating schema and budget.
+
+        The pointer only moves once the spec is valid, so a rejected spec never
+        replaces the active one. With approve, its exact text is approved too.
 
         Raises:
             SpecNotFoundError: The file does not exist.
             SpecValidationError: The spec is invalid or over budget.
         """
-        self._repo.set_active(spec_path)
-        loaded = self._repo.load_active()
+        loaded = self._repo.load_spec(spec_path)
         self._check_budget(loaded.line_count, loaded.path)
+        self._repo.set_active(loaded.path)
+        if approve:
+            self._repo.approve(loaded.fingerprint)
         logger.info("Activated spec %s (%d lines)", loaded.spec.id, loaded.line_count)
         return loaded
+
+    def approve(self, loaded: LoadedSpec) -> None:
+        """Approve exactly the spec version a human just reviewed.
+
+        Taking the reviewed LoadedSpec (not re-reading the file) means an edit made
+        between review and approval is never approved by accident.
+        """
+        self._repo.approve(loaded.fingerprint)
+
+    def is_approved(self, loaded: LoadedSpec) -> bool:
+        """Return True when a human approved exactly this spec text."""
+        return self._repo.approved_fingerprint() == loaded.fingerprint
 
     def active_spec(self) -> LoadedSpec:
         """Return the active spec.

@@ -14,6 +14,7 @@ from specguard.rules.diff_budget_rule import DiffBudgetRule
 from specguard.rules.invariant_cmd_rule import DEFAULT_TIMEOUT_S, InvariantCommandRule
 from specguard.rules.line_limit_rule import LineLimitRule
 from specguard.rules.locked_test_rule import LockedTestRule
+from specguard.rules.spec_integrity_rule import SpecIntegrityRule
 from specguard.rules.tests_added_rule import TestsAddedRule
 from specguard.rules.touched_files_rule import TouchedFilesRule
 from specguard.services.assumption_service import AssumptionService
@@ -52,9 +53,10 @@ def _rules(
     """Return every gate in report order: cheap static gates first, commands last."""
     return (
         LineLimitRule(),
+        SpecIntegrityRule(),
         TouchedFilesRule(),
         DiffBudgetRule(repo),
-        TestsAddedRule(),
+        TestsAddedRule(repo),
         AntiSlopRule(repo),
         LockedTestRule(),
         InvariantCommandRule(runner, timeout_s),

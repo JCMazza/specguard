@@ -1,0 +1,27 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "windows-parity"
+title: "Command capture behaves identically on Windows"
+intent: "Captured output normalises CRLF and lone CR to LF exactly like text mode did, process-tree tests tolerate slow Windows process start-up, symlink tests skip only where the OS forbids symlinks, and CI failures surface as GitHub annotations."
+touches:
+  - "src/specguard/infrastructure/subprocess_runner.py"
+  - "tests/test_subprocess_runner.py"
+  - "tests/test_process_tree.py"
+  - "tests/test_project_files.py"
+  - "pyproject.toml"
+  - "uv.lock"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "f2fd03846c8694a7ef7bb71cc6284beeb1deec29"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

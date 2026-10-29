@@ -4,11 +4,11 @@ import logging
 import os
 from pathlib import Path
 
-from specguard.domain.ports import CommandRunnerPort
+from specguard.domain.system_ports import CommandRunnerPort
+from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, git_argv
 
 logger = logging.getLogger(__name__)
 
-GIT_TIMEOUT_S = 30.0
 MAX_FILES = 5000
 # Directories that never hold the code a task is about (vendored, generated, caches).
 SKIP_DIRS = frozenset({"node_modules", "__pycache__", "venv", "dist", "build", "target"})
@@ -30,23 +30,22 @@ class GitRepoScanner:
             runner: Executes git in the project root.
             root: Project root, used for the directory-walk fallback.
             timeout_s: Timeout for the git call.
-            max_files: Cap on returned paths, keeping huge repositories fast.
+            max_files: Cap on the directory walk outside git (git listings are complete;
+                framing bounds its own reads).
         """
         self._runner = runner
         self._root = root
         self._timeout_s = timeout_s
         self._max_files = max_files
 
-    def list_tracked_files(self) -> tuple[str, ...]:
+    def list_files(self) -> tuple[str, ...]:
         """Return tracked plus untracked, non-ignored files (see RepoScannerPort)."""
-        argv = ("git", "-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others")
-        result = self._runner.run((*argv, "--exclude-standard"), self._timeout_s)
+        argv = git_argv("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+        result = self._runner.run(argv, self._timeout_s)
         if result.ok:
-            files = sorted(set(filter(None, result.stdout.split("\0"))))
-        else:
-            logger.info("git ls-files failed (%s); walking %s", result.stderr.strip(), self._root)
-            files = self._walk()
-        return tuple(files[: self._max_files])
+            return tuple(sorted(set(filter(None, result.stdout.split("\0")))))
+        logger.info("git ls-files failed (%s); walking %s", result.stderr.strip(), self._root)
+        return tuple(self._walk()[: self._max_files])
 
     def _walk(self) -> list[str]:
         """Walk the root deterministically, skipping hidden and vendored paths, up to the cap."""
