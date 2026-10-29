@@ -19,7 +19,10 @@ def make_spec(
     spec_id: str = "demo",
 ) -> AtomicSpec:
     return AtomicSpec(
-        id=spec_id, title="Demo", intent="Do one thing.", touches=tuple(touches),
+        id=spec_id,
+        title="Demo",
+        intent="Do one thing.",
+        touches=tuple(touches),
         invariants=tuple(invariants),
     )
 

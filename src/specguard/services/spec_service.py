@@ -69,6 +69,9 @@ class SpecService:
         self._repo.append_assumption(assumption)
         return assumption
 
+    def active_assumptions(self) -> tuple[Assumption, ...]:
+        return self.assumptions(self._repo.load_active().spec.id)
+
     def assumptions(self, spec_id: str | None = None) -> tuple[Assumption, ...]:
         logged = self._repo.list_assumptions()
         return tuple(a for a in logged if spec_id is None or a.spec_id == spec_id)

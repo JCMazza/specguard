@@ -1,0 +1,44 @@
+"""Thin FastMCP server: lets any coding agent read contracts and run verification gates."""
+
+import os
+
+from fastmcp import FastMCP
+
+from specguard.adapters.logging_setup import configure_logging, level_from_name
+from specguard.adapters.wiring import build_services, project_root
+from specguard.domain.models import Assumption, LoadedSpec, Mode, VerificationReport
+
+LOG_LEVEL_ENV = "SPECGUARD_LOG_LEVEL"
+
+mcp = FastMCP(
+    name="specguard",
+    instructions=(
+        "Call get_active_spec before coding, log_assumption for every guess you make, "
+        "and verify_implementation before declaring the task done."
+    ),
+)
+
+
+def get_active_spec() -> LoadedSpec:
+    """Return the active atomic spec: intent, files to touch, invariants, path, line count."""
+    return build_services(project_root()).spec.active_spec()
+
+
+def log_assumption(text: str) -> Assumption:
+    """Record an explicit assumption made while implementing the active spec."""
+    return build_services(project_root()).spec.log_assumption(text)
+
+
+def verify_implementation(mode: Mode = Mode.IMPLEMENTATION) -> VerificationReport:
+    """Run every specguard gate on the working tree and return the scorecard."""
+    return build_services(project_root()).verifier.verify(mode)
+
+
+for _tool in (get_active_spec, log_assumption, verify_implementation):
+    mcp.tool(_tool)
+
+
+def main() -> None:
+    """Console entry point: serve over stdio, logging to stderr only."""
+    configure_logging(level_from_name(os.environ.get(LOG_LEVEL_ENV)), rich=False)
+    mcp.run()

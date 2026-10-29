@@ -40,9 +40,7 @@ class AntiSlopRule:
                 message=f"{len(findings)} unfinished-work signal(s) found.",
                 findings=tuple(findings),
             )
-        return RuleResult(
-            rule_id=self.rule_id, status=RuleStatus.PASS, message="No slop detected."
-        )
+        return RuleResult(rule_id=self.rule_id, status=RuleStatus.PASS, message="No slop detected.")
 
     def _scan(self, path: str) -> list[str]:
         source = self._repo.read_file(path)

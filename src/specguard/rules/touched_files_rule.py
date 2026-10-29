@@ -18,9 +18,7 @@ class TouchedFilesRule:
         if missing:
             return self._result(RuleStatus.FAIL, "Declared files were not modified.", missing)
         allowed = declared | {normalize(ctx.loaded.path)}
-        undeclared = sorted(
-            p for p in changed - allowed if not p.startswith(f"{STATE_DIR}/")
-        )
+        undeclared = sorted(p for p in changed - allowed if not p.startswith(f"{STATE_DIR}/"))
         if undeclared:
             return self._result(RuleStatus.WARN, "Files changed outside spec scope.", undeclared)
         return self._result(RuleStatus.PASS, f"All {len(declared)} declared files modified.", [])

@@ -27,6 +27,7 @@ __all__ = [
     "make_spec",
 ]
 
+
 class FakeRepository:
     """Dict-backed SpecRepositoryPort."""
 

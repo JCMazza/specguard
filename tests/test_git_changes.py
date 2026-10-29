@@ -31,7 +31,10 @@ def test_reports_modified_staged_untracked_and_unicode(git_repo: Path) -> None:
     (git_repo / "staged.py").write_text("z = 3\n", encoding="utf-8")
     git(git_repo, "add", "staged.py")
     assert _changes(git_repo).changed_files("HEAD") == (
-        "README.md", "café.py", "src/new.py", "staged.py",
+        "README.md",
+        "café.py",
+        "src/new.py",
+        "staged.py",
     )
 
 
