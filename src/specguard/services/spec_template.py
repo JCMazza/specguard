@@ -18,6 +18,18 @@ def _invariant_lines(spec: AtomicSpec) -> list[str]:
     ]
 
 
+def _policy_lines(spec: AtomicSpec) -> list[str]:
+    """Render the policy block with its current values so authors can discover it."""
+    policy = spec.policy
+    return [
+        "policy:",
+        f"  require_tests: {json.dumps(policy.require_tests)}",
+        f"  max_changed_files: {json.dumps(policy.max_changed_files)}  # null = no limit",
+        f"  max_diff_lines: {json.dumps(policy.max_diff_lines)}  # null = no limit",
+        f"  locked_patterns: {json.dumps(list(policy.locked_patterns))}",
+    ]
+
+
 def render_spec_yaml(spec: AtomicSpec, max_lines: int) -> str:
     """Return YAML text for spec, headed by a reminder of the line budget.
 
@@ -38,5 +50,6 @@ def render_spec_yaml(spec: AtomicSpec, max_lines: int) -> str:
         "invariants:",
         *_invariant_lines(spec),
         f"base_ref: {json.dumps(spec.base_ref)}",
+        *_policy_lines(spec),
     ]
     return "\n".join(lines) + "\n"

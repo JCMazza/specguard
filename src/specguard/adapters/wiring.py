@@ -9,9 +9,11 @@ from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.infrastructure.git_changes import GitChangeSet
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from specguard.rules.anti_slop_rule import AntiSlopRule
+from specguard.rules.diff_budget_rule import DiffBudgetRule
 from specguard.rules.invariant_cmd_rule import DEFAULT_TIMEOUT_S, InvariantCommandRule
 from specguard.rules.line_limit_rule import LineLimitRule
 from specguard.rules.locked_test_rule import LockedTestRule
+from specguard.rules.tests_added_rule import TestsAddedRule
 from specguard.rules.touched_files_rule import TouchedFilesRule
 from specguard.services.assumption_service import AssumptionService
 from specguard.services.spec_service import SpecService
@@ -53,6 +55,8 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     rules: tuple[VerificationRulePort, ...] = (
         LineLimitRule(),
         TouchedFilesRule(),
+        DiffBudgetRule(repo),
+        TestsAddedRule(),
         AntiSlopRule(repo),
         LockedTestRule(),
         InvariantCommandRule(runner, invariant_timeout_s),

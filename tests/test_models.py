@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from specguard.domain.models import Assumption, AtomicSpec, Invariant, Mode
+from specguard.domain.policy import Policy
 from specguard.domain.results import CommandResult, RuleResult, RuleStatus, VerificationReport
 from tests.builders import make_spec
 
@@ -51,10 +52,28 @@ def test_models_are_frozen() -> None:
 
 
 def test_spec_defaults() -> None:
-    """base_ref defaults to HEAD and invariants to none."""
+    """base_ref defaults to HEAD, invariants to none, and the policy to lenient settings."""
     spec = make_spec()
     assert spec.base_ref == "HEAD"
     assert spec.invariants == ()
+    assert spec.policy == Policy(require_tests=False, max_changed_files=None, max_diff_lines=None)
+    assert spec.policy.locked_patterns == ("*.locked.test.*",)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"max_changed_files": 0},
+        {"max_diff_lines": -5},
+        {"locked_patterns": [""]},
+        {"require_tests": "maybe"},
+        {"unknown_knob": True},
+    ],
+)
+def test_policy_rejects_invalid_settings(raw: dict[str, object]) -> None:
+    """Limits must be positive, patterns non-empty, flags boolean, keys known."""
+    with pytest.raises(ValidationError):
+        Policy.model_validate(raw)
 
 
 @pytest.mark.parametrize(

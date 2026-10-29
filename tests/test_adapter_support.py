@@ -84,4 +84,12 @@ def test_build_services_wires_all_rules_in_report_order(tmp_path: Path) -> None:
     """The composition root installs every rule, cheap static gates first."""
     services = build_services(tmp_path, invariant_timeout_s=1)
     rule_ids = [r.rule_id for r in services.verifier._rules]  # pyright: ignore[reportPrivateUsage]
-    assert rule_ids == ["line-limit", "touched-files", "anti-slop", "locked-tests", "invariants"]
+    assert rule_ids == [
+        "line-limit",
+        "touched-files",
+        "diff-budget",
+        "tests-added",
+        "anti-slop",
+        "locked-tests",
+        "invariants",
+    ]

@@ -3,6 +3,7 @@
 import pytest
 
 from specguard.domain.models import Mode
+from specguard.domain.policy import Policy
 from specguard.domain.results import RuleStatus
 from specguard.rules.line_limit_rule import LineLimitRule
 from specguard.rules.locked_test_rule import LockedTestRule
@@ -95,9 +96,16 @@ def test_locked_tests_directory_named_locked_is_not_a_match() -> None:
     assert LockedTestRule().evaluate(ctx).status is RuleStatus.PASS
 
 
-def test_locked_tests_custom_patterns_and_windows_paths() -> None:
-    """Custom patterns work and Windows paths are normalised in findings."""
-    rule = LockedTestRule(patterns=("*_locked_test.py",))
-    result = rule.evaluate(make_ctx(changed=("tests\\auth_locked_test.py",)))
+def test_locked_tests_policy_patterns_and_windows_paths() -> None:
+    """Patterns come from the spec's policy, and Windows paths are normalised in findings."""
+    spec = make_spec().model_copy(update={"policy": Policy(locked_patterns=("*_locked_test.py",))})
+    result = LockedTestRule().evaluate(make_ctx(spec, changed=("tests\\auth_locked_test.py",)))
     assert result.status is RuleStatus.FAIL
     assert result.findings == ("tests/auth_locked_test.py",)
+
+
+def test_locked_tests_can_be_explicitly_disabled() -> None:
+    """An empty pattern list is an explicit opt-out of locked-test protection."""
+    spec = make_spec().model_copy(update={"policy": Policy(locked_patterns=())})
+    ctx = make_ctx(spec, changed=("a.locked.test.py",))
+    assert LockedTestRule().evaluate(ctx).status is RuleStatus.PASS

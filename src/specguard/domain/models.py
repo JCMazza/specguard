@@ -11,6 +11,7 @@ from enum import StrEnum
 from pydantic import Field, field_validator
 
 from specguard.domain.base import FrozenModel
+from specguard.domain.policy import Policy
 
 MAX_SPEC_LINES = 50
 
@@ -63,6 +64,7 @@ class AtomicSpec(FrozenModel):
         touches: Files the implementation is required to modify.
         invariants: Commands that must succeed once the work is done.
         base_ref: Git ref the working tree is compared against.
+        policy: Optional gate settings; defaults are lenient.
     """
 
     id: str = Field(min_length=1, pattern=r"^[a-z0-9][a-z0-9_-]*$")
@@ -71,6 +73,7 @@ class AtomicSpec(FrozenModel):
     touches: tuple[str, ...] = Field(min_length=1)
     invariants: tuple[Invariant, ...] = ()
     base_ref: str = "HEAD"
+    policy: Policy = Policy()
 
 
 class LoadedSpec(FrozenModel):

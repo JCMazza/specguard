@@ -1,7 +1,7 @@
 """Verifies that every file the spec declares in `touches` was actually modified."""
 
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
-from specguard.rules.paths import STATE_DIR, normalize
+from specguard.rules.paths import is_bookkeeping, normalize
 
 
 class TouchedFilesRule:
@@ -19,9 +19,8 @@ class TouchedFilesRule:
         missing = sorted(declared - changed)
         if missing:
             return self._result(RuleStatus.FAIL, "Declared files were not modified.", missing)
-        # Editing the spec itself or specguard's own state is never scope creep.
-        allowed = declared | {normalize(ctx.loaded.path)}
-        undeclared = sorted(p for p in changed - allowed if not p.startswith(f"{STATE_DIR}/"))
+        spec_path = ctx.loaded.path
+        undeclared = sorted(p for p in changed - declared if not is_bookkeeping(p, spec_path))
         if undeclared:
             return self._result(RuleStatus.WARN, "Files changed outside spec scope.", undeclared)
         return self._result(RuleStatus.PASS, f"All {len(declared)} declared files modified.", [])

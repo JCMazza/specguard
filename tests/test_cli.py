@@ -49,7 +49,7 @@ def test_check_json_output_is_machine_readable(git_repo: Path) -> None:
     code, out = run_cli(git_repo, "check", "--json", "--mode", "authoring")
     report = json.loads(out)
     assert code == 0
-    assert (report["passed"], report["mode"], len(report["results"])) == (True, "authoring", 5)
+    assert (report["passed"], report["mode"], len(report["results"])) == (True, "authoring", 7)
 
 
 def test_locked_test_tampering_fails_only_in_implementation_mode(git_repo: Path) -> None:
