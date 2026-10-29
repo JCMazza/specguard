@@ -7,3 +7,4 @@
 {"spec_id":"task-framer","text":"Ranking lives in services (pure, fake-testable); the scanner port only lists files, matching the requested FramingService(scanner, repo) seam.","logged_at":"2026-10-29T12:13:59.651454Z"}
 {"spec_id":"task-framer","text":"mcp_server.py gets the same scoped max-args exemption as cli.py in pyproject.toml (FastMCP maps each tool argument to a parameter); pyproject declared in touches.","logged_at":"2026-10-29T12:20:40.978189Z"}
 {"spec_id":"task-framer","text":"SpecDraft gained title/intent defaults, so test_spec_service.py's draft helper changed; declared in touches.","logged_at":"2026-10-29T12:21:11.182881Z"}
+{"spec_id":"release-0-3-0","text":"A docs/release change adds no tests; tests-added is expected to WARN (require_tests stays false).","logged_at":"2026-10-29T14:34:45.345556Z"}

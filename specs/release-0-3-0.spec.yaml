@@ -1,0 +1,23 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: release-0-3-0
+title: "Release 0.3.0 privately, with a complete README"
+intent: "Version 0.3.0 builds and tags into a private GitHub Release; PyPI publishing only runs when the PUBLISH_TO_PYPI repo variable is 'true'; README documents install, workflow, MCP setup, spec, gates, policy and CLI accurately."
+touches:
+  - "README.md"
+  - "CHANGELOG.md"
+  - "pyproject.toml"
+  - "uv.lock"
+  - ".github/workflows/release.yml"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "build"
+    description: "sdist and wheel build from the release tree."
+    command: "uv build"
+base_ref: "f650d3ce0b3a88b336dfdc4d5c19872f80ad856f"
+policy:
+  require_tests: false
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

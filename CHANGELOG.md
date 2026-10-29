@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] - 2026-10-29
 
 ### Added
 - Cold-start framing: `specguard frame "<rough idea>"` and the `frame_task` MCP tool
@@ -18,6 +18,12 @@ All notable changes to this project are documented here. The format follows
   placeholder; the title now defaults to the spec id in the service layer.
 - `RepoScannerPort` with `GitRepoScanner`: tracked plus untracked, non-ignored files
   from `git ls-files`, with a deterministic, capped directory walk outside git.
+
+### Changed
+- Releases are private by default: a version tag builds, verifies and attaches the
+  sdist and wheel to a GitHub Release. Publishing to PyPI only happens when the
+  repository variable `PUBLISH_TO_PYPI` is `true`.
+- README rewritten: install, workflow, agent setup, spec/policy/gate/CLI reference.
 
 ## [0.2.0] - 2026-10-29
 
@@ -58,5 +64,6 @@ All notable changes to this project are documented here. The format follows
 - Typer + Rich CLI (`init`, `use`, `show`, `check`, `assumptions`) and a FastMCP
   server (`get_active_spec`, `log_assumption`, `verify_implementation`).
 
-[0.2.0]: https://github.com/JCMazza/specguard/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/JCMazza/specguard/releases/tag/v0.1.0
+[0.3.0]: https://github.com/JCMazza/specguard/releases/tag/v0.3.0
+[0.2.0]: https://github.com/JCMazza/specguard/compare/5d880bc...8325c02
+[0.1.0]: https://github.com/JCMazza/specguard/tree/5d880bc

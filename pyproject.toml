@@ -1,6 +1,6 @@
 [project]
 name = "specguard"
-version = "0.2.0"
+version = "0.3.0"
 description = "Agent-agnostic Spec-Driven Development referee: atomic specs, anti-slop verification, CLI + MCP."
 readme = "README.md"
 license = "MIT"
