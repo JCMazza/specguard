@@ -1,0 +1,6 @@
+{"spec_id":"record-base-ref","text":"Resolving at init time is enough; specs are not re-based automatically after a rebase.","logged_at":"2026-10-29T11:55:40.603490Z"}
+{"spec_id":"record-base-ref","text":"SpecDraft was added mid-implementation to keep init_spec within the 25-line/5-arg laws; declared in touches afterwards.","logged_at":"2026-10-29T11:57:46.534147Z"}
+{"spec_id":"diff-stats","text":"Renames are reported as delete + add (--no-renames) so every touched path is visible and numstat stays parseable.","logged_at":"2026-10-29T11:58:47.015810Z"}
+{"spec_id":"diff-stats","text":"Failure-mode tests moved to test_git_changes_errors.py to respect the 120-line law; declared in touches.","logged_at":"2026-10-29T12:00:45.556034Z"}
+{"spec_id":"policy-rules","text":"Bookkeeping paths (spec file, .specguard/) are shared via rules/paths.is_bookkeeping, so touched-files and diff-budget agree; both files declared.","logged_at":"2026-10-29T12:03:28.524839Z"}
+{"spec_id":"markdown-markers","text":"Rule-level coverage for .md routing lives in test_rules_quality.py; declared in touches.","logged_at":"2026-10-29T12:13:21.830173Z"}

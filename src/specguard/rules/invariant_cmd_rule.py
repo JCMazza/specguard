@@ -1,18 +1,14 @@
 """Executes the deterministic command bound to each spec invariant."""
 
-from specguard.domain.models import (
-    CommandResult,
-    Invariant,
-    RuleResult,
-    RuleStatus,
-    VerificationContext,
-)
+from specguard.domain.models import Invariant
 from specguard.domain.ports import CommandRunnerPort
+from specguard.domain.results import CommandResult, RuleResult, RuleStatus, VerificationContext
 
 DEFAULT_TIMEOUT_S = 300.0
 
 
 def _describe_failure(invariant: Invariant, result: CommandResult) -> str:
+    """Summarise a failed invariant, including the last line of its output."""
     if result.timed_out:
         return f"{invariant.id}: timed out ({invariant.command})"
     tail = (result.stderr or result.stdout).strip().splitlines()[-1:]
@@ -24,16 +20,25 @@ class InvariantCommandRule:
     """Fails if any invariant command exits non-zero or times out."""
 
     def __init__(self, runner: CommandRunnerPort, timeout_s: float = DEFAULT_TIMEOUT_S) -> None:
+        """Create the rule.
+
+        Args:
+            runner: Executes invariant commands.
+            timeout_s: Per-command timeout in seconds.
+        """
         self._runner = runner
         self._timeout_s = timeout_s
 
     @property
     def rule_id(self) -> str:
+        """Identifier shown in reports."""
         return "invariants"
 
     def evaluate(self, ctx: VerificationContext) -> RuleResult:
+        """Run every invariant command in declaration order."""
         invariants = ctx.loaded.spec.invariants
         if not invariants:
+            # A spec with nothing to prove is suspicious but not, by itself, a failure.
             return self._result(RuleStatus.WARN, "No invariants declared; nothing proven.", [])
         failures = [
             _describe_failure(inv, result)
@@ -45,6 +50,7 @@ class InvariantCommandRule:
         return self._result(RuleStatus.PASS, f"All {len(invariants)} invariant(s) hold.", [])
 
     def _result(self, status: RuleStatus, message: str, findings: list[str]) -> RuleResult:
+        """Build a RuleResult for this rule."""
         return RuleResult(
             rule_id=self.rule_id, status=status, message=message, findings=tuple(findings)
         )

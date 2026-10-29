@@ -1,0 +1,60 @@
+"""AssumptionService: logging and listing with an injected clock."""
+
+from datetime import UTC, datetime
+
+import pytest
+
+from specguard.domain.exceptions import NoActiveSpecError, SpecValidationError
+from specguard.services.assumption_service import AssumptionService, utc_now
+from tests.builders import make_loaded
+from tests.fakes import FakeRepository
+
+FIXED = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+
+
+def _service(active: bool = True) -> tuple[AssumptionService, FakeRepository]:
+    """Build a service with a fixed clock over a fake repo, optionally with an active spec."""
+    repo = FakeRepository(active=make_loaded() if active else None)
+    return AssumptionService(repo, clock=lambda: FIXED), repo
+
+
+def test_log_strips_stamps_and_persists() -> None:
+    """Text is trimmed, stamped with the injected clock and attributed to the active spec."""
+    service, repo = _service()
+    assumption = service.log("  Emails are case-insensitive.  ")
+    assert assumption.text == "Emails are case-insensitive."
+    assert (assumption.spec_id, assumption.logged_at) == ("demo", FIXED)
+    assert repo.logged == [assumption]
+
+
+@pytest.mark.parametrize("text", ["", "   ", "\n\t"])
+def test_log_rejects_blank(text: str) -> None:
+    """Whitespace-only assumptions are rejected and nothing is stored."""
+    service, repo = _service()
+    with pytest.raises(SpecValidationError):
+        service.log(text)
+    assert repo.logged == []
+
+
+def test_log_requires_active_spec() -> None:
+    """An assumption must belong to a spec."""
+    service, _ = _service(active=False)
+    with pytest.raises(NoActiveSpecError):
+        service.log("x")
+
+
+def test_history_and_for_active_filter_by_spec() -> None:
+    """history() lists everything or one spec; for_active() scopes to the active spec."""
+    service, repo = _service()
+    first = service.log("a")
+    other = first.model_copy(update={"spec_id": "other"})
+    repo.append_assumption(other)
+    assert service.history() == (first, other)
+    assert service.history("missing") == ()
+    assert service.for_active() == (first,)
+
+
+def test_default_clock_is_timezone_aware() -> None:
+    """The production clock returns aware UTC timestamps."""
+    assert utc_now().tzinfo is UTC
+    assert AssumptionService(FakeRepository(active=make_loaded())).log("a").logged_at.tzinfo

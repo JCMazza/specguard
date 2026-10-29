@@ -1,4 +1,8 @@
-"""Thin FastMCP server: lets any coding agent read contracts and run verification gates."""
+"""Thin FastMCP server: lets any coding agent read contracts and run verification gates.
+
+Services are rebuilt on every call so the server always sees the current
+$SPECGUARD_ROOT and the latest files on disk.
+"""
 
 import os
 
@@ -6,7 +10,8 @@ from fastmcp import FastMCP
 
 from specguard.adapters.logging_setup import configure_logging, level_from_name
 from specguard.adapters.wiring import build_services, project_root
-from specguard.domain.models import Assumption, LoadedSpec, Mode, VerificationReport
+from specguard.domain.models import Assumption, LoadedSpec, Mode
+from specguard.domain.results import VerificationReport
 
 LOG_LEVEL_ENV = "SPECGUARD_LOG_LEVEL"
 
@@ -26,7 +31,7 @@ def get_active_spec() -> LoadedSpec:
 
 def log_assumption(text: str) -> Assumption:
     """Record an explicit assumption made while implementing the active spec."""
-    return build_services(project_root()).spec.log_assumption(text)
+    return build_services(project_root()).assumptions.log(text)
 
 
 def verify_implementation(mode: Mode = Mode.IMPLEMENTATION) -> VerificationReport:
@@ -34,6 +39,8 @@ def verify_implementation(mode: Mode = Mode.IMPLEMENTATION) -> VerificationRepor
     return build_services(project_root()).verifier.verify(mode)
 
 
+# Register plain typed functions (rather than decorating) so they stay directly callable
+# and fully typed; FastMCP derives each tool's schema from the signature and docstring.
 for _tool in (get_active_spec, log_assumption, verify_implementation):
     mcp.tool(_tool)
 

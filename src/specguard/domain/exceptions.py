@@ -1,4 +1,8 @@
-"""Domain-specific exceptions. Adapters translate these into user-facing output."""
+"""Domain-specific exceptions.
+
+Adapters catch SpecGuardError and translate it into user-facing output; anything
+else is a bug and is allowed to surface with a traceback.
+"""
 
 
 class SpecGuardError(Exception):
@@ -18,4 +22,4 @@ class NoActiveSpecError(SpecGuardError):
 
 
 class CommandExecutionError(SpecGuardError):
-    """An external command could not be executed at all."""
+    """An external command (e.g. git) could not produce the data we need."""

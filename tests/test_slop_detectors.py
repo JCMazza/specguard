@@ -2,7 +2,12 @@
 
 import pytest
 
-from specguard.rules.slop_detectors import python_comment_markers, python_stubs, text_markers
+from specguard.rules.slop_detectors import (
+    markdown_markers,
+    python_comment_markers,
+    python_stubs,
+    text_markers,
+)
 
 STUBS = {
     "pass": "def f():\n    pass\n",
@@ -17,6 +22,7 @@ STUBS = {
 
 @pytest.mark.parametrize("source", STUBS.values(), ids=STUBS.keys())
 def test_detects_stub_bodies(source: str) -> None:
+    """Every placeholder-only body shape is reported exactly once."""
     findings = python_stubs(source)
     assert len(findings) == 1
     assert "stub body" in findings[0]
@@ -27,6 +33,7 @@ def test_detects_stub_bodies(source: str) -> None:
     ["raise NotImplementedError\n", "raise NotImplementedError('soon')\n"],
 )
 def test_detects_not_implemented(source: str) -> None:
+    """NotImplementedError is flagged whether raised as a class or an instance."""
     assert python_stubs(source) == ["line 1: raises NotImplementedError"]
 
 
@@ -45,18 +52,46 @@ EXEMPT = {
 
 @pytest.mark.parametrize("source", EXEMPT.values(), ids=EXEMPT.keys())
 def test_does_not_flag_legitimate_code(source: str) -> None:
+    """Protocols, abstract/overload signatures and non-function `pass` are not slop."""
     assert python_stubs(source) == []
 
 
 def test_comment_markers_ignore_strings_and_substrings() -> None:
+    """Markers count only in comments and only as whole words."""
     source = 'MSG = "TODO in a string"\n# TODOS is not a marker\nx = 1  # FIXME: real\n'
     assert python_comment_markers(source) == ["line 3: # FIXME: real"]
 
 
 @pytest.mark.parametrize("marker", ["TODO", "FIXME", "XXX", "HACK"])
 def test_text_markers_cover_all_marker_words(marker: str) -> None:
+    """Every marker word is detected in plain text, with the line trimmed."""
     assert text_markers(f"ok\n  {marker}: later  \n") == [f"line 2: {marker}: later"]
 
 
 def test_text_markers_empty_input() -> None:
+    """Empty files produce no findings."""
     assert text_markers("") == []
+
+
+def test_markdown_ignores_code_spans_and_fences() -> None:
+    """Quoted markers in `code` or fenced blocks are documentation; prose markers are not."""
+    source = (
+        "Flags `TODO` and `FIXME` markers.\n"
+        "```python\n"
+        "# TODO inside a fence\n"
+        "```\n"
+        "~~~\n"
+        "HACK in a tilde fence\n"
+        "~~~\n"
+        "TODO: write the install section\n"
+        "Mixed `ok` then XXX here\n"
+    )
+    assert markdown_markers(source) == [
+        "line 8: TODO: write the install section",
+        "line 9: Mixed `ok` then XXX here",
+    ]
+
+
+def test_markdown_unclosed_fence_hides_the_rest() -> None:
+    """An unclosed fence is treated as code to the end of the file, as Markdown renders it."""
+    assert markdown_markers("```\nTODO\n") == []

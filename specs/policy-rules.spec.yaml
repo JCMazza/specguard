@@ -1,0 +1,32 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: policy-rules
+title: "Per-spec policy drives tests-added, diff-budget and locked-test gates"
+intent: "An optional policy block (require_tests, max_changed_files, max_diff_lines, locked_patterns) configures two new strategy rules and the locked-test rule; init writes the defaults."
+touches:
+  - "src/specguard/domain/policy.py"
+  - "src/specguard/domain/models.py"
+  - "src/specguard/rules/tests_added_rule.py"
+  - "src/specguard/rules/diff_budget_rule.py"
+  - "src/specguard/rules/locked_test_rule.py"
+  - "src/specguard/rules/touched_files_rule.py"
+  - "src/specguard/rules/paths.py"
+  - "src/specguard/services/spec_template.py"
+  - "src/specguard/adapters/wiring.py"
+  - "tests/test_rules_policy.py"
+  - "tests/test_rules_scope.py"
+  - "tests/test_models.py"
+  - "tests/test_cli.py"
+  - "tests/test_adapter_support.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "ded3e3efd870b259d84e3836f1cd2aa45222651a"
+policy:
+  require_tests: true

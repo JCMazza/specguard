@@ -15,10 +15,12 @@ from specguard.infrastructure.subprocess_runner import (
 
 @pytest.fixture
 def runner(tmp_path: Path) -> SubprocessRunner:
+    """Provide a runner rooted in a temporary directory."""
     return SubprocessRunner(tmp_path)
 
 
 def test_captures_stdout_stderr_and_exit(runner: SubprocessRunner) -> None:
+    """Both streams and the exit code are captured."""
     code = "import sys; print('out'); print('err', file=sys.stderr); sys.exit(3)"
     result = runner.run([sys.executable, "-c", code], timeout_s=10)
     assert (result.exit_code, result.stdout, result.stderr) == (3, "out\n", "err\n")
@@ -26,16 +28,26 @@ def test_captures_stdout_stderr_and_exit(runner: SubprocessRunner) -> None:
 
 
 def test_runs_in_configured_cwd(tmp_path: Path, runner: SubprocessRunner) -> None:
+    """Commands run in the configured directory (compared after resolving symlinks)."""
     result = runner.run([sys.executable, "-c", "import os; print(os.getcwd())"], timeout_s=10)
-    assert Path(result.stdout.strip()) == tmp_path
+    assert Path(result.stdout.strip()).resolve() == tmp_path.resolve()
+
+
+def test_output_is_decoded_as_utf8_regardless_of_locale(runner: SubprocessRunner) -> None:
+    """UTF-8 output decodes correctly and invalid bytes become U+FFFD instead of raising."""
+    code = "import sys; sys.stdout.buffer.write(b'caf\\xc3\\xa9 \\xff')"
+    result = runner.run([sys.executable, "-c", code], timeout_s=10)
+    assert result.stdout == "caf\u00e9 \ufffd"
 
 
 def test_shell_metacharacters_are_not_interpreted(runner: SubprocessRunner) -> None:
+    """No shell is involved, so substitutions and pipes arrive verbatim."""
     result = runner.run([sys.executable, "-c", "import sys; print(sys.argv[1])", "$(id); |"], 10)
     assert result.stdout == "$(id); |\n"
 
 
 def test_timeout_is_reported_not_raised(runner: SubprocessRunner) -> None:
+    """A hanging command is killed, flagged, and keeps its partial output."""
     code = "import time, sys; print('partial', flush=True); time.sleep(5)"
     result = runner.run([sys.executable, "-c", code], timeout_s=0.5)
     assert result.timed_out is True
@@ -44,18 +56,21 @@ def test_timeout_is_reported_not_raised(runner: SubprocessRunner) -> None:
 
 
 def test_missing_executable_is_reported_not_raised(runner: SubprocessRunner) -> None:
+    """An unknown program yields exit 127 with a readable reason."""
     result = runner.run(["definitely-not-a-real-binary-xyz"], timeout_s=5)
     assert result.exit_code == EXIT_NOT_FOUND
     assert "cannot execute definitely-not-a-real-binary-xyz" in result.stderr
 
 
 def test_empty_argv(runner: SubprocessRunner) -> None:
+    """An empty argv is rejected without spawning anything."""
     result = runner.run([], timeout_s=5)
     assert (result.exit_code, result.stderr) == (EXIT_NOT_FOUND, "empty command")
 
 
 @pytest.mark.parametrize(
-    ("stream", "text"), [(b"caf\xc3\xa9\xff", "café�"), ("s", "s"), (None, "")]
+    ("stream", "text"), [(b"caf\xc3\xa9\xff", "caf\u00e9\ufffd"), ("s", "s"), (None, "")]
 )
 def test_as_text_normalises_streams(stream: str | bytes | None, text: str) -> None:
+    """Bytes are decoded as UTF-8 with replacement; str passes through; None is empty."""
     assert _as_text(stream) == text

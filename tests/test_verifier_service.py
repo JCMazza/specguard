@@ -3,25 +3,24 @@
 import pytest
 
 from specguard.domain.exceptions import NoActiveSpecError
-from specguard.domain.models import Mode, RuleStatus
+from specguard.domain.models import Mode
 from specguard.domain.ports import VerificationRulePort
+from specguard.domain.results import RuleStatus
 from specguard.services.verifier_service import VerifierService
-from tests.fakes import (
-    ExplodingRule,
-    FakeChangeSet,
-    FakeRepository,
-    StaticRule,
-    make_loaded,
-    make_spec,
-)
+from tests.builders import edits, make_loaded, make_spec
+from tests.fake_runners import FakeChangeSet
+from tests.fakes import ExplodingRule, FakeRepository, StaticRule
 
 
 def _verifier(*rules: VerificationRulePort, changed: tuple[str, ...] = ()) -> VerifierService:
-    spec = make_spec().model_copy(update={"base_ref": "main"})
-    return VerifierService(FakeRepository(active=make_loaded(spec)), FakeChangeSet(changed), rules)
+    """Build a verifier over an active demo spec and a fixed change set."""
+    return VerifierService(
+        FakeRepository(active=make_loaded()), FakeChangeSet(edits(*changed)), rules
+    )
 
 
 def test_rules_run_in_order_with_shared_context() -> None:
+    """Rules run in injection order and all receive the same context."""
     first, second = StaticRule("one"), StaticRule("two", RuleStatus.WARN)
     report = _verifier(first, second, changed=("src/app.py",)).verify(Mode.AUTHORING)
     assert [r.rule_id for r in report.results] == ["one", "two"]
@@ -32,14 +31,15 @@ def test_rules_run_in_order_with_shared_context() -> None:
 
 
 def test_any_failure_fails_report() -> None:
-    report = _verifier(StaticRule("ok"), StaticRule("bad", RuleStatus.FAIL)).verify(
-        Mode.IMPLEMENTATION
-    )
+    """One failing rule fails the whole report."""
+    verifier = _verifier(StaticRule("ok"), StaticRule("bad", RuleStatus.FAIL))
+    report = verifier.verify(Mode.IMPLEMENTATION)
     assert report.passed is False
     assert report.spec_id == "demo"
 
 
 def test_change_set_queried_with_spec_base_ref() -> None:
+    """The change set is computed against the spec's own base_ref."""
     changes = FakeChangeSet()
     repo = FakeRepository(active=make_loaded(make_spec().model_copy(update={"base_ref": "v1"})))
     VerifierService(repo, changes, [StaticRule("r")]).verify(Mode.IMPLEMENTATION)
@@ -47,6 +47,7 @@ def test_change_set_queried_with_spec_base_ref() -> None:
 
 
 def test_crashing_rule_fails_closed_and_others_still_run(caplog: pytest.LogCaptureFixture) -> None:
+    """A crashing rule yields FAIL with the error, is logged, and later rules still run."""
     after = StaticRule("after")
     report = _verifier(ExplodingRule("explodes"), after).verify(Mode.IMPLEMENTATION)
     crashed = report.results[0]
@@ -57,11 +58,13 @@ def test_crashing_rule_fails_closed_and_others_still_run(caplog: pytest.LogCaptu
 
 
 def test_requires_at_least_one_rule() -> None:
+    """A verifier with no rules would pass everything, so construction refuses it."""
     with pytest.raises(ValueError, match="at least one"):
         VerifierService(FakeRepository(), FakeChangeSet(), [])
 
 
 def test_missing_active_spec_propagates() -> None:
+    """Without an active spec, verification raises the domain error unchanged."""
     verifier = VerifierService(FakeRepository(), FakeChangeSet(), [StaticRule("r")])
     with pytest.raises(NoActiveSpecError):
         verifier.verify(Mode.IMPLEMENTATION)

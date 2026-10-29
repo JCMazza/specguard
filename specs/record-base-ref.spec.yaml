@@ -1,0 +1,27 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: record-base-ref
+title: "init records the starting commit as base_ref"
+intent: "specguard init resolves --base (default HEAD) to a commit sha and writes it as base_ref, so work the agent commits stays visible to every gate."
+touches:
+  - "src/specguard/domain/ports.py"
+  - "src/specguard/infrastructure/git_changes.py"
+  - "src/specguard/services/spec_service.py"
+  - "src/specguard/services/spec_draft.py"
+  - "src/specguard/adapters/cli.py"
+  - "src/specguard/adapters/wiring.py"
+  - "tests/fake_runners.py"
+  - "tests/test_git_changes.py"
+  - "tests/test_spec_service.py"
+  - "tests/test_cli.py"
+  - "tests/test_cli_errors.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "eadc4dfb3fc29aab07e42e7b2aeed360a27be4f9"

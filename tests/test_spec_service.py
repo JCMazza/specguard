@@ -1,101 +1,95 @@
 """SpecService orchestration with an in-memory repository."""
 
-from datetime import UTC, datetime
-
 import pytest
 
-from specguard.domain.exceptions import NoActiveSpecError, SpecValidationError
+from specguard.domain.exceptions import (
+    CommandExecutionError,
+    NoActiveSpecError,
+    SpecValidationError,
+)
 from specguard.domain.models import MAX_SPEC_LINES
+from specguard.services.spec_draft import SpecDraft
 from specguard.services.spec_service import SpecService
-from tests.fakes import FakeRepository, make_loaded
-
-FIXED = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+from tests.fake_runners import HEAD_SHA, FakeChangeSet
+from tests.fakes import FakeRepository
 
 
 def _service(repo: FakeRepository | None = None) -> tuple[SpecService, FakeRepository]:
+    """Build a SpecService over a (fresh by default) fake repository and a HEAD-only VCS."""
     repo = repo or FakeRepository()
-    return SpecService(repo, clock=lambda: FIXED), repo
+    return SpecService(repo, FakeChangeSet()), repo
+
+
+def _draft(spec_id: str = "x", touches: tuple[str, ...] = ("a.py",), **kw: str) -> SpecDraft:
+    """Build a draft with sensible defaults; keyword args override title/check_cmd/base."""
+    return SpecDraft(
+        spec_id,
+        kw.get("title", "t"),
+        touches,
+        kw.get("check_cmd", "pytest"),
+        kw.get("base", "HEAD"),
+    )
 
 
 def test_init_spec_writes_activates_and_stays_within_budget() -> None:
+    """Creating a spec writes parseable YAML, activates it and stays within 50 lines."""
     service, repo = _service()
-    loaded = service.init_spec("login", 'Title: with "quotes"', ["src/a.py"], "pytest -q")
+    loaded = service.init_spec(_draft("login", title='Title: with "quotes"', check_cmd="pytest -q"))
     assert loaded.path == "specs/login.spec.yaml"
     assert loaded.spec.title == 'Title: with "quotes"'
     assert loaded.spec.invariants[0].argv == ("pytest", "-q")
     assert loaded.line_count <= MAX_SPEC_LINES
+    assert loaded.spec.base_ref == HEAD_SHA
     assert repo.active == loaded
 
 
 def test_init_spec_rejects_invalid_id_with_clear_message() -> None:
+    """Invalid input names the offending field and writes nothing."""
     service, repo = _service()
     with pytest.raises(SpecValidationError, match="Invalid spec 'Bad Id': id"):
-        service.init_spec("Bad Id", "t", ["a.py"], "pytest")
+        service.init_spec(_draft("Bad Id"))
     assert repo.files == {}
 
 
 def test_init_spec_rejects_bloated_spec_before_writing() -> None:
+    """A spec that would exceed the budget is refused before touching disk."""
     service, repo = _service()
-    touches = [f"src/f{i}.py" for i in range(60)]
+    touches = tuple(f"src/f{i}.py" for i in range(60))
     with pytest.raises(SpecValidationError, match="limit is 50"):
-        service.init_spec("big", "t", touches, "pytest")
+        service.init_spec(_draft("big", touches))
     assert repo.files == {}
 
 
 def test_init_spec_refuses_to_overwrite() -> None:
+    """Re-running init for an existing id never clobbers the contract."""
     service, _ = _service()
-    service.init_spec("x", "t", ["a.py"], "pytest")
+    service.init_spec(_draft())
     with pytest.raises(SpecValidationError, match="exists"):
-        service.init_spec("x", "t", ["a.py"], "pytest")
+        service.init_spec(_draft())
 
 
 def test_activate_rejects_hand_written_bloated_spec() -> None:
+    """Activating an over-budget hand-written spec fails with its line count."""
     body = "id: big\ntitle: t\nintent: i\ntouches: [a.py]\n" + "# pad\n" * 60
     service, _ = _service(FakeRepository(files={"specs/big.spec.yaml": body}))
     with pytest.raises(SpecValidationError, match="64 lines"):
         service.activate("specs/big.spec.yaml")
 
 
-def test_active_spec_propagates_missing_active() -> None:
+def test_active_spec_round_trip_and_missing() -> None:
+    """active_spec returns what init activated, and raises when nothing is active."""
     service, _ = _service()
     with pytest.raises(NoActiveSpecError):
         service.active_spec()
+    loaded = service.init_spec(_draft())
+    assert service.active_spec() == loaded
 
 
-def test_log_assumption_strips_stamps_and_persists() -> None:
-    service, repo = _service(FakeRepository(active=make_loaded()))
-    assumption = service.log_assumption("  Emails are case-insensitive.  ")
-    assert assumption.text == "Emails are case-insensitive."
-    assert assumption.spec_id == "demo"
-    assert assumption.logged_at == FIXED
-    assert repo.logged == [assumption]
-    assert service.active_spec() == repo.active
-
-
-@pytest.mark.parametrize("text", ["", "   ", "\n\t"])
-def test_log_assumption_rejects_blank(text: str) -> None:
-    service, repo = _service(FakeRepository(active=make_loaded()))
-    with pytest.raises(SpecValidationError):
-        service.log_assumption(text)
-    assert repo.logged == []
-
-
-def test_log_assumption_requires_active_spec() -> None:
-    service, _ = _service()
-    with pytest.raises(NoActiveSpecError):
-        service.log_assumption("x")
-
-
-def test_assumptions_filter_by_spec() -> None:
-    service, repo = _service(FakeRepository(active=make_loaded()))
-    first = service.log_assumption("a")
-    other = first.model_copy(update={"spec_id": "other"})
-    repo.append_assumption(other)
-    assert service.assumptions() == (first, other)
-    assert service.assumptions("demo") == (first,)
-    assert service.assumptions("missing") == ()
-
-
-def test_default_clock_is_timezone_aware() -> None:
-    service = SpecService(FakeRepository(active=make_loaded()))
-    assert service.log_assumption("a").logged_at.tzinfo is not None
+def test_init_spec_pins_requested_base_and_rejects_unknown_refs() -> None:
+    """--base resolves through the VCS port; unknown refs fail before anything is written."""
+    repo = FakeRepository()
+    service = SpecService(repo, FakeChangeSet(commits={"main": "b" * 40}))
+    assert service.init_spec(_draft(base="main")).spec.base_ref == "b" * 40
+    with pytest.raises(CommandExecutionError, match="'HEAD' does not resolve"):
+        service.init_spec(_draft("other"))
+    assert list(repo.files) == ["specs/x.spec.yaml"]
