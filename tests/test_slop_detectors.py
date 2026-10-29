@@ -1,0 +1,62 @@
+"""Edge cases for the pure stub and marker detectors."""
+
+import pytest
+
+from specguard.rules.slop_detectors import python_comment_markers, python_stubs, text_markers
+
+STUBS = {
+    "pass": "def f():\n    pass\n",
+    "ellipsis": "def f(): ...\n",
+    "docstring_only": 'def f():\n    """Doc."""\n',
+    "docstring_then_pass": 'def f():\n    """Doc."""\n    pass\n',
+    "async": "async def f():\n    ...\n",
+    "method": "class C:\n    def m(self):\n        pass\n",
+    "nested": "def outer():\n    def inner():\n        pass\n    return inner\n",
+}
+
+
+@pytest.mark.parametrize("source", STUBS.values(), ids=STUBS.keys())
+def test_detects_stub_bodies(source: str) -> None:
+    findings = python_stubs(source)
+    assert len(findings) == 1
+    assert "stub body" in findings[0]
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["raise NotImplementedError\n", "raise NotImplementedError('soon')\n"],
+)
+def test_detects_not_implemented(source: str) -> None:
+    assert python_stubs(source) == ["line 1: raises NotImplementedError"]
+
+
+EXEMPT = {
+    "protocol": "class P(Protocol):\n    def m(self) -> int: ...\n",
+    "typing_protocol": "class P(typing.Protocol):\n    def m(self): ...\n",
+    "abstract": "class A:\n    @abstractmethod\n    def m(self): ...\n",
+    "abc_abstract": "class A:\n    @abc.abstractmethod\n    def m(self):\n        pass\n",
+    "overload": "@overload\ndef f(x: int) -> int: ...\n",
+    "real_body": 'def f():\n    """Doc."""\n    return 1\n',
+    "bare_reraise": "try:\n    x = 1\nexcept ValueError:\n    raise\n",
+    "other_error": "raise ValueError('x')\n",
+    "pass_outside_function": "for _ in range(3):\n    pass\n",
+}
+
+
+@pytest.mark.parametrize("source", EXEMPT.values(), ids=EXEMPT.keys())
+def test_does_not_flag_legitimate_code(source: str) -> None:
+    assert python_stubs(source) == []
+
+
+def test_comment_markers_ignore_strings_and_substrings() -> None:
+    source = 'MSG = "TODO in a string"\n# TODOS is not a marker\nx = 1  # FIXME: real\n'
+    assert python_comment_markers(source) == ["line 3: # FIXME: real"]
+
+
+@pytest.mark.parametrize("marker", ["TODO", "FIXME", "XXX", "HACK"])
+def test_text_markers_cover_all_marker_words(marker: str) -> None:
+    assert text_markers(f"ok\n  {marker}: later  \n") == [f"line 2: {marker}: later"]
+
+
+def test_text_markers_empty_input() -> None:
+    assert text_markers("") == []

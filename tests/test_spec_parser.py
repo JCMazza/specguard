@@ -1,0 +1,40 @@
+"""spec_parser: YAML/TOML decoding and schema error reporting."""
+
+import pytest
+
+from specguard.domain.exceptions import SpecValidationError
+from specguard.infrastructure.spec_parser import SUPPORTED_SUFFIXES, parse_spec
+
+YAML = "id: demo\ntitle: T\nintent: I\ntouches: [a.py]\n"
+TOML = 'id = "demo"\ntitle = "T"\nintent = "I"\ntouches = ["a.py"]\n'
+
+
+@pytest.mark.parametrize(("text", "suffix"), [(YAML, ".yaml"), (YAML, ".YML"), (TOML, ".toml")])
+def test_parses_supported_formats(text: str, suffix: str) -> None:
+    assert parse_spec(text, suffix, "s").touches == ("a.py",)
+
+
+def test_supported_suffixes() -> None:
+    assert SUPPORTED_SUFFIXES == (".yaml", ".yml", ".toml")
+
+
+def test_rejects_unknown_suffix() -> None:
+    with pytest.raises(SpecValidationError, match=r"unsupported spec format '\.json'"):
+        parse_spec("{}", ".json", "s.json")
+
+
+@pytest.mark.parametrize(("text", "suffix"), [("id: [unclosed", ".yaml"), ("id = ", ".toml")])
+def test_malformed_documents(text: str, suffix: str) -> None:
+    with pytest.raises(SpecValidationError, match=f"malformed {suffix}"):
+        parse_spec(text, suffix, "s")
+
+
+def test_schema_errors_name_fields() -> None:
+    with pytest.raises(SpecValidationError, match=r"s: invalid spec - .*touches: Field required"):
+        parse_spec("id: demo\ntitle: T\nintent: I\n", ".yaml", "s")
+
+
+@pytest.mark.parametrize("text", ["", "- just\n- a list\n", "42\n"])
+def test_non_mapping_documents_are_invalid(text: str) -> None:
+    with pytest.raises(SpecValidationError, match="invalid spec"):
+        parse_spec(text, ".yaml", "s")

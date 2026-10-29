@@ -1,6 +1,8 @@
 """Scans touched files for lazy implementations: markers, stubs, NotImplementedError."""
 
 from collections.abc import Callable
+from pathlib import PurePosixPath
+from tokenize import TokenError
 
 from specguard.domain.models import RuleResult, RuleStatus, VerificationContext
 from specguard.domain.ports import SpecRepositoryPort
@@ -11,8 +13,8 @@ Detector = Callable[[str], list[str]]
 
 def _scan_python(source: str) -> list[str]:
     try:
-        return python_comment_markers(source) + python_stubs(source)
-    except (SyntaxError, ValueError) as exc:
+        return python_stubs(source) + python_comment_markers(source)
+    except (SyntaxError, ValueError, TokenError) as exc:
         return [f"unparseable Python: {exc}"]
 
 
@@ -46,6 +48,5 @@ class AntiSlopRule:
         source = self._repo.read_file(path)
         if source is None:
             return []
-        suffix = path[path.rfind(".") :] if "." in path else ""
-        detector = _DETECTORS.get(suffix, text_markers)
+        detector = _DETECTORS.get(PurePosixPath(path).suffix, text_markers)
         return [f"{path}: {finding}" for finding in detector(source)]
