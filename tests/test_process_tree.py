@@ -62,6 +62,6 @@ def test_helpers_tolerate_processes_that_already_exited() -> None:
     proc = subprocess.Popen([sys.executable, "-c", "pass"])
     gone = psutil.Process(proc.pid)
     proc.wait()
-    assert descendants(proc.pid) == {}
+    assert descendants(proc.pid) == ()
     kill_all([gone])
     assert wait_and_reap(subprocess.Popen([sys.executable, "-c", "pass"]), 10) is False

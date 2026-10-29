@@ -14,12 +14,12 @@ logger = logging.getLogger(__name__)
 POLL_S = 0.05
 
 
-def descendants(pid: int) -> dict[int, psutil.Process]:
-    """Return the live descendants of pid keyed by pid; empty if pid is gone or hidden."""
+def descendants(pid: int) -> tuple[psutil.Process, ...]:
+    """Return the live descendants of pid; empty if pid is gone or not visible to us."""
     try:
-        return {child.pid: child for child in psutil.Process(pid).children(recursive=True)}
+        return tuple(psutil.Process(pid).children(recursive=True))
     except psutil.Error:
-        return {}
+        return ()
 
 
 def kill_all(processes: Iterable[psutil.Process]) -> None:
@@ -42,7 +42,7 @@ def wait_and_reap(proc: subprocess.Popen[bytes], timeout_s: float) -> bool:
     deadline = time.monotonic() + timeout_s
     seen: dict[int, psutil.Process] = {}
     while True:
-        seen |= descendants(proc.pid)
+        seen |= {child.pid: child for child in descendants(proc.pid)}
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             proc.kill()

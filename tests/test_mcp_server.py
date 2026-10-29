@@ -89,7 +89,6 @@ def test_main_configures_stderr_logging_then_serves(monkeypatch: pytest.MonkeyPa
     """main() honours SPECGUARD_LOG_LEVEL and then starts serving."""
     served: list[bool] = []
     monkeypatch.setenv(mcp_server.LOG_LEVEL_ENV, "debug")
-    monkeypatch.setattr(mcp_server.mcp, "run", lambda: served.append(True))
-    mcp_server.main()
+    mcp_server.main(run=lambda: served.append(True))
     assert served == [True]
     assert logging.getLogger("specguard").level == logging.DEBUG

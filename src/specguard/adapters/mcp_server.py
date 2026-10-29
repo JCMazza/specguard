@@ -5,6 +5,7 @@ $SPECGUARD_ROOT and the latest files on disk.
 """
 
 import os
+from collections.abc import Callable
 
 from fastmcp import FastMCP
 
@@ -75,7 +76,11 @@ for _tool in (frame_task, init_spec, get_active_spec, log_assumption, verify_imp
     mcp.tool(_tool)
 
 
-def main() -> None:
-    """Console entry point: serve over stdio, logging to stderr only."""
+def main(run: Callable[[], None] | None = None) -> None:
+    """Console entry point: serve over stdio, logging to stderr only.
+
+    Args:
+        run: Server loop to start; defaults to the stdio server (tests pass a fake).
+    """
     configure_logging(level_from_name(os.environ.get(LOG_LEVEL_ENV)), rich=False)
-    mcp.run()
+    (run or mcp.run)()

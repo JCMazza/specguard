@@ -1,0 +1,30 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "architecture-laws"
+title: "Every CLAUDE.md law is enforced, with no blind spots"
+intent: "Architecture tests catch Any in every form, I/O imports and open() in domain, pass or ... anywhere in src, imports against the layer direction, dict return types, if/elif chains over two elifs, and monkeypatch.setattr in tests; each detector is proven on bad and good snippets, and the code base passes them all."
+touches:
+  - "tests/law_checks.py"
+  - "tests/law_checks_style.py"
+  - "tests/test_architecture.py"
+  - "tests/test_law_checks.py"
+  - "src/specguard/domain/conventions.py"
+  - "src/specguard/infrastructure/process_tree.py"
+  - "src/specguard/adapters/mcp_server.py"
+  - "tests/test_mcp_server.py"
+  - "tests/test_process_tree.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "361c65a7015e2a31930ced283a3373ed359d6520"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
