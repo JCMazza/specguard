@@ -1,21 +1,21 @@
-"""Pure detectors for unfinished code: marker comments and stub function bodies."""
+"""Pure detectors for unfinished Python and plain text: marker comments and stub bodies."""
 
 import ast
 import io
 import re
 import tokenize
 
-_MARKER = re.compile(r"\b(TODO|FIXME|XXX|HACK)\b")
-_INLINE_CODE = re.compile(r"`[^`\n]*`")
-_FENCES = ("```", "~~~")
+MARKER = re.compile(r"\b(TODO|FIXME|XXX|HACK)\b")
 # Abstract and overload signatures legitimately have placeholder bodies.
 _EXEMPT_DECORATORS = frozenset({"abstractmethod", "overload"})
 
 
 def _name(expr: ast.expr) -> str:
-    """Return the trailing name of a Name, Attribute or Call expression ('' otherwise)."""
+    """Return the trailing name of a Name/Attribute/Call/Subscript expression ('' otherwise)."""
     if isinstance(expr, ast.Call):
         return _name(expr.func)
+    if isinstance(expr, ast.Subscript):  # Protocol[T]
+        return _name(expr.value)
     if isinstance(expr, ast.Attribute):
         return expr.attr
     return expr.id if isinstance(expr, ast.Name) else ""
@@ -37,16 +37,23 @@ def _is_stub(body: list[ast.stmt]) -> bool:
 
 
 class _StubVisitor(ast.NodeVisitor):
-    """Collects stubbed functions and NotImplementedError raises."""
+    """Collects stub bodies and NotImplementedError raises outside interface declarations.
+
+    A scope stack records, for each enclosing class, whether it is a Protocol and, for
+    each enclosing function, whether it is an interface method (abstract, overload, or
+    declared directly in a Protocol). Only interface methods themselves are exempt;
+    functions nested inside them are checked like any other code.
+    """
 
     def __init__(self) -> None:
-        """Start with no findings."""
+        """Start with no findings and an empty scope stack."""
         self.findings: list[str] = []
+        self._scopes: list[tuple[str, bool]] = []
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
-        """Descend into classes, except Protocols whose methods are signatures only."""
-        if not any(_name(base) == "Protocol" for base in node.bases):
-            self.generic_visit(node)
+        """Track whether this class declares a Protocol, then visit its body."""
+        is_protocol = any(_name(base) == "Protocol" for base in node.bases)
+        self._enter(("class", is_protocol), node)
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         """Check a synchronous function."""
@@ -57,16 +64,29 @@ class _StubVisitor(ast.NodeVisitor):
         self._check(node)
 
     def visit_Raise(self, node: ast.Raise) -> None:
-        """Flag `raise NotImplementedError` (bare re-raise has no exc and is ignored)."""
-        if node.exc is not None and _name(node.exc) == "NotImplementedError":
+        """Flag `raise NotImplementedError` unless it is an interface method's body."""
+        raises = node.exc is not None and _name(node.exc) == "NotImplementedError"
+        if raises and not self._in_interface_method():
             self.findings.append(f"line {node.lineno}: raises NotImplementedError")
 
     def _check(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
-        """Flag a stub body unless exempt, then keep visiting nested definitions."""
-        decorators = {_name(d) for d in node.decorator_list}
-        if not decorators & _EXEMPT_DECORATORS and _is_stub(node.body):
+        """Flag a stub body unless the function is an interface method."""
+        decorated = bool({_name(d) for d in node.decorator_list} & _EXEMPT_DECORATORS)
+        interface = decorated or self._scopes[-1:] == [("class", True)]
+        if not interface and _is_stub(node.body):
             self.findings.append(f"line {node.lineno}: stub body in {node.name}()")
+        self._enter(("function", interface), node)
+
+    def _enter(self, scope: tuple[str, bool], node: ast.AST) -> None:
+        """Visit node's children inside scope."""
+        self._scopes.append(scope)
         self.generic_visit(node)
+        self._scopes.pop()
+
+    def _in_interface_method(self) -> bool:
+        """Return True if the innermost enclosing function is an interface method."""
+        functions = [exempt for kind, exempt in self._scopes if kind == "function"]
+        return bool(functions) and functions[-1]
 
 
 def python_comment_markers(source: str) -> list[str]:
@@ -75,30 +95,14 @@ def python_comment_markers(source: str) -> list[str]:
     return [
         f"line {tok.start[0]}: {tok.string.strip()}"
         for tok in tokens
-        if tok.type == tokenize.COMMENT and _MARKER.search(tok.string)
+        if tok.type == tokenize.COMMENT and MARKER.search(tok.string)
     ]
 
 
 def text_markers(source: str) -> list[str]:
     """Return TODO-style markers found anywhere in non-Python text."""
     lines = enumerate(source.splitlines(), start=1)
-    return [f"line {n}: {line.strip()}" for n, line in lines if _MARKER.search(line)]
-
-
-def markdown_markers(source: str) -> list[str]:
-    """Return TODO-style markers in Markdown prose.
-
-    Inline code spans and fenced code blocks quote text rather than defer work, so
-    documentation can describe the markers without tripping the gate.
-    """
-    findings: list[str] = []
-    in_fence = False
-    for number, line in enumerate(source.splitlines(), start=1):
-        if line.lstrip().startswith(_FENCES):
-            in_fence = not in_fence
-        elif not in_fence and _MARKER.search(_INLINE_CODE.sub("", line)):
-            findings.append(f"line {number}: {line.strip()}")
-    return findings
+    return [f"line {n}: {line.strip()}" for n, line in lines if MARKER.search(line)]
 
 
 def python_stubs(source: str) -> list[str]:

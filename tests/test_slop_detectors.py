@@ -2,12 +2,8 @@
 
 import pytest
 
-from specguard.rules.slop_detectors import (
-    markdown_markers,
-    python_comment_markers,
-    python_stubs,
-    text_markers,
-)
+from specguard.rules.markdown_markers import markdown_markers
+from specguard.rules.slop_detectors import python_comment_markers, python_stubs, text_markers
 
 STUBS = {
     "pass": "def f():\n    pass\n",
@@ -17,6 +13,10 @@ STUBS = {
     "async": "async def f():\n    ...\n",
     "method": "class C:\n    def m(self):\n        pass\n",
     "nested": "def outer():\n    def inner():\n        pass\n    return inner\n",
+    "nested_in_interface": (
+        "class P(Protocol):\n    def m(self) -> int:\n        def helper():\n            pass\n"
+        "        return 1\n"
+    ),
 }
 
 
@@ -47,6 +47,11 @@ EXEMPT = {
     "bare_reraise": "try:\n    x = 1\nexcept ValueError:\n    raise\n",
     "other_error": "raise ValueError('x')\n",
     "pass_outside_function": "for _ in range(3):\n    pass\n",
+    "generic_protocol": "class P(Protocol[T]):\n    def m(self) -> T: ...\n",
+    "abstract_raises": (
+        "class A:\n    @abstractmethod\n    def m(self):\n        raise NotImplementedError\n"
+    ),
+    "protocol_raises": "class P(Protocol):\n    def m(self):\n        raise NotImplementedError\n",
 }
 
 
@@ -92,6 +97,13 @@ def test_markdown_ignores_code_spans_and_fences() -> None:
     ]
 
 
-def test_markdown_unclosed_fence_hides_the_rest() -> None:
-    """An unclosed fence is treated as code to the end of the file, as Markdown renders it."""
-    assert markdown_markers("```\nTODO\n") == []
+def test_markdown_unclosed_fence_does_not_hide_the_rest() -> None:
+    """An unclosed fence is a typo, so the text after it is still scanned."""
+    assert markdown_markers("```\nTODO later\n") == ["line 2: TODO later"]
+
+
+def test_markdown_fence_closes_only_on_matching_fence() -> None:
+    """A fence closes on the same character, at least as long, with nothing after it."""
+    source = "````\n```\nTODO inside\n````\n~~~\n```\n~~~\n```python\nFIXME code\n```\n"
+    assert markdown_markers(source) == []
+    assert markdown_markers("```\nx\n```python\nTODO\n```\nHACK\n") == ["line 6: HACK"]

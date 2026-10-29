@@ -71,7 +71,11 @@ def test_anti_slop_reports_null_bytes_as_unparseable() -> None:
     assert "unparseable Python" in result.findings[0]
 
 
-def test_anti_slop_scans_stub_files() -> None:
-    """.pyi files use the Python detectors too."""
+def test_anti_slop_treats_stub_files_as_declarations() -> None:
+    """.pyi placeholder bodies are expected; markers and syntax errors still fail."""
     ctx = make_ctx(make_spec(touches=("src/app.pyi",)))
-    assert _slop({"src/app.pyi": "def f() -> int: ...\n"}).evaluate(ctx).status is RuleStatus.FAIL
+    assert _slop({"src/app.pyi": "def f() -> int: ...\n"}).evaluate(ctx).status is RuleStatus.PASS
+    flagged = _slop({"src/app.pyi": "def f() -> int: ...  # TODO\n"}).evaluate(ctx)
+    assert flagged.findings == ("src/app.pyi: line 1: # TODO",)
+    broken = _slop({"src/app.pyi": 'x = """\n'}).evaluate(ctx)
+    assert "unparseable Python" in broken.findings[0]

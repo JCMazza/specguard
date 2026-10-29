@@ -6,29 +6,35 @@ from tokenize import TokenError
 
 from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
-from specguard.rules.slop_detectors import (
-    markdown_markers,
-    python_comment_markers,
-    python_stubs,
-    text_markers,
-)
+from specguard.rules.markdown_markers import markdown_markers
+from specguard.rules.slop_detectors import python_comment_markers, python_stubs, text_markers
 
 Detector = Callable[[str], list[str]]
 
 
-def _scan_python(source: str) -> list[str]:
-    """Run the AST stub detector and the comment-marker detector on Python source."""
-    try:
-        return python_stubs(source) + python_comment_markers(source)
-    except (SyntaxError, ValueError, TokenError) as exc:
-        # Unparseable code is itself a sign of unfinished work, so report, don't crash.
-        return [f"unparseable Python: {exc}"]
+def _guarded(detector: Detector) -> Detector:
+    """Report unparseable code as a finding instead of crashing (it is unfinished work too)."""
+
+    def scan(source: str) -> list[str]:
+        """Run detector, converting parse errors into a single finding."""
+        try:
+            return detector(source)
+        except (SyntaxError, ValueError, TokenError) as exc:
+            return [f"unparseable Python: {exc}"]
+
+    return scan
+
+
+def _python_findings(source: str) -> list[str]:
+    """Stub bodies and NotImplementedError raises, then marker comments."""
+    return python_stubs(source) + python_comment_markers(source)
 
 
 # Strategy table keyed by file suffix; anything unlisted gets the plain-text scan.
+# .pyi files are declarations only, so placeholder bodies are expected there.
 _DETECTORS: dict[str, Detector] = {
-    ".py": _scan_python,
-    ".pyi": _scan_python,
+    ".py": _guarded(_python_findings),
+    ".pyi": _guarded(python_comment_markers),
     ".md": markdown_markers,
     ".markdown": markdown_markers,
 }
