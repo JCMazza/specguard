@@ -1,0 +1,65 @@
+[project]
+name = "specguard"
+version = "0.1.0"
+description = "Agent-agnostic Spec-Driven Development referee: atomic specs, anti-slop verification, CLI + MCP."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.9",
+    "typer>=0.12",
+    "rich>=13.7",
+    "fastmcp>=2.3",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+specguard = "specguard.adapters.cli:app"
+specguard-mcp = "specguard.adapters.mcp_server:main"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.6",
+    "pyright>=1.1.380",
+    "pytest>=8.3",
+    "types-PyYAML>=6.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W", "I", "N", "UP", "B", "C90", "ANN", "PL", "SIM",
+    "RUF", "PTH", "S", "T20", "FIX", "TD", "ERA",
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 6
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-statements = 20
+max-branches = 6
+max-returns = 4
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]
+"src/specguard/infrastructure/subprocess_runner.py" = ["S603"]
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+reportMissingTypeStubs = true
+reportUnnecessaryTypeIgnoreComment = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
