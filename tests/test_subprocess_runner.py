@@ -33,6 +33,13 @@ def test_runs_in_configured_cwd(tmp_path: Path, runner: SubprocessRunner) -> Non
     assert Path(result.stdout.strip()).resolve() == tmp_path.resolve()
 
 
+def test_output_is_decoded_as_utf8_regardless_of_locale(runner: SubprocessRunner) -> None:
+    """UTF-8 output decodes correctly and invalid bytes become U+FFFD instead of raising."""
+    code = "import sys; sys.stdout.buffer.write(b'caf\\xc3\\xa9 \\xff')"
+    result = runner.run([sys.executable, "-c", code], timeout_s=10)
+    assert result.stdout == "caf\u00e9 \ufffd"
+
+
 def test_shell_metacharacters_are_not_interpreted(runner: SubprocessRunner) -> None:
     """No shell is involved, so substitutions and pipes arrive verbatim."""
     result = runner.run([sys.executable, "-c", "import sys; print(sys.argv[1])", "$(id); |"], 10)

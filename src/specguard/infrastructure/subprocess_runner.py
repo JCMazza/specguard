@@ -57,7 +57,10 @@ class SubprocessRunner:
             [executable, *argv[1:]],
             cwd=self._cwd,
             capture_output=True,
-            text=True,
+            # Decode as UTF-8 explicitly: text=True would use the locale codec (cp1252
+            # on Windows) and garble git's UTF-8 paths; bad bytes become U+FFFD.
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout_s,
             check=False,
         )
