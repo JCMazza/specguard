@@ -56,8 +56,9 @@ def test_walk_fallback_cap_is_deterministic(tmp_path: Path) -> None:
     assert first == again == ("d0/f0.py", "d0/f1.py", "d0/f2.py", "d1/f0.py")
 
 
-def test_git_output_is_capped(tmp_path: Path) -> None:
-    """Huge repositories are truncated to max_files after sorting."""
+def test_git_listing_is_complete_sorted_and_deduplicated(tmp_path: Path) -> None:
+    """Git listings are never truncated: an alphabetical cut-off hid late files from framing."""
     listing = "c.py\0a.py\0b.py\0a.py\0"
     runner = FakeCommandRunner({LS_FILES: CommandResult(exit_code=0, stdout=listing)})
-    assert GitRepoScanner(runner, tmp_path, max_files=2).list_tracked_files() == ("a.py", "b.py")
+    files = GitRepoScanner(runner, tmp_path, max_files=2).list_tracked_files()
+    assert files == ("a.py", "b.py", "c.py")

@@ -30,7 +30,8 @@ class GitRepoScanner:
             runner: Executes git in the project root.
             root: Project root, used for the directory-walk fallback.
             timeout_s: Timeout for the git call.
-            max_files: Cap on returned paths, keeping huge repositories fast.
+            max_files: Cap on the directory walk outside git (git listings are complete;
+                framing bounds its own reads).
         """
         self._runner = runner
         self._root = root
@@ -42,11 +43,9 @@ class GitRepoScanner:
         argv = ("git", "-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others")
         result = self._runner.run((*argv, "--exclude-standard"), self._timeout_s)
         if result.ok:
-            files = sorted(set(filter(None, result.stdout.split("\0"))))
-        else:
-            logger.info("git ls-files failed (%s); walking %s", result.stderr.strip(), self._root)
-            files = self._walk()
-        return tuple(files[: self._max_files])
+            return tuple(sorted(set(filter(None, result.stdout.split("\0")))))
+        logger.info("git ls-files failed (%s); walking %s", result.stderr.strip(), self._root)
+        return tuple(self._walk()[: self._max_files])
 
     def _walk(self) -> list[str]:
         """Walk the root deterministically, skipping hidden and vendored paths, up to the cap."""

@@ -3,32 +3,41 @@
 import logging
 from collections.abc import Sequence
 
-from specguard.domain.conventions import is_code, is_contract, is_state
+from specguard.domain.conventions import is_contract, is_state
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.framing import CandidateFile, TaskFrame
 from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.system_ports import RepoScannerPort
 from specguard.services.keywords import extract_keywords, slugify
-from specguard.services.ranking import score_file, top_candidates
+from specguard.services.ranking import read_budget, score_file, top_candidates
 from specguard.services.triage import AGENT_INSTRUCTION, build_triage
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_CANDIDATES = 5
+# Symbol scans read whole files; beyond this many code files, read the best path matches.
+MAX_SOURCE_FILES = 5000
 
 
 class FramingService:
     """Grounds rough ideas in the codebase deterministically; no LLM is involved."""
 
-    def __init__(self, scanner: RepoScannerPort, repo: SpecRepositoryPort) -> None:
+    def __init__(
+        self,
+        scanner: RepoScannerPort,
+        repo: SpecRepositoryPort,
+        max_source_files: int = MAX_SOURCE_FILES,
+    ) -> None:
         """Create the service.
 
         Args:
             scanner: Lists the project's files.
             repo: Reads source files to find symbol definitions.
+            max_source_files: Most code files read per frame (every path is still scored).
         """
         self._scanner = scanner
         self._repo = repo
+        self._max_source_files = max_source_files
 
     def frame(self, raw_idea: str, max_candidates: int = DEFAULT_MAX_CANDIDATES) -> TaskFrame:
         """Frame raw_idea: keywords, slug, top candidate files and the 3-question triage.
@@ -57,12 +66,9 @@ class FramingService:
         """Score every eligible file; skip the scan entirely when there is nothing to match."""
         if not keywords:
             return ()
-        paths = (
-            p for p in self._scanner.list_tracked_files() if not (is_contract(p) or is_state(p))
-        )
-        scored = (score_file(p, self._source(p), keywords) for p in paths)
+        files = self._scanner.list_tracked_files()
+        paths = [p for p in files if not (is_contract(p) or is_state(p))]
+        readable = read_budget(paths, keywords, self._max_source_files)
+        sources = (self._repo.read_file(p) if p in readable else None for p in paths)
+        scored = (score_file(p, src, keywords) for p, src in zip(paths, sources, strict=True))
         return top_candidates((c for c in scored if c is not None), limit)
-
-    def _source(self, path: str) -> str | None:
-        """Read code files for symbol scanning; other files are scored by path only."""
-        return self._repo.read_file(path) if is_code(path) else None

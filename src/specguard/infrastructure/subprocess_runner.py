@@ -1,12 +1,12 @@
 """Safe CommandRunnerPort implementation: no shell, captured output, hard timeouts."""
 
 import logging
-import shutil
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
 from specguard.domain.results import CommandResult
+from specguard.infrastructure.executables import resolve_program
 
 logger = logging.getLogger(__name__)
 
@@ -36,26 +36,35 @@ class SubprocessRunner:
         """Execute argv and capture its result (see CommandRunnerPort)."""
         if not argv:
             return CommandResult(exit_code=EXIT_NOT_FOUND, stderr="empty command")
+        executable = resolve_program(argv[0])
+        if executable is None:
+            # Never fall back to the bare name: Windows would then search the cwd itself.
+            reason = f"command not found on PATH: {argv[0]}"
+            return CommandResult(exit_code=EXIT_NOT_FOUND, stderr=reason)
         logger.debug("Running %s (timeout %.1fs)", list(argv), timeout_s)
+        return self._execute([executable, *argv[1:]], argv[0], timeout_s)
+
+    def _execute(self, argv: list[str], label: str, timeout_s: float) -> CommandResult:
+        """Run the resolved argv, turning timeouts and start failures into results."""
         try:
             return self._spawn(argv, timeout_s)
         except subprocess.TimeoutExpired as exc:
-            logger.warning("Command timed out after %.1fs: %s", timeout_s, list(argv))
+            logger.warning("Command timed out after %.1fs: %s", timeout_s, argv)
             out, err = _as_text(exc.stdout), _as_text(exc.stderr)
             return CommandResult(exit_code=EXIT_TIMEOUT, stdout=out, stderr=err, timed_out=True)
         except OSError as exc:
-            logger.warning("Command could not start: %s (%s)", argv[0], exc)
-            reason = f"cannot execute {argv[0]}: {exc}"
+            logger.warning("Command could not start: %s (%s)", label, exc)
+            reason = f"cannot execute {label}: {exc}"
             return CommandResult(exit_code=EXIT_NOT_FOUND, stderr=reason)
 
-    def _spawn(self, argv: Sequence[str], timeout_s: float) -> CommandResult:
-        """Start the process and wait for it; timeouts and OS errors propagate to run()."""
-        # Resolve via PATH ourselves: on Windows this also finds .cmd/.bat shims.
-        executable = shutil.which(argv[0]) or argv[0]
+    def _spawn(self, argv: list[str], timeout_s: float) -> CommandResult:
+        """Start the process and wait; timeouts and OS errors propagate to _execute()."""
         # No shell: arguments are passed verbatim, so metacharacters are inert.
         proc = subprocess.run(
-            [executable, *argv[1:]],
+            argv,
             cwd=self._cwd,
+            # Never share our stdin: under specguard-mcp it carries the JSON-RPC stream.
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             # Decode as UTF-8 explicitly: text=True would use the locale codec (cp1252
             # on Windows) and garble git's UTF-8 paths; bad bytes become U+FFFD.

@@ -82,6 +82,19 @@ def test_frame_without_keywords_skips_the_scan() -> None:
     assert (frame.slug, frame.keywords, frame.candidates, scanner.scans) == ("task", (), (), 0)
 
 
+def test_frame_reads_sources_within_budget_by_path_strength() -> None:
+    """Every path is scored, but only the best path matches are read for symbols."""
+    files = {
+        "a/helpers.py": "def cart_total(): ...\n",
+        "z/cart.py": "x = 1\n",
+    }
+    scanner = FakeRepoScanner(tuple(files))
+    budget = FramingService(scanner, FakeRepository(files=files), max_source_files=1)
+    assert [c.path for c in budget.frame("cart total").candidates] == ["z/cart.py"]
+    full = FramingService(scanner, FakeRepository(files=files))
+    assert [c.path for c in full.frame("cart total").candidates] == ["a/helpers.py", "z/cart.py"]
+
+
 @pytest.mark.parametrize(("idea", "limit"), [("", 5), ("   ", 5), (IDEA, 0)])
 def test_frame_rejects_blank_ideas_and_empty_limits(idea: str, limit: int) -> None:
     """Blank ideas and limits below 1 are rejected with a domain error."""

@@ -8,6 +8,8 @@ _WORD = re.compile(r"[A-Za-z0-9]+")
 _CAMEL = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 MIN_KEYWORD_LEN = 3
 MIN_STEM_LEN = 4
+# Bounds matching cost (O(keywords x tokens) per file) for arbitrarily long ideas.
+MAX_KEYWORDS = 12
 MAX_SLUG_WORDS = 5
 MAX_SLUG_LEN = 48
 FALLBACK_SLUG = "task"
@@ -33,10 +35,10 @@ def split_identifier(text: str) -> list[str]:
 
 
 def extract_keywords(raw_idea: str) -> tuple[str, ...]:
-    """Return meaningful, de-duplicated terms from raw_idea in order of first appearance."""
+    """Return up to 12 meaningful, de-duplicated terms in order of first appearance."""
     tokens = split_identifier(raw_idea)
     kept = (t for t in tokens if len(t) >= MIN_KEYWORD_LEN and not t.isdigit())
-    return tuple(dict.fromkeys(t for t in kept if t not in STOPWORDS))
+    return tuple(dict.fromkeys(t for t in kept if t not in STOPWORDS))[:MAX_KEYWORDS]
 
 
 def terms_match(keyword: str, token: str) -> bool:

@@ -1,0 +1,33 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "runner-hardening"
+title: "Review fixes: isolated commands and bounded framing"
+intent: "Commands never inherit stdin and only resolve executables from absolute PATH entries (never the working directory); framing stays linear on hostile input (symbol regex, keyword count) and ranks the whole repository, reading sources in path-score order within a budget."
+touches:
+  - "src/specguard/infrastructure/subprocess_runner.py"
+  - "src/specguard/infrastructure/executables.py"
+  - "src/specguard/infrastructure/repo_scanner.py"
+  - "src/specguard/services/ranking.py"
+  - "src/specguard/services/keywords.py"
+  - "src/specguard/services/framing_service.py"
+  - "tests/test_subprocess_runner.py"
+  - "tests/test_executables.py"
+  - "tests/test_repo_scanner.py"
+  - "tests/test_grounding.py"
+  - "tests/test_ranking.py"
+  - "tests/test_framing_service.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "e84c7e9877894537e28f4e4834f0779d383467e8"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

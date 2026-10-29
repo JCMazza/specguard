@@ -56,10 +56,26 @@ def test_timeout_is_reported_not_raised(runner: SubprocessRunner) -> None:
 
 
 def test_missing_executable_is_reported_not_raised(runner: SubprocessRunner) -> None:
-    """An unknown program yields exit 127 with a readable reason."""
+    """An unknown program yields exit 127 without spawning anything."""
     result = runner.run(["definitely-not-a-real-binary-xyz"], timeout_s=5)
     assert result.exit_code == EXIT_NOT_FOUND
-    assert "cannot execute definitely-not-a-real-binary-xyz" in result.stderr
+    assert result.stderr == "command not found on PATH: definitely-not-a-real-binary-xyz"
+
+
+def test_unstartable_explicit_path_is_reported_not_raised(
+    tmp_path: Path, runner: SubprocessRunner
+) -> None:
+    """An explicit path that the OS refuses to execute yields exit 127 with the reason."""
+    (tmp_path / "notes.txt").write_text("not a program\n", encoding="utf-8")
+    result = runner.run([str(tmp_path / "notes.txt")], timeout_s=5)
+    assert result.exit_code == EXIT_NOT_FOUND
+    assert result.stderr.startswith(f"cannot execute {tmp_path / 'notes.txt'}")
+
+
+def test_commands_never_inherit_stdin(runner: SubprocessRunner) -> None:
+    """Children read EOF from stdin, so they can't steal or block on MCP protocol frames."""
+    code = "import sys; print(repr(sys.stdin.read()))"
+    assert runner.run([sys.executable, "-c", code], timeout_s=10).stdout == "''\n"
 
 
 def test_empty_argv(runner: SubprocessRunner) -> None:
