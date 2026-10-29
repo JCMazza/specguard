@@ -13,3 +13,6 @@ wheels/
 .coverage
 .pytest_cache/
 .ruff_cache/
+
+# specguard state: the active pointer is per-checkout; the assumption log is shared
+.specguard/active

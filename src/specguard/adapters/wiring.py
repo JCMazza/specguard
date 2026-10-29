@@ -57,8 +57,9 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
         LockedTestRule(),
         InvariantCommandRule(runner, invariant_timeout_s),
     )
+    changes = GitChangeSet(runner)
     return Services(
-        spec=SpecService(repo),
+        spec=SpecService(repo, changes),
         assumptions=AssumptionService(repo),
-        verifier=VerifierService(repo, GitChangeSet(runner), rules),
+        verifier=VerifierService(repo, changes, rules),
     )

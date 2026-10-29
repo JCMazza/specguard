@@ -58,6 +58,14 @@ def test_gitignored_files_are_excluded(git_repo: Path) -> None:
     assert _changes(git_repo).changed_files("HEAD") == (".gitignore",)
 
 
+def test_resolve_commit_returns_full_sha(git_repo: Path) -> None:
+    """HEAD and branch names resolve to the same 40-character sha that git reports."""
+    sha = git(git_repo, "rev-parse", "HEAD").strip()
+    assert _changes(git_repo).resolve_commit("HEAD") == sha
+    assert _changes(git_repo).resolve_commit("main") == sha
+    assert len(sha) == 40
+
+
 def test_repo_without_initial_commit_is_rejected(empty_git_repo: Path) -> None:
     """With no commit, HEAD cannot resolve and the error says how to fix it."""
     (empty_git_repo / "a.py").write_text("a = 1\n", encoding="utf-8")

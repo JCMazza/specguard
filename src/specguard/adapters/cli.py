@@ -21,6 +21,7 @@ from specguard.adapters.cli_support import (
 )
 from specguard.adapters.logging_setup import configure_logging
 from specguard.domain.models import Mode
+from specguard.services.spec_draft import SpecDraft
 
 app = typer.Typer(
     name="specguard",
@@ -45,10 +46,11 @@ def init(
     touch: Annotated[list[str], typer.Option("--touch", "-t", help="File the change must modify.")],
     title: Annotated[str | None, typer.Option(help="Human title (defaults to the id).")] = None,
     check_cmd: Annotated[str, typer.Option(help="Invariant command.")] = "pytest -q",
+    base: Annotated[str, typer.Option(help="Ref whose commit is the diff base.")] = "HEAD",
 ) -> None:
-    """Create an atomic spec (<= 50 lines) and make it the active contract."""
-    loaded = services_for(ctx).spec.init_spec(spec_id, title or spec_id, touch, check_cmd)
-    formatters.render_spec(Console(), loaded)
+    """Create an atomic spec (<= 50 lines) pinned to a base commit, and activate it."""
+    draft = SpecDraft(spec_id, title or spec_id, touch, check_cmd, base)
+    formatters.render_spec(Console(), services_for(ctx).spec.init_spec(draft))
 
 
 @app.command()

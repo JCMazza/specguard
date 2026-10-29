@@ -6,6 +6,7 @@ from pathlib import Path
 from specguard.adapters.cli import app
 from specguard.adapters.cli_support import EXIT_FAILED
 from tests.cli_helpers import DONE, RUNNER, WIDE, init_committed_spec, run_cli
+from tests.conftest import git
 
 
 def test_init_renders_spec(git_repo: Path) -> None:
@@ -29,6 +30,16 @@ def test_full_lifecycle_fail_then_pass(git_repo: Path) -> None:
     (git_repo / "calc.py").write_text(DONE, encoding="utf-8")
     code, out = run_cli(git_repo, "check")
     assert (code, "VERDICT: PASS" in out) == (0, True)
+
+
+def test_committed_work_stays_visible_after_init_pins_base(git_repo: Path) -> None:
+    """Because init pins the base sha, work the agent commits is still verified."""
+    init_committed_spec(git_repo)
+    (git_repo / "calc.py").write_text(DONE, encoding="utf-8")
+    git(git_repo, "add", "-A")
+    git(git_repo, "commit", "-q", "-m", "agent work")
+    code, out = run_cli(git_repo, "check")
+    assert (code, "All 1 declared files modified" in out) == (0, True)
 
 
 def test_check_json_output_is_machine_readable(git_repo: Path) -> None:

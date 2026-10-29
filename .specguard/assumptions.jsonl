@@ -1,0 +1,2 @@
+{"spec_id":"record-base-ref","text":"Resolving at init time is enough; specs are not re-based automatically after a rebase.","logged_at":"2026-10-29T11:55:40.603490Z"}
+{"spec_id":"record-base-ref","text":"SpecDraft was added mid-implementation to keep init_spec within the 25-line/5-arg laws; declared in touches afterwards.","logged_at":"2026-10-29T11:57:46.534147Z"}

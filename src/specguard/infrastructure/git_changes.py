@@ -25,7 +25,7 @@ class GitChangeSet:
 
     def changed_files(self, base_ref: str) -> tuple[str, ...]:
         """Union of tracked changes since base_ref and untracked, non-ignored files."""
-        self._ensure_commit(base_ref)
+        self.resolve_commit(base_ref)
         # `git diff <base>` compares the base with the working tree: committed,
         # staged and unstaged changes all show up. New files need ls-files.
         diff = self._git("diff", "--name-only", base_ref, "--")
@@ -34,15 +34,18 @@ class GitChangeSet:
         logger.debug("%d changed file(s) since %s", len(files), base_ref)
         return tuple(sorted(files))
 
-    def _ensure_commit(self, base_ref: str) -> None:
-        """Fail fast with guidance when base_ref (e.g. HEAD in a fresh repo) has no commit."""
-        argv = ("git", "rev-parse", "--verify", "--quiet", f"{base_ref}^{{commit}}")
-        if not self._runner.run(argv, self._timeout_s).ok:
+    def resolve_commit(self, ref: str) -> str:
+        """Return the full sha of ref, failing fast with guidance when there is none."""
+        # ^{commit} rejects refs that exist but are not commits (e.g. annotated-tag trees).
+        argv = ("git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+        result = self._runner.run(argv, self._timeout_s)
+        if not result.ok:
             msg = (
-                f"Base ref '{base_ref}' does not resolve to a commit. Make sure the project is "
+                f"Base ref '{ref}' does not resolve to a commit. Make sure the project is "
                 "a git repository with an initial commit (git add -A && git commit -m baseline)."
             )
             raise CommandExecutionError(msg)
+        return result.stdout.strip()
 
     def _git(self, *args: str) -> str:
         """Run a git subcommand and return stdout, raising on any failure."""

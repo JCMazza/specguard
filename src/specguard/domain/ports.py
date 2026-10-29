@@ -92,7 +92,15 @@ class CommandRunnerPort(Protocol):
 
 
 class ChangeSetPort(Protocol):
-    """Reports which project files changed relative to a VCS base."""
+    """Version-control queries: resolving refs and listing changes since a base."""
+
+    @abstractmethod
+    def resolve_commit(self, ref: str) -> str:
+        """Resolve a ref such as HEAD or a branch name to a full commit id.
+
+        Raises:
+            CommandExecutionError: ref does not name a commit (e.g. no commits yet).
+        """
 
     @abstractmethod
     def changed_files(self, base_ref: str) -> tuple[str, ...]:

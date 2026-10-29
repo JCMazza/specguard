@@ -21,12 +21,19 @@ def test_expected_errors_exit_2_without_traceback(git_repo: Path, args: tuple[st
     assert "Traceback" not in out
 
 
-def test_check_without_initial_commit_is_a_clean_error(empty_git_repo: Path) -> None:
-    """A repo with no commit gets actionable guidance instead of a git stack trace."""
-    assert run_cli(empty_git_repo, "init", "calc", "-t", "calc.py")[0] == 0
-    code, out = run_cli(empty_git_repo, "check")
+def test_init_without_initial_commit_is_a_clean_error(empty_git_repo: Path) -> None:
+    """A repo with no commit gets actionable guidance, and no spec is written."""
+    code, out = run_cli(empty_git_repo, "init", "calc", "-t", "calc.py")
     assert code == EXIT_ERROR
     assert "initial commit" in out
+    assert not (empty_git_repo / "specs").exists()
+
+
+def test_init_with_unknown_base_is_a_clean_error(git_repo: Path) -> None:
+    """An unknown --base names the bad ref."""
+    code, out = run_cli(git_repo, "init", "calc", "-t", "calc.py", "--base", "nope")
+    assert code == EXIT_ERROR
+    assert "'nope' does not resolve" in out
 
 
 def test_blank_assumption_is_rejected(git_repo: Path) -> None:
