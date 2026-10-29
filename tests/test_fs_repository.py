@@ -79,6 +79,12 @@ def test_paths_cannot_escape_root(tmp_path: Path, escape: str) -> None:
         repo.save_spec("../../evil", YAML)
 
 
+def test_read_file_strips_a_byte_order_mark(tmp_path: Path) -> None:
+    """Files saved with a UTF-8 BOM read as plain text (so Python sources still parse)."""
+    (tmp_path / "bom.py").write_bytes(b"\xef\xbb\xbfx = 1\n")
+    assert FsSpecRepository(tmp_path).read_file("bom.py") == "x = 1\n"
+
+
 def test_read_file_handles_missing_directory_and_binary(tmp_path: Path) -> None:
     """Missing files, directories and non-UTF-8 files all read as None."""
     (tmp_path / "bin.dat").write_bytes(b"\xff\xfe\x00")

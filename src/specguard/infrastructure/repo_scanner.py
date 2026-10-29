@@ -4,7 +4,7 @@ import logging
 import os
 from pathlib import Path
 
-from specguard.domain.ports import CommandRunnerPort
+from specguard.domain.system_ports import CommandRunnerPort
 
 logger = logging.getLogger(__name__)
 

@@ -69,6 +69,18 @@ def test_paths_with_tabs_and_newlines_survive(git_repo: Path) -> None:
     assert _paths(git_repo) == ("new\nline.py", "tab\tname.py")
 
 
+def test_subdirectory_root_reports_root_relative_paths(git_repo: Path) -> None:
+    """In a monorepo package, paths are relative to that package and siblings are ignored."""
+    (git_repo / "pkg").mkdir()
+    (git_repo / "pkg" / "a.py").write_text("a = 1\n", encoding="utf-8")
+    git(git_repo, "add", "-A")
+    git(git_repo, "commit", "-q", "-m", "pkg")
+    (git_repo / "pkg" / "a.py").write_text("a = 2\n", encoding="utf-8")
+    (git_repo / "pkg" / "b.py").write_text("b = 1\n", encoding="utf-8")
+    (git_repo / "README.md").write_text("sibling edit\n", encoding="utf-8")
+    assert _paths(git_repo / "pkg") == ("a.py", "b.py")
+
+
 def test_committed_work_is_visible_against_older_base(git_repo: Path) -> None:
     """Work committed after the base is still visible; against HEAD it is not."""
     base = git(git_repo, "rev-parse", "HEAD").strip()

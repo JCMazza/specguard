@@ -2,16 +2,10 @@
 
 import pytest
 
+from specguard.domain.conventions import is_code, is_contract, is_state
 from specguard.domain.framing import CandidateFile
 from specguard.services.keywords import extract_keywords, slugify, split_identifier, terms_match
-from specguard.services.ranking import (
-    MAX_SOURCE_CHARS,
-    is_code,
-    is_excluded,
-    score_file,
-    symbol_tokens,
-    top_candidates,
-)
+from specguard.services.ranking import MAX_SOURCE_CHARS, score_file, symbol_tokens, top_candidates
 
 
 def test_keywords_drop_stopwords_short_words_digits_and_duplicates() -> None:
@@ -114,5 +108,5 @@ def test_top_candidates_sort_by_score_then_path_and_cap() -> None:
 def test_code_and_exclusion_filters() -> None:
     """Only source files are read; spec contracts and specguard state are never candidates."""
     assert (is_code("a/b.TS"), is_code("README.md")) == (True, False)
-    assert is_excluded("specs/cart.spec.yaml") and is_excluded(".specguard/assumptions.jsonl")
-    assert not is_excluded("src/spec_service.py")
+    assert is_contract("specs/cart.spec.yaml") and is_state(".specguard/assumptions.jsonl")
+    assert not (is_contract("src/spec_service.py") or is_state("src/.specguard.py"))

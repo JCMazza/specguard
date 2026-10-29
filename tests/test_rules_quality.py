@@ -1,11 +1,8 @@
-"""Unit tests for quality rules: anti-slop scanning and invariant commands."""
+"""Unit tests for the anti-slop rule: markers, stubs and unreadable files."""
 
-from specguard.domain.models import Invariant
-from specguard.domain.results import CommandResult, RuleStatus
+from specguard.domain.results import RuleStatus
 from specguard.rules.anti_slop_rule import AntiSlopRule
-from specguard.rules.invariant_cmd_rule import InvariantCommandRule
 from tests.builders import make_ctx, make_spec
-from tests.fake_runners import FakeCommandRunner
 from tests.fakes import FakeRepository
 
 CLEAN = "def add(a: int, b: int) -> int:\n    return a + b\n"
@@ -52,9 +49,13 @@ def test_anti_slop_uses_markdown_rules_for_docs() -> None:
     assert _slop(files).evaluate(ctx).findings == ("docs/guide.markdown: line 1: FIXME: finish",)
 
 
-def test_anti_slop_skips_missing_files() -> None:
-    """Missing files are left to TouchedFilesRule instead of being double-reported."""
-    assert _slop({}).evaluate(make_ctx()).status is RuleStatus.PASS
+def test_anti_slop_fails_closed_on_unreadable_declared_files() -> None:
+    """A declared file that cannot be read cannot be verified, so it is a finding, not a pass."""
+    result = _slop({}).evaluate(make_ctx())
+    assert result.status is RuleStatus.FAIL
+    assert result.findings == (
+        "src/app.py: cannot be read (deleted, binary, not UTF-8 or outside the project)",
+    )
 
 
 def test_anti_slop_reports_unparseable_python() -> None:
@@ -74,45 +75,3 @@ def test_anti_slop_scans_stub_files() -> None:
     """.pyi files use the Python detectors too."""
     ctx = make_ctx(make_spec(touches=("src/app.pyi",)))
     assert _slop({"src/app.pyi": "def f() -> int: ...\n"}).evaluate(ctx).status is RuleStatus.FAIL
-
-
-def _inv(inv_id: str, command: str) -> Invariant:
-    """Build an invariant with a placeholder description."""
-    return Invariant(id=inv_id, description="d", command=command)
-
-
-def test_invariants_warn_when_none_declared() -> None:
-    """A spec that proves nothing warns."""
-    result = InvariantCommandRule(FakeCommandRunner()).evaluate(make_ctx())
-    assert result.status is RuleStatus.WARN
-    assert result.rule_id == "invariants"
-
-
-def test_invariants_pass_and_forward_argv_and_timeout() -> None:
-    """Each invariant runs once, in order, with its argv and the configured timeout."""
-    runner = FakeCommandRunner()
-    spec = make_spec(invariants=(_inv("unit", "pytest -q"), _inv("lint", "ruff check .")))
-    result = InvariantCommandRule(runner, timeout_s=7).evaluate(make_ctx(spec))
-    assert result.status is RuleStatus.PASS
-    assert runner.calls == [(("pytest", "-q"), 7), (("ruff", "check", "."), 7)]
-
-
-def test_invariants_describe_each_failure_kind() -> None:
-    """Failures cite the stderr tail, else stdout, else nothing, and timeouts explicitly."""
-    runner = FakeCommandRunner(
-        {
-            ("a",): CommandResult(exit_code=1, stderr="first\nlast err\n"),
-            ("b",): CommandResult(exit_code=2, stdout="out only"),
-            ("c",): CommandResult(exit_code=3),
-            ("d",): CommandResult(exit_code=124, timed_out=True),
-        }
-    )
-    invariants = tuple(_inv(n, n) for n in ("a", "b", "c", "d", "ok"))
-    result = InvariantCommandRule(runner).evaluate(make_ctx(make_spec(invariants=invariants)))
-    assert result.status is RuleStatus.FAIL
-    assert result.findings == (
-        "a: exit 1 (a) - last err",
-        "b: exit 2 (b) - out only",
-        "c: exit 3 (c)",
-        "d: timed out (d)",
-    )

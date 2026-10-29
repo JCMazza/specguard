@@ -14,16 +14,27 @@ class FakeRepository:
     def __init__(
         self, active: LoadedSpec | None = None, files: dict[str, str] | None = None
     ) -> None:
-        """Start with an optional active spec and optional project files."""
+        """Start with an optional pre-loaded active spec and optional project files."""
         self.active = active
+        self.active_path: str | None = None
         self.files: dict[str, str] = dict(files or {})
         self.logged: list[Assumption] = []
 
     def load_active(self) -> LoadedSpec:
-        """Return the active spec or raise like the real repository."""
-        if self.active is None:
+        """Return the preset spec, or load the pointed-to file, or raise like the real repo."""
+        if self.active is not None:
+            return self.active
+        if self.active_path is None:
             raise NoActiveSpecError("no active spec")
-        return self.active
+        return self.load_spec(self.active_path)
+
+    def load_spec(self, spec_path: str) -> LoadedSpec:
+        """Parse a stored file with the real parser."""
+        if spec_path not in self.files:
+            raise SpecNotFoundError(spec_path)
+        text = self.files[spec_path]
+        spec = parse_spec(text, Path(spec_path).suffix, spec_path)
+        return LoadedSpec(spec=spec, path=spec_path, line_count=len(text.splitlines()))
 
     def save_spec(self, spec_id: str, content: str) -> str:
         """Store content under specs/<id>.spec.yaml, refusing to overwrite."""
@@ -34,12 +45,10 @@ class FakeRepository:
         return path
 
     def set_active(self, spec_path: str) -> None:
-        """Parse the stored file with the real parser and make it active."""
+        """Move the pointer only, like the real repository; loading validates later."""
         if spec_path not in self.files:
             raise SpecNotFoundError(spec_path)
-        text = self.files[spec_path]
-        spec = parse_spec(text, Path(spec_path).suffix, spec_path)
-        self.active = LoadedSpec(spec=spec, path=spec_path, line_count=len(text.splitlines()))
+        self.active, self.active_path = None, spec_path
 
     def read_file(self, rel_path: str) -> str | None:
         """Return a stored file or None."""

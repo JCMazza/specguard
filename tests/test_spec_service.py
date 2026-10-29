@@ -40,7 +40,7 @@ def test_init_spec_writes_activates_and_stays_within_budget() -> None:
     assert loaded.spec.invariants[0].argv == ("pytest", "-q")
     assert loaded.line_count <= MAX_SPEC_LINES
     assert loaded.spec.base_ref == HEAD_SHA
-    assert repo.active == loaded
+    assert repo.load_active() == loaded
 
 
 def test_draft_defaults_title_to_id_and_accepts_intent() -> None:

@@ -84,4 +84,4 @@ def test_verbose_logs_to_stderr(git_repo: Path) -> None:
     init_committed_spec(git_repo)
     result = RUNNER.invoke(app, ["-C", str(git_repo), "-v", "show"], env=WIDE)
     assert result.exit_code == 0
-    assert "Loaded active spec calc" in result.stderr
+    assert "Loaded spec calc" in result.stderr

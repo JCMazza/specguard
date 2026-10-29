@@ -3,8 +3,8 @@
 import logging
 
 from specguard.domain.exceptions import CommandExecutionError
-from specguard.domain.ports import CommandRunnerPort
 from specguard.domain.results import FileChange
+from specguard.domain.system_ports import CommandRunnerPort
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,9 @@ class GitChangeSet:
         self.resolve_commit(base_ref)
         # `git diff <base>` compares the base with the working tree, so committed,
         # staged and unstaged edits all count. Renames become delete + add.
-        numstat = self._git("diff", "--numstat", "-z", "--no-renames", base_ref, "--")
+        # --relative keeps paths relative to the project root even when it is a
+        # subdirectory of the repository, matching `ls-files` and the spec's touches.
+        numstat = self._git("diff", "--numstat", "-z", "--no-renames", "--relative", base_ref, "--")
         untracked = self._git("ls-files", "-z", "--others", "--exclude-standard")
         changes = parse_numstat(numstat)
         changes += [FileChange(path=p, untracked=True) for p in filter(None, untracked.split("\0"))]

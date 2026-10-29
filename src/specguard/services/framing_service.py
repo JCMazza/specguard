@@ -3,11 +3,13 @@
 import logging
 from collections.abc import Sequence
 
+from specguard.domain.conventions import is_code, is_contract, is_state
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.framing import CandidateFile, TaskFrame
-from specguard.domain.ports import RepoScannerPort, SpecRepositoryPort
+from specguard.domain.ports import SpecRepositoryPort
+from specguard.domain.system_ports import RepoScannerPort
 from specguard.services.keywords import extract_keywords, slugify
-from specguard.services.ranking import is_code, is_excluded, score_file, top_candidates
+from specguard.services.ranking import score_file, top_candidates
 from specguard.services.triage import AGENT_INSTRUCTION, build_triage
 
 logger = logging.getLogger(__name__)
@@ -55,7 +57,9 @@ class FramingService:
         """Score every eligible file; skip the scan entirely when there is nothing to match."""
         if not keywords:
             return ()
-        paths = (p for p in self._scanner.list_tracked_files() if not is_excluded(p))
+        paths = (
+            p for p in self._scanner.list_tracked_files() if not (is_contract(p) or is_state(p))
+        )
         scored = (score_file(p, self._source(p), keywords) for p in paths)
         return top_candidates((c for c in scored if c is not None), limit)
 

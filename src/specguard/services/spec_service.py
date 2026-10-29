@@ -4,7 +4,8 @@ import logging
 
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import MAX_SPEC_LINES, LoadedSpec
-from specguard.domain.ports import ChangeSetPort, SpecRepositoryPort
+from specguard.domain.ports import SpecRepositoryPort
+from specguard.domain.system_ports import ChangeSetPort
 from specguard.services.spec_draft import SpecDraft
 from specguard.services.spec_template import render_spec_yaml
 
@@ -48,13 +49,16 @@ class SpecService:
     def activate(self, spec_path: str) -> LoadedSpec:
         """Make an existing spec file active after validating schema and budget.
 
+        The pointer only moves once the spec is valid, so a rejected spec never
+        replaces the active one.
+
         Raises:
             SpecNotFoundError: The file does not exist.
             SpecValidationError: The spec is invalid or over budget.
         """
-        self._repo.set_active(spec_path)
-        loaded = self._repo.load_active()
+        loaded = self._repo.load_spec(spec_path)
         self._check_budget(loaded.line_count, loaded.path)
+        self._repo.set_active(loaded.path)
         logger.info("Activated spec %s (%d lines)", loaded.spec.id, loaded.line_count)
         return loaded
 

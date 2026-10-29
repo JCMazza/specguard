@@ -1,0 +1,48 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: verdict-correctness
+title: "Review fixes: verdicts and state stay correct on edge input"
+intent: "A rejected spec never becomes active; every valid slug and Unicode text round-trips through init; changes are root-relative in monorepo subdirectories; unreadable or deleted declared files fail anti-slop; only non-empty test-named files satisfy tests-added."
+touches:
+  - "src/specguard/domain/conventions.py"
+  - "src/specguard/domain/ports.py"
+  - "src/specguard/domain/system_ports.py"
+  - "src/specguard/services/spec_template.py"
+  - "src/specguard/services/spec_service.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "src/specguard/infrastructure/git_changes.py"
+  - "src/specguard/rules/anti_slop_rule.py"
+  - "src/specguard/rules/tests_added_rule.py"
+  - "src/specguard/rules/paths.py"
+  - "src/specguard/services/ranking.py"
+  - "src/specguard/adapters/wiring.py"
+  - "src/specguard/services/framing_service.py"
+  - "src/specguard/services/verifier_service.py"
+  - "src/specguard/rules/invariant_cmd_rule.py"
+  - "src/specguard/infrastructure/repo_scanner.py"
+  - "tests/fakes.py"
+  - "tests/test_grounding.py"
+  - "tests/test_spec_service.py"
+  - "tests/test_fs_repository.py"
+  - "tests/test_git_changes.py"
+  - "tests/test_git_changes_errors.py"
+  - "tests/test_spec_roundtrip.py"
+  - "tests/test_rules_quality.py"
+  - "tests/test_invariant_rule.py"
+  - "tests/test_cli.py"
+  - "tests/test_rules_policy.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "6f90e1ba31a4af80abda9f781fdcb80583af2db0"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

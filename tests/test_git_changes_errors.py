@@ -11,7 +11,10 @@ from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from tests.fake_runners import FakeCommandRunner
 
 VERIFY = ("git", "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-DIFF = ("git", "-c", "core.quotepath=off", "diff", "--numstat", "-z", "--no-renames", "HEAD", "--")
+DIFF = (
+    "git", "-c", "core.quotepath=off", "diff", "--numstat", "-z", "--no-renames", "--relative",
+    "HEAD", "--",
+)  # fmt: skip
 
 
 def test_repo_without_initial_commit_is_rejected(empty_git_repo: Path) -> None:

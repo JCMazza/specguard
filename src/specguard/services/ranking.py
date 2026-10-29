@@ -2,8 +2,6 @@
 
 import re
 from collections.abc import Iterable, Sequence
-from fnmatch import fnmatch
-from pathlib import PurePosixPath
 
 from specguard.domain.framing import CandidateFile
 from specguard.services.keywords import split_identifier, terms_match
@@ -12,28 +10,12 @@ from specguard.services.keywords import split_identifier, terms_match
 PATH_WEIGHT = 3
 SYMBOL_WEIGHT = 2
 MAX_SOURCE_CHARS = 500_000
-_CODE_SUFFIX_TEXT = (
-    ".py .pyi .js .jsx .ts .tsx .go .rs .java .kt .rb .cs .swift .php .c .h .cpp .hpp"
-)
-CODE_SUFFIXES = frozenset(_CODE_SUFFIX_TEXT.split())
-# Spec contracts and specguard state echo the prompt's own words; they are never the seam.
-EXCLUDED_PATTERNS = ("*.spec.yaml", "*.spec.yml", "*.spec.toml", ".specguard/*")
 _SYMBOL = re.compile(
     r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:pub(?:\([^)]*\))?[ \t]+)?(?:async[ \t]+)?"
     r"(?:def|class|function|func|fn|interface|struct|enum|trait|type)[ \t]+"
     r"(?:\([^)]*\)[ \t]*)?([A-Za-z_][A-Za-z0-9_]*)",
     re.MULTILINE,
 )
-
-
-def is_code(path: str) -> bool:
-    """Return True if path has a source-code suffix worth scanning for symbols."""
-    return PurePosixPath(path).suffix.lower() in CODE_SUFFIXES
-
-
-def is_excluded(path: str) -> bool:
-    """Return True for spec contracts and specguard state, which are never candidates."""
-    return any(fnmatch(path, pattern) for pattern in EXCLUDED_PATTERNS)
 
 
 def symbol_tokens(source: str) -> set[str]:

@@ -63,9 +63,9 @@ class AntiSlopRule:
         return RuleResult(rule_id=self.rule_id, status=RuleStatus.PASS, message="No slop detected.")
 
     def _scan(self, path: str) -> list[str]:
-        """Scan one file; missing files are TouchedFilesRule's concern, so skip them."""
+        """Scan one file; a declared file that cannot be read cannot be verified, so it fails."""
         source = self._repo.read_file(path)
         if source is None:
-            return []
+            return [f"{path}: cannot be read (deleted, binary, not UTF-8 or outside the project)"]
         detector = _DETECTORS.get(PurePosixPath(path).suffix, text_markers)
         return [f"{path}: {finding}" for finding in detector(source)]

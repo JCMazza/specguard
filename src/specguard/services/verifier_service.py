@@ -4,13 +4,14 @@ import logging
 from collections.abc import Sequence
 
 from specguard.domain.models import Mode
-from specguard.domain.ports import ChangeSetPort, SpecRepositoryPort, VerificationRulePort
+from specguard.domain.ports import SpecRepositoryPort, VerificationRulePort
 from specguard.domain.results import (
     RuleResult,
     RuleStatus,
     VerificationContext,
     VerificationReport,
 )
+from specguard.domain.system_ports import ChangeSetPort
 
 logger = logging.getLogger(__name__)
 

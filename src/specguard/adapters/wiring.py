@@ -54,7 +54,7 @@ def _rules(
         LineLimitRule(),
         TouchedFilesRule(),
         DiffBudgetRule(repo),
-        TestsAddedRule(),
+        TestsAddedRule(repo),
         AntiSlopRule(repo),
         LockedTestRule(),
         InvariantCommandRule(runner, timeout_s),

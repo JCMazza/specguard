@@ -1,15 +1,15 @@
 """Hexagonal ports: every boundary is a typing.Protocol that adapters implement.
 
 Methods are marked abstract so pyright accepts docstring-only bodies without the
-`...` placeholder that the project's anti-slop law forbids.
+`...` placeholder that the project's anti-slop law forbids. Process and VCS ports live
+in domain/system_ports.py.
 """
 
 from abc import abstractmethod
-from collections.abc import Sequence
 from typing import Protocol
 
 from specguard.domain.models import Assumption, LoadedSpec
-from specguard.domain.results import CommandResult, FileChange, RuleResult, VerificationContext
+from specguard.domain.results import RuleResult, VerificationContext
 
 
 class SpecRepositoryPort(Protocol):
@@ -23,6 +23,15 @@ class SpecRepositoryPort(Protocol):
             NoActiveSpecError: No spec has been activated.
             SpecNotFoundError: The active spec file is missing.
             SpecValidationError: The spec file is malformed or invalid.
+        """
+
+    @abstractmethod
+    def load_spec(self, spec_path: str) -> LoadedSpec:
+        """Load and validate the spec at spec_path without activating it.
+
+        Raises:
+            SpecNotFoundError: The file does not exist.
+            SpecValidationError: The spec is malformed, invalid or outside the project.
         """
 
     @abstractmethod
@@ -72,46 +81,3 @@ class VerificationRulePort(Protocol):
     @abstractmethod
     def evaluate(self, ctx: VerificationContext) -> RuleResult:
         """Evaluate this gate against the verification context."""
-
-
-class CommandRunnerPort(Protocol):
-    """Runs an external command without a shell."""
-
-    @abstractmethod
-    def run(self, argv: Sequence[str], timeout_s: float) -> CommandResult:
-        """Execute argv and capture its outcome; never raises for a failing command.
-
-        Args:
-            argv: Program followed by its arguments.
-            timeout_s: Seconds before the process is killed.
-        """
-
-
-class ChangeSetPort(Protocol):
-    """Version-control queries: resolving refs and listing changes since a base."""
-
-    @abstractmethod
-    def resolve_commit(self, ref: str) -> str:
-        """Resolve a ref such as HEAD or a branch name to a full commit id.
-
-        Raises:
-            CommandExecutionError: ref does not name a commit (e.g. no commits yet).
-        """
-
-    @abstractmethod
-    def changes_since(self, base_ref: str) -> tuple[FileChange, ...]:
-        """Return every file changed since base_ref, sorted by path, with line counts.
-
-        Covers committed, staged, unstaged and untracked (non-ignored) changes.
-
-        Raises:
-            CommandExecutionError: base_ref does not resolve or the VCS call fails.
-        """
-
-
-class RepoScannerPort(Protocol):
-    """Lists the project's files so prompts can be grounded in real code."""
-
-    @abstractmethod
-    def list_tracked_files(self) -> tuple[str, ...]:
-        """Return sorted posix-style project-relative paths, excluding ignored files."""

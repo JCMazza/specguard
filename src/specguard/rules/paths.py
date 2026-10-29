@@ -2,7 +2,7 @@
 
 from pathlib import PurePosixPath
 
-STATE_DIR = ".specguard"
+from specguard.domain.conventions import is_state
 
 
 def normalize(path: str) -> str:
@@ -21,4 +21,4 @@ def is_bookkeeping(path: str, spec_path: str) -> bool:
     or against a diff budget.
     """
     normalized = normalize(path)
-    return normalized == normalize(spec_path) or normalized.startswith(f"{STATE_DIR}/")
+    return normalized == normalize(spec_path) or is_state(normalized)

@@ -1,8 +1,8 @@
 """Executes the deterministic command bound to each spec invariant."""
 
 from specguard.domain.models import Invariant
-from specguard.domain.ports import CommandRunnerPort
 from specguard.domain.results import CommandResult, RuleResult, RuleStatus, VerificationContext
+from specguard.domain.system_ports import CommandRunnerPort
 
 DEFAULT_TIMEOUT_S = 300.0
 
