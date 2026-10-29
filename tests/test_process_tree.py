@@ -40,7 +40,8 @@ def test_grandchild_holding_stdout_cannot_fake_a_timeout(tmp_path: Path) -> None
     """The parent's real exit code comes back at once and the stray grandchild is killed."""
     pid_file = tmp_path / "grandchild.pid"
     started = time.monotonic()
-    argv = [sys.executable, "-c", SPAWN, str(pid_file), "0.3"]
+    # The parent lingers 1 s so its grandchild is seen even on slow (Windows) start-up.
+    argv = [sys.executable, "-c", SPAWN, str(pid_file), "1"]
     result = SubprocessRunner(tmp_path).run(argv, timeout_s=20)
     assert (result.exit_code, result.timed_out, result.stdout) == (0, False, "parent done\n")
     assert time.monotonic() - started < 10
@@ -51,7 +52,8 @@ def test_timeout_kills_the_whole_tree(tmp_path: Path) -> None:
     """On timeout both the command and its grandchild are killed."""
     pid_file = tmp_path / "grandchild.pid"
     argv = [sys.executable, "-c", SPAWN, str(pid_file), "60"]
-    result = SubprocessRunner(tmp_path).run(argv, timeout_s=1.5)
+    # Generous enough for two interpreters to start on slow CI runners, far below 60 s.
+    result = SubprocessRunner(tmp_path).run(argv, timeout_s=8)
     assert (result.timed_out, result.exit_code) == (True, 124)
     assert "parent done" in result.stdout
     assert _eventually_dead(int(pid_file.read_text()))

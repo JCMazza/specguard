@@ -54,8 +54,11 @@ def test_symlinks_out_of_the_root_are_refused(tmp_path: Path) -> None:
     (outside / "secret.py").write_text("token = 1\n", encoding="utf-8")
     root = tmp_path / "project"
     (root / "pkg").mkdir(parents=True)
-    (root / "pkg" / "link.py").symlink_to(outside / "secret.py")
-    (root / "linked_dir").symlink_to(outside, target_is_directory=True)
+    try:
+        (root / "pkg" / "link.py").symlink_to(outside / "secret.py")
+        (root / "linked_dir").symlink_to(outside, target_is_directory=True)
+    except OSError:  # Windows without the symlink privilege
+        pytest.skip("this OS account may not create symlinks")
     repo = FsSpecRepository(root)
     assert repo.read_file("pkg/link.py") is None
     assert repo.read_file("linked_dir/secret.py") is None

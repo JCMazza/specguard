@@ -86,12 +86,12 @@ def test_empty_argv(runner: SubprocessRunner) -> None:
 
 def test_output_is_capped_to_the_last_bytes(tmp_path: Path) -> None:
     """Huge output keeps only its tail (bounded memory), with a truncation note."""
-    code = "print('x' * 5000 + 'END')"
+    code = "import sys; sys.stdout.write('x' * 5000 + 'END')"
     result = SubprocessRunner(tmp_path, max_output_bytes=100).run(
         [sys.executable, "-c", code], timeout_s=10
     )
-    assert result.stdout.startswith("[... 4904 earlier bytes truncated ...]\n")
-    assert result.stdout.rstrip().endswith("xEND")
+    assert result.stdout.startswith("[... 4903 earlier bytes truncated ...]\n")
+    assert result.stdout.endswith("xEND")
 
 
 @pytest.mark.parametrize(
@@ -100,6 +100,7 @@ def test_output_is_capped_to_the_last_bytes(tmp_path: Path) -> None:
         (b"caf\xc3\xa9\xff", 100, "caf\u00e9\ufffd"),
         (b"", 10, ""),
         (b"abcdef", 3, "[... 3 earlier bytes truncated ...]\ndef"),
+        (b"a\r\nb\rc\n", 100, "a\nb\nc\n"),
     ],
 )
 def test_read_tail(tmp_path: Path, raw: bytes, limit: int, text: str) -> None:
