@@ -4,7 +4,7 @@ import shlex
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 MAX_SPEC_LINES = 50
 
@@ -28,6 +28,14 @@ class Invariant(_Frozen):
     id: str = Field(min_length=1)
     description: str = Field(min_length=1)
     command: str = Field(min_length=1)
+
+    @field_validator("command")
+    @classmethod
+    def _command_is_parsable(cls, value: str) -> str:
+        if not shlex.split(value):
+            msg = "invariant command must contain at least one token"
+            raise ValueError(msg)
+        return value
 
     @property
     def argv(self) -> tuple[str, ...]:
