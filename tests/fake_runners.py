@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from specguard.domain.exceptions import CommandExecutionError
-from specguard.domain.results import CommandResult
+from specguard.domain.results import CommandResult, FileChange
 
 HEAD_SHA = "a" * 40
 
@@ -25,9 +25,11 @@ class FakeCommandRunner:
 class FakeChangeSet:
     """Returns a fixed change set, resolves refs from a table, and records queries."""
 
-    def __init__(self, files: Sequence[str] = (), commits: dict[str, str] | None = None) -> None:
-        """Configure changed files and resolvable refs (default: HEAD only)."""
-        self.files = tuple(files)
+    def __init__(
+        self, changes: Sequence[FileChange] = (), commits: dict[str, str] | None = None
+    ) -> None:
+        """Configure the reported changes and resolvable refs (default: HEAD only)."""
+        self.changes = tuple(changes)
         self.commits = dict(commits if commits is not None else {"HEAD": HEAD_SHA})
         self.refs: list[str] = []
 
@@ -37,7 +39,7 @@ class FakeChangeSet:
             raise CommandExecutionError(f"Base ref '{ref}' does not resolve to a commit.")
         return self.commits[ref]
 
-    def changed_files(self, base_ref: str) -> tuple[str, ...]:
-        """Record base_ref and return the configured files."""
+    def changes_since(self, base_ref: str) -> tuple[FileChange, ...]:
+        """Record base_ref and return the configured changes."""
         self.refs.append(base_ref)
-        return self.files
+        return self.changes

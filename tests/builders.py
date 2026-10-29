@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from specguard.domain.models import AtomicSpec, Invariant, LoadedSpec, Mode
-from specguard.domain.results import VerificationContext
+from specguard.domain.results import FileChange, VerificationContext
 
 SPEC_PATH = "specs/demo.spec.yaml"
 
@@ -28,12 +28,19 @@ def make_loaded(spec: AtomicSpec | None = None, line_count: int = 10) -> LoadedS
     return LoadedSpec(spec=spec or make_spec(), path=SPEC_PATH, line_count=line_count)
 
 
+def edits(*paths: str) -> tuple[FileChange, ...]:
+    """Describe each path as a tracked one-line edit."""
+    return tuple(FileChange(path=path, added=1) for path in paths)
+
+
 def make_ctx(
     spec: AtomicSpec | None = None,
     changed: Sequence[str] = (),
     mode: Mode = Mode.IMPLEMENTATION,
     line_count: int = 10,
+    diff: Sequence[FileChange] | None = None,
 ) -> VerificationContext:
-    """Build a verification context for rule tests."""
+    """Build a verification context; `changed` paths become one-line edits unless diff is given."""
     loaded = make_loaded(spec, line_count)
-    return VerificationContext(loaded=loaded, changed_files=tuple(changed), mode=mode)
+    changes = tuple(diff) if diff is not None else edits(*changed)
+    return VerificationContext(loaded=loaded, diff=changes, mode=mode)

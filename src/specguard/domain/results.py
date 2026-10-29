@@ -2,9 +2,10 @@
 
 from enum import StrEnum
 
-from pydantic import computed_field
+from pydantic import Field, computed_field
 
-from specguard.domain.models import FrozenModel, LoadedSpec, Mode
+from specguard.domain.base import FrozenModel
+from specguard.domain.models import LoadedSpec, Mode
 
 
 class RuleStatus(StrEnum):
@@ -36,18 +37,40 @@ class CommandResult(FrozenModel):
         return self.exit_code == 0 and not self.timed_out
 
 
+class FileChange(FrozenModel):
+    """One file changed since the base ref, with its line counts.
+
+    Attributes:
+        path: Posix-style project-relative path.
+        added: Lines added (0 for binary files and untracked files).
+        deleted: Lines deleted (0 for binary files and untracked files).
+        untracked: True for new files git does not track yet; their size must be
+            measured from disk because git reports no line counts for them.
+    """
+
+    path: str = Field(min_length=1)
+    added: int = Field(default=0, ge=0)
+    deleted: int = Field(default=0, ge=0)
+    untracked: bool = False
+
+
 class VerificationContext(FrozenModel):
     """Everything a rule may inspect; built once per verification run.
 
     Attributes:
         loaded: The active spec and its file metadata.
-        changed_files: Project-relative paths changed since the spec's base ref.
+        diff: Files changed since the spec's base ref, sorted by path.
         mode: Workflow phase the verification runs in.
     """
 
     loaded: LoadedSpec
-    changed_files: tuple[str, ...]
+    diff: tuple[FileChange, ...]
     mode: Mode
+
+    @property
+    def changed_files(self) -> tuple[str, ...]:
+        """Return the changed paths, in diff order."""
+        return tuple(change.path for change in self.diff)
 
 
 class RuleResult(FrozenModel):

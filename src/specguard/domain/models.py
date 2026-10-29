@@ -8,15 +8,11 @@ import shlex
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import Field, field_validator
+
+from specguard.domain.base import FrozenModel
 
 MAX_SPEC_LINES = 50
-
-
-class FrozenModel(BaseModel):
-    """Base for all domain models: immutable and strict about unknown fields."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
 
 
 class Mode(StrEnum):

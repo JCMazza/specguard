@@ -1,0 +1,27 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: diff-stats
+title: "Per-file line counts flow from git into the verification context"
+intent: "ChangeSetPort.changes_since returns FileChange(path, added, deleted, untracked) parsed from NUL-delimited git numstat plus untracked files; VerificationContext carries them and derives changed_files."
+touches:
+  - "src/specguard/domain/base.py"
+  - "src/specguard/domain/models.py"
+  - "src/specguard/domain/results.py"
+  - "src/specguard/domain/ports.py"
+  - "src/specguard/infrastructure/git_changes.py"
+  - "src/specguard/services/verifier_service.py"
+  - "tests/builders.py"
+  - "tests/fake_runners.py"
+  - "tests/test_git_changes.py"
+  - "tests/test_git_changes_errors.py"
+  - "tests/test_verifier_service.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "8ce9e40e860ca1e04887376a6f32615074aefbfd"

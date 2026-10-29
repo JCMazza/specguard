@@ -28,7 +28,7 @@ class VerifierService:
 
         Args:
             repo: Source of the active spec.
-            changes: Reports files changed since the spec's base ref.
+            changes: Reports files changed since the spec's base ref, with line counts.
             rules: Strategies to run, in report order.
 
         Raises:
@@ -48,8 +48,8 @@ class VerifierService:
             SpecGuardError: The spec cannot be loaded or the change set cannot be read.
         """
         loaded = self._repo.load_active()
-        changed = self._changes.changed_files(loaded.spec.base_ref)
-        ctx = VerificationContext(loaded=loaded, changed_files=changed, mode=mode)
+        diff = self._changes.changes_since(loaded.spec.base_ref)
+        ctx = VerificationContext(loaded=loaded, diff=diff, mode=mode)
         results = tuple(self._evaluate(rule, ctx) for rule in self._rules)
         report = VerificationReport(spec_id=loaded.spec.id, mode=mode, results=results)
         logger.info("Verified %s in %s mode: passed=%s", report.spec_id, mode, report.passed)

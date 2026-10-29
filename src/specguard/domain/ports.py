@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from specguard.domain.models import Assumption, LoadedSpec
-from specguard.domain.results import CommandResult, RuleResult, VerificationContext
+from specguard.domain.results import CommandResult, FileChange, RuleResult, VerificationContext
 
 
 class SpecRepositoryPort(Protocol):
@@ -103,8 +103,10 @@ class ChangeSetPort(Protocol):
         """
 
     @abstractmethod
-    def changed_files(self, base_ref: str) -> tuple[str, ...]:
-        """Return sorted posix-style project-relative paths changed since base_ref.
+    def changes_since(self, base_ref: str) -> tuple[FileChange, ...]:
+        """Return every file changed since base_ref, sorted by path, with line counts.
+
+        Covers committed, staged, unstaged and untracked (non-ignored) changes.
 
         Raises:
             CommandExecutionError: base_ref does not resolve or the VCS call fails.
