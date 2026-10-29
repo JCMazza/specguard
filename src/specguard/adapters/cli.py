@@ -19,6 +19,7 @@ from specguard.adapters.cli_support import (
     guarded,
     services_for,
 )
+from specguard.adapters.frame_formatter import render_frame
 from specguard.adapters.logging_setup import configure_logging
 from specguard.domain.models import Mode
 from specguard.services.spec_draft import SpecDraft
@@ -45,12 +46,26 @@ def init(
     spec_id: Annotated[str, typer.Argument(help="Slug id, e.g. login-rate-limit.")],
     touch: Annotated[list[str], typer.Option("--touch", "-t", help="File the change must modify.")],
     title: Annotated[str | None, typer.Option(help="Human title (defaults to the id).")] = None,
+    intent: Annotated[str | None, typer.Option(help="Behaviour or invariant to deliver.")] = None,
     check_cmd: Annotated[str, typer.Option(help="Invariant command.")] = "pytest -q",
     base: Annotated[str, typer.Option(help="Ref whose commit is the diff base.")] = "HEAD",
 ) -> None:
     """Create an atomic spec (<= 50 lines) pinned to a base commit, and activate it."""
-    draft = SpecDraft(spec_id, title or spec_id, touch, check_cmd, base)
+    draft = SpecDraft(spec_id, touch, check_cmd, title=title, intent=intent, base=base)
     formatters.render_spec(Console(), services_for(ctx).spec.init_spec(draft))
+
+
+@app.command()
+@guarded
+def frame(
+    ctx: typer.Context,
+    idea: Annotated[str, typer.Argument(help="Rough one-line task idea, in quotes.")],
+    top: Annotated[int, typer.Option(min=1, max=20, help="Candidate files to show.")] = 5,
+    as_json: Annotated[bool, typer.Option("--json", help="Emit the TaskFrame as JSON.")] = False,
+) -> None:
+    """Ground a rough idea in the codebase and print a 3-question triage to answer."""
+    task_frame = services_for(ctx).framing.frame(idea, top)
+    render_frame(Console(), task_frame, as_json=as_json)
 
 
 @app.command()

@@ -1,0 +1,64 @@
+"""RepoScannerPort implementation: git's file list, or a safe walk outside git."""
+
+import logging
+import os
+from pathlib import Path
+
+from specguard.domain.ports import CommandRunnerPort
+
+logger = logging.getLogger(__name__)
+
+GIT_TIMEOUT_S = 30.0
+MAX_FILES = 5000
+# Directories that never hold the code a task is about (vendored, generated, caches).
+SKIP_DIRS = frozenset({"node_modules", "__pycache__", "venv", "dist", "build", "target"})
+
+
+class GitRepoScanner:
+    """Lists project files via `git ls-files`, walking the directory when git is unavailable."""
+
+    def __init__(
+        self,
+        runner: CommandRunnerPort,
+        root: Path,
+        timeout_s: float = GIT_TIMEOUT_S,
+        max_files: int = MAX_FILES,
+    ) -> None:
+        """Create the scanner.
+
+        Args:
+            runner: Executes git in the project root.
+            root: Project root, used for the directory-walk fallback.
+            timeout_s: Timeout for the git call.
+            max_files: Cap on returned paths, keeping huge repositories fast.
+        """
+        self._runner = runner
+        self._root = root
+        self._timeout_s = timeout_s
+        self._max_files = max_files
+
+    def list_tracked_files(self) -> tuple[str, ...]:
+        """Return tracked plus untracked, non-ignored files (see RepoScannerPort)."""
+        argv = ("git", "-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others")
+        result = self._runner.run((*argv, "--exclude-standard"), self._timeout_s)
+        if result.ok:
+            files = sorted(set(filter(None, result.stdout.split("\0"))))
+        else:
+            logger.info("git ls-files failed (%s); walking %s", result.stderr.strip(), self._root)
+            files = self._walk()
+        return tuple(files[: self._max_files])
+
+    def _walk(self) -> list[str]:
+        """Walk the root deterministically, skipping hidden and vendored paths, up to the cap."""
+        found: list[str] = []
+        # followlinks=False (the default) prevents symlink loops and escapes from the root.
+        for current, dirnames, filenames in os.walk(self._root):
+            # Sorting in place fixes the traversal order, so the cap cuts deterministically.
+            dirnames[:] = sorted(
+                d for d in dirnames if not d.startswith(".") and d not in SKIP_DIRS
+            )
+            relative = Path(current).relative_to(self._root)
+            found += [(relative / f).as_posix() for f in sorted(filenames) if not f.startswith(".")]
+            if len(found) >= self._max_files:
+                break
+        return sorted(found)
