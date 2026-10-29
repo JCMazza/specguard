@@ -4,6 +4,7 @@ User- and agent-supplied strings are wrapped in Text so that '[...]' in file
 contents or assumptions is printed literally instead of parsed as Rich markup.
 """
 
+import re
 from collections.abc import Sequence
 
 from rich.console import Console
@@ -13,6 +14,16 @@ from rich.text import Text
 
 from specguard.domain.models import Assumption, LoadedSpec
 from specguard.domain.results import RuleStatus, VerificationReport
+
+# Terminal control characters (C0 except tab/newline, DEL, C1) let file contents or agent
+# text move the cursor, recolour output or hide lines; strip them before display.
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def plain(text: str) -> Text:
+    """Wrap untrusted text for display: no Rich markup, no terminal control characters."""
+    return Text(_CONTROL.sub("", text))
+
 
 _STATUS: dict[RuleStatus, tuple[str, str]] = {
     RuleStatus.PASS: ("PASS", "bold green"),
@@ -36,7 +47,7 @@ def render_report(console: Console, report: VerificationReport, *, as_json: bool
     for result in report.results:
         label, style = _STATUS[result.status]
         details = "\n".join([result.message, *(f"- {item}" for item in result.findings)])
-        table.add_row(result.rule_id, Text(label, style=style), Text(details))
+        table.add_row(plain(result.rule_id), Text(label, style=style), plain(details))
     console.print(table)
     console.print(_VERDICT[report.passed])
 
@@ -54,7 +65,7 @@ def render_spec(console: Console, loaded: LoadedSpec, *, approved: bool) -> None
         "Invariants:",
         *(f"  - {inv.id}: {inv.command}" for inv in spec.invariants),
     ]
-    console.print(Panel(Text("\n".join(lines)), title=f"spec: {spec.id}"))
+    console.print(Panel(plain("\n".join(lines)), title=plain(f"spec: {spec.id}")))
 
 
 def render_assumptions(console: Console, assumptions: Sequence[Assumption]) -> None:
@@ -66,10 +77,13 @@ def render_assumptions(console: Console, assumptions: Sequence[Assumption]) -> N
     for column in ("Logged at", "Spec", "Assumption"):
         table.add_column(column)
     for item in assumptions:
-        table.add_row(item.logged_at.isoformat(timespec="seconds"), item.spec_id, Text(item.text))
+        logged = item.logged_at.isoformat(timespec="seconds")
+        table.add_row(logged, plain(item.spec_id), plain(item.text))
     console.print(table)
 
 
 def render_error(console: Console, error: Exception) -> None:
     """Print an expected failure as one red line, without a traceback."""
-    console.print(Text(f"error: {error}", style="bold red"))
+    message = plain(f"error: {error}")
+    message.stylize("bold red")
+    console.print(message)

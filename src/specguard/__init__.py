@@ -1,6 +1,17 @@
 """specguard: an agent-agnostic Spec-Driven Development referee."""
 
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
+
+UNKNOWN_VERSION = "0+unknown"
+
+
+def installed_version(distribution: str = "specguard") -> str:
+    """Return the installed version; running from an uninstalled source tree is not an error."""
+    try:
+        return version(distribution)
+    except PackageNotFoundError:
+        return UNKNOWN_VERSION
+
 
 # Single source of truth is pyproject.toml; read it from the installed metadata.
-__version__ = version("specguard")
+__version__ = installed_version()

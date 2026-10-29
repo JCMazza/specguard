@@ -4,13 +4,13 @@ Every model is a frozen Pydantic model, so values handed across layers cannot be
 mutated after validation. This module is pure data: no I/O, no framework imports.
 """
 
-import shlex
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import Field, field_validator
+from pydantic import Field
 
 from specguard.domain.base import FrozenModel
+from specguard.domain.invariant import Invariant
 from specguard.domain.policy import Policy
 
 MAX_SPEC_LINES = 50
@@ -24,34 +24,6 @@ class Mode(StrEnum):
 
     AUTHORING = "authoring"
     IMPLEMENTATION = "implementation"
-
-
-class Invariant(FrozenModel):
-    """A behavioural guarantee proven by running a deterministic command.
-
-    Attributes:
-        id: Short identifier shown in reports.
-        description: Human-readable statement of the guarantee.
-        command: Shell-style command line; executed without a shell.
-    """
-
-    id: str = Field(min_length=1)
-    description: str = Field(min_length=1)
-    command: str = Field(min_length=1)
-
-    @field_validator("command")
-    @classmethod
-    def _command_is_parsable(cls, value: str) -> str:
-        """Reject commands that are blank or have unbalanced quotes."""
-        if not shlex.split(value):
-            msg = "invariant command must contain at least one token"
-            raise ValueError(msg)
-        return value
-
-    @property
-    def argv(self) -> tuple[str, ...]:
-        """Return the command split into an argument vector, honouring quotes."""
-        return tuple(shlex.split(self.command))
 
 
 class AtomicSpec(FrozenModel):
