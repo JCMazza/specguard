@@ -12,7 +12,7 @@ from specguard.adapters.wiring import ROOT_ENV
 from specguard.domain.framing import TaskFrame
 from tests.cli_helpers import run_cli
 from tests.conftest import git
-from tests.test_mcp_server import _call  # pyright: ignore[reportPrivateUsage]
+from tests.mcp_helpers import call
 
 IDEA = "user interrupts voice stream during cart update"
 
@@ -84,7 +84,7 @@ def test_an_agent_cannot_propose_a_spec_without_an_intent(
     """The MCP tool has no default intent either, so a proposal always states a behaviour."""
     monkeypatch.setenv(ROOT_ENV, str(git_repo))
     with pytest.raises(ToolError, match="intent"):
-        _call("init_spec", {"spec_id": "cart-race", "touches": ["cart.py"]})
+        call("init_spec", {"spec_id": "cart-race", "touches": ["cart.py"], "check_cmd": "true"})
     assert not (git_repo / "specs").exists()
 
 

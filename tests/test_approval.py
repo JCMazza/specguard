@@ -13,7 +13,7 @@ from specguard.rules.spec_integrity_rule import SpecIntegrityRule
 from tests.builders import make_ctx, make_draft
 from tests.cli_helpers import INTENT, run_as_person, run_cli
 from tests.conftest import disk_approvals, disk_spec_service
-from tests.test_mcp_server import _call  # pyright: ignore[reportPrivateUsage]
+from tests.mcp_helpers import call
 
 PROPOSAL: dict[str, object] = {
     "spec_id": "race-cart-update",
@@ -96,11 +96,11 @@ def test_agent_proposal_needs_human_approval_end_to_end(
     (git_repo / "cart.py").write_text("def update_cart(): return 1\n", encoding="utf-8")
     monkeypatch.setenv(ROOT_ENV, str(git_repo))
     instruction = str(
-        _call("frame_task", {"rough_idea": "race in cart update"})["agent_instruction"]
+        call("frame_task", {"rough_idea": "race in cart update"})["agent_instruction"]
     )
     assert instruction.endswith("run `specguard approve` before you implement.")
-    assert _call("init_spec", PROPOSAL)["title"] == "race-cart-update"
-    report = _call("verify_implementation")
+    assert call("init_spec", PROPOSAL)["approved"] is False
+    report = call("verify_implementation")
     statuses = _statuses(report)
     assert (report["passed"], statuses["spec-integrity"], statuses["invariants"]) == (
         False,
@@ -108,6 +108,6 @@ def test_agent_proposal_needs_human_approval_end_to_end(
         "fail",
     )
     assert run_cli(git_repo, "approve", "--yes")[0] == EXIT_ERROR
-    assert _call("verify_implementation")["passed"] is False
+    assert call("verify_implementation")["passed"] is False
     assert run_as_person(git_repo, "approve", "--yes")[0] == 0
-    assert _call("verify_implementation")["passed"] is True
+    assert call("verify_implementation")["passed"] is True

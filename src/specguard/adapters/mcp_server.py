@@ -12,8 +12,9 @@ from fastmcp import FastMCP
 from specguard.adapters.logging_setup import configure_logging, level_from_name
 from specguard.adapters.wiring import build_services, project_root
 from specguard.domain.framing import TaskFrame
-from specguard.domain.models import Assumption, AtomicSpec, LoadedSpec, Mode
+from specguard.domain.models import Assumption, Mode
 from specguard.domain.results import VerificationReport
+from specguard.domain.spec_status import SpecStatus
 from specguard.services.spec_draft import SpecDraft
 
 LOG_LEVEL_ENV = "SPECGUARD_LOG_LEVEL"
@@ -38,24 +39,26 @@ def init_spec(
     spec_id: str,
     touches: list[str],
     intent: str,
-    check_cmd: str = "pytest -q",
+    check_cmd: str,
     title: str | None = None,
-    base: str = "HEAD",
-) -> AtomicSpec:
+) -> SpecStatus:
     """Propose a spec from triage answers: activated but NOT approved.
 
     Its invariant commands will not run, and verification fails, until a human reviews it
-    and runs `specguard approve`. Agents can propose contracts, never ratify them.
+    and runs `specguard approve`. Agents can propose contracts, never ratify them, and a
+    proposal always starts from the current commit: there is no way to pick an older base.
     """
     draft = SpecDraft(
-        spec_id=spec_id, touches=touches, intent=intent, check_cmd=check_cmd, title=title, base=base
+        spec_id=spec_id, touches=touches, intent=intent, check_cmd=check_cmd, title=title
     )
-    return build_services(project_root()).spec.init_spec(draft).spec
+    services = build_services(project_root())
+    return services.approval.status(services.spec.init_spec(draft))
 
 
-def get_active_spec() -> LoadedSpec:
-    """Return the active atomic spec: intent, files to touch, invariants, path, line count."""
-    return build_services(project_root()).spec.active_spec()
+def get_active_spec() -> SpecStatus:
+    """Return the active spec, its path, whether the user approved it, and the next step."""
+    services = build_services(project_root())
+    return services.approval.status(services.spec.active_spec())
 
 
 def log_assumption(text: str) -> Assumption:

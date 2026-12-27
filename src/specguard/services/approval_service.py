@@ -6,9 +6,11 @@ from specguard.domain.conventions import STATE_DIR
 from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.models import ApprovalRecord, LoadedSpec
 from specguard.domain.ports import SourceReaderPort
+from specguard.domain.spec_status import SpecStatus
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
 from specguard.services.active_spec import is_approved
+from specguard.services.spec_status import spec_status
 
 # Where specguard 0.3 kept the approved fingerprint, inside the repository.
 LEGACY_APPROVAL_FILE = f"{STATE_DIR}/approved"
@@ -61,6 +63,10 @@ class ApprovalService:
             base_is_head=self._base_is_head(loaded.spec.base_ref),
             legacy_approval_file=self._files.read_file(LEGACY_APPROVAL_FILE) is not None,
         )
+
+    def status(self, loaded: LoadedSpec) -> SpecStatus:
+        """Return what an agent may know about loaded: the contract, its standing, the next step."""
+        return spec_status(loaded, approved=is_approved(self._store, loaded))
 
     def approve(self, review: SpecReview) -> None:
         """Record that the user approved exactly the text that was reviewed.
