@@ -17,7 +17,9 @@ STRICT = Policy(require_tests=True, max_changed_files=5, max_diff_lines=100)
 def _review(spec: AtomicSpec | None = None, *, approved: bool = False, **facts: bool) -> SpecReview:
     """Wrap a spec as a review: based on the current HEAD and without a legacy file by default."""
     standing = {"base_is_head": True, "legacy_approval_file": False, **facts}
-    return SpecReview(loaded=make_loaded(spec), approved=approved, locked=(), **standing)
+    return SpecReview(
+        loaded=make_loaded(spec), approved=approved, locked=(), locked_changes=(), **standing
+    )
 
 
 def _governed_by(policy: Policy) -> SpecReview:
@@ -66,11 +68,9 @@ def test_no_policy_field_can_be_left_out_of_the_panel(policy: Policy) -> None:
     assert missing == []
 
 
-def test_values_that_switch_a_gate_off_are_labelled_and_strict_ones_are_not() -> None:
-    """An emptied locked_patterns cannot be approved unseen; real limits carry no remark."""
-    disabled = _printed(_governed_by(Policy(locked_patterns=())))
+def test_limits_that_are_set_carry_no_remark() -> None:
+    """Only a value that switches a gate off or lifts a limit is remarked on."""
     strict = _printed(_governed_by(STRICT))
-    assert "  locked_patterns: []  (locked-test gate disabled)" in disabled
     assert strict[-6:-2] == [
         "  require_tests: true",
         "  max_changed_files: 5",

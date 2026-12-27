@@ -64,6 +64,21 @@ def test_approval_must_match_this_spec_path_and_this_text() -> None:
     assert [ctx.approval for ctx in rule.seen[2:]] == [None, store.approvals[SPEC_PATH]]
 
 
+def test_an_approval_of_an_earlier_text_is_passed_on_as_such() -> None:
+    """Rules get the record that no longer approves, so they can say what changed since it."""
+    rule = StaticRule("r")
+    repo, store = active_fakes(make_loaded())
+    verifier = VerifierService(repo, store, FakeChangeSet(), [rule])
+    earlier = ApprovalRecord(fingerprint="text-approved-before-an-edit")
+    current = ApprovalRecord(fingerprint=FINGERPRINT)
+    verifier.verify(Mode.IMPLEMENTATION)
+    for record in (earlier, current):
+        store.approve(SPEC_PATH, record)
+        verifier.verify(Mode.IMPLEMENTATION)
+    seen = [(ctx.approval, ctx.earlier_approval) for ctx in rule.seen]
+    assert seen == [(None, None), (None, earlier), (current, None)]
+
+
 def test_crashing_rule_fails_closed_and_others_still_run(caplog: pytest.LogCaptureFixture) -> None:
     """A crashing rule yields FAIL with the error, is logged, and later rules still run."""
     after = StaticRule("after")

@@ -73,7 +73,7 @@ def test_cli_approve_shows_the_spec_and_asks(git_repo: Path) -> None:
     assert "NOT APPROVED" in run_cli(git_repo, "show")[1]
     code, declined = run_as_person(git_repo, "approve", answer="n\n")
     shown, asked, _ = declined.partition("Approve this contract")
-    contract = ("spec: x", "  - a.py", "runs: pytest -q", "locked_patterns: []  (locked-test gate")
+    contract = ("spec: x", "  - a.py", "runs: pytest -q", "locked_patterns: []  (locks no file)")
     assert (asked, [part for part in contract if part not in shown]) == (
         "Approve this contract",
         [],

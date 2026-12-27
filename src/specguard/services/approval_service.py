@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from specguard.domain.conventions import STATE_DIR
 from specguard.domain.exceptions import CommandExecutionError
+from specguard.domain.locked_changes import LockedChange, locked_changes
 from specguard.domain.models import ApprovalRecord, LoadedSpec, LockedFile
 from specguard.domain.ports import LockedFilesPort, SourceReaderPort
 from specguard.domain.spec_status import SpecStatus
@@ -29,6 +30,8 @@ class SpecReview:
             which no longer approves anything.
         locked: The files matching the spec's locked patterns as they are now; approving
             this review pins exactly these.
+        locked_changes: How `locked` differs from what the user's last approval for
+            this spec path pinned, whichever text it approved; empty without one.
     """
 
     loaded: LoadedSpec
@@ -36,6 +39,7 @@ class SpecReview:
     base_is_head: bool
     legacy_approval_file: bool
     locked: tuple[LockedFile, ...]
+    locked_changes: tuple[LockedChange, ...] = ()
 
 
 class ApprovalService:
@@ -66,12 +70,15 @@ class ApprovalService:
 
     def review(self, loaded: LoadedSpec) -> SpecReview:
         """Return what a person must see to judge loaded: its text and its standing."""
+        locked = self._locked.snapshot(loaded.spec.policy.locked_patterns)
+        last = self._store.approval(loaded.path)
         return SpecReview(
             loaded=loaded,
             approved=is_approved(self._store, loaded),
             base_is_head=self._base_is_head(loaded.spec.base_ref),
             legacy_approval_file=self._files.read_file(LEGACY_APPROVAL_FILE) is not None,
-            locked=self._locked.snapshot(loaded.spec.policy.locked_patterns),
+            locked=locked,
+            locked_changes=locked_changes(last.locked, locked) if last is not None else (),
         )
 
     def status(self, loaded: LoadedSpec) -> SpecStatus:

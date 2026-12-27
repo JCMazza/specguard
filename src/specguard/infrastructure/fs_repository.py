@@ -78,6 +78,10 @@ class FsSpecRepository:
         """Read a file of at most max_bytes, or None (see SourceReaderPort)."""
         return self._files.read(rel_path, max_bytes)
 
+    def digest(self, rel_path: str) -> str | None:
+        """Digest what is at rel_path, or None when nothing is (see FileDigestPort)."""
+        return self._files.digest(rel_path)
+
     def append_assumption(self, assumption: Assumption) -> None:
         """Append to .specguard/assumptions.jsonl."""
         self._log.append(assumption)

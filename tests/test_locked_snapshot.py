@@ -67,7 +67,7 @@ def test_a_spec_without_patterns_locks_nothing() -> None:
     assert _snapshot({"a.locked.test.py": "x"}) == ()
 
 
-def test_a_listed_file_that_cannot_be_read_is_left_out() -> None:
+def test_a_listed_file_that_is_absent_is_left_out() -> None:
     """Git still lists a file deleted from the working tree; it must not count as present."""
     scanner = FakeRepoScanner(("gone.locked.test.py", "kept.locked.test.py"))
     service = LockedSnapshotService(scanner, FakeRepository({"kept.locked.test.py": "x"}))

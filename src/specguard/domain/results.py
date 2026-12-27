@@ -62,12 +62,15 @@ class VerificationContext(FrozenModel):
         diff: Files changed since the spec's base ref, sorted by path.
         mode: Workflow phase the verification runs in.
         approval: What a human approved, if it is this exact spec text; otherwise None.
+        earlier_approval: What a human approved for this spec when its text was another;
+            None when nothing is recorded or the record is `approval`.
     """
 
     loaded: LoadedSpec
     diff: tuple[FileChange, ...]
     mode: Mode
     approval: ApprovalRecord | None
+    earlier_approval: ApprovalRecord | None = None
 
     @property
     def approved(self) -> bool:

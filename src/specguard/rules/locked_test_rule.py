@@ -1,8 +1,7 @@
 """Ensures the locked files are still exactly the ones a human approved."""
 
-from collections.abc import Sequence
-
-from specguard.domain.models import LockedFile, Mode
+from specguard.domain.locked_changes import ChangeKind, LockedChange, locked_changes
+from specguard.domain.models import ApprovalRecord, Mode
 from specguard.domain.ports import LockedFilesPort
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.rules.result import result
@@ -15,20 +14,18 @@ DIFFERS = (
     "Locked tests differ from the approved snapshot. If the change is intended, the user "
     "runs `specguard approve` again."
 )
+UNAPPROVED_DIFFERS = (
+    "The spec is not approved, and locked tests differ from its last approved snapshot. "
+    "The user reviews them, then runs `specguard approve`."
+)
 NOTHING_LOCKED = "No file matches locked_patterns; nothing is locked."
-
-
-def _differences(approved: Sequence[LockedFile], current: Sequence[LockedFile]) -> list[str]:
-    """Name each file that is not as it was approved, sorted by path."""
-    before = {file.path: file.sha256 for file in approved}
-    after = {file.path: file.sha256 for file in current}
-    kept = before.keys() & after.keys()
-    changed = (
-        *((path, "deleted") for path in before.keys() - after.keys()),
-        *((path, "added after approval") for path in after.keys() - before.keys()),
-        *((path, "modified") for path in kept if before[path] != after[path]),
-    )
-    return [f"{change}: {path}" for path, change in sorted(changed)]
+# Under the approved text the patterns are the approved ones, so a path leaves or enters
+# the snapshot only when its file does.
+_SINCE_APPROVAL = {
+    ChangeKind.MODIFIED: "modified",
+    ChangeKind.DROPPED: "deleted",
+    ChangeKind.ADDED: "added after approval",
+}
 
 
 def _unchanged(count: int) -> str:
@@ -61,10 +58,21 @@ class LockedTestRule:
         if ctx.mode is not Mode.IMPLEMENTATION:
             return result(self.rule_id, RuleStatus.PASS, "Authoring mode: locked tests editable.")
         if ctx.approval is None:
-            return result(self.rule_id, RuleStatus.FAIL, NO_SNAPSHOT)
-        approved = ctx.approval.locked
-        current = self._locked.snapshot(ctx.loaded.spec.policy.locked_patterns)
-        changes = _differences(approved, current)
+            return self._unapproved(ctx)
+        changes = self._changes(ctx, ctx.approval)
         if changes:
-            return result(self.rule_id, RuleStatus.FAIL, DIFFERS, changes)
-        return result(self.rule_id, RuleStatus.PASS, _unchanged(len(approved)))
+            named = [f"{_SINCE_APPROVAL[change.kind]}: {change.path}" for change in changes]
+            return result(self.rule_id, RuleStatus.FAIL, DIFFERS, named)
+        return result(self.rule_id, RuleStatus.PASS, _unchanged(len(ctx.approval.locked)))
+
+    def _unapproved(self, ctx: VerificationContext) -> RuleResult:
+        """Fail unapproved, still naming what changed since an approval of an earlier text."""
+        earlier = ctx.earlier_approval
+        changes = [f"{c.kind}: {c.path}" for c in self._changes(ctx, earlier)] if earlier else []
+        message = UNAPPROVED_DIFFERS if changes else NO_SNAPSHOT
+        return result(self.rule_id, RuleStatus.FAIL, message, changes)
+
+    def _changes(self, ctx: VerificationContext, since: ApprovalRecord) -> tuple[LockedChange, ...]:
+        """Compare what an approval pinned with the files the spec locks as they are now."""
+        current = self._locked.snapshot(ctx.loaded.spec.policy.locked_patterns)
+        return locked_changes(since.locked, current)

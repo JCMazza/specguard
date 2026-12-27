@@ -55,6 +55,11 @@ class FakeRepository:
         text = self.files.get(rel_path)
         return text if text is not None and len(text.encode()) <= max_bytes else None
 
+    def digest(self, rel_path: str) -> str | None:
+        """Return the SHA-256 of a stored file's UTF-8 bytes, or None."""
+        text = self.files.get(rel_path)
+        return None if text is None else hashlib.sha256(text.encode("utf-8")).hexdigest()
+
     def append_assumption(self, assumption: Assumption) -> None:
         """Record an assumption in memory."""
         self.logged.append(assumption)

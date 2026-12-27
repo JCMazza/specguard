@@ -1,11 +1,26 @@
 """Confined, size-aware access to files inside the project root."""
 
+import hashlib
 import logging
 from pathlib import Path
 
 from specguard.domain.exceptions import SpecGuardError, SpecValidationError
 
 logger = logging.getLogger(__name__)
+
+# Digest of a path that exists but holds no bytes to read: a directory (git lists a
+# submodule as one path) or a file the OS will not open.
+_UNREAD = hashlib.sha256(b"specguard: exists, not read").hexdigest()
+
+
+def _stand_in(path: Path) -> str | None:
+    """Digest a path whose content was not read; None only when nothing is at the path.
+
+    A link is digested by its own text, so pointing it elsewhere shows as a change.
+    """
+    if path.is_symlink():
+        return hashlib.sha256(b"symlink:" + bytes(path.readlink())).hexdigest()
+    return _UNREAD if path.exists(follow_symlinks=False) else None
 
 
 class ProjectFiles:
@@ -58,6 +73,19 @@ class ProjectFiles:
         except (OSError, UnicodeDecodeError, SpecGuardError):
             logger.debug("Unreadable project file %s", rel_path, exc_info=True)
             return None
+
+    def digest(self, rel_path: str) -> str | None:
+        """Return the SHA-256 of the file's bytes, or a stand-in when they cannot be read.
+
+        Nothing outside the root is read: a link leading out of it, like a directory or a
+        link to nothing, is digested as what it is (see FileDigestPort).
+        """
+        try:
+            with self.resolve(rel_path).open("rb") as handle:
+                return hashlib.file_digest(handle, "sha256").hexdigest()
+        except (OSError, SpecGuardError):
+            logger.debug("No readable bytes at %s", rel_path, exc_info=True)
+            return _stand_in(self.root / rel_path)
 
     def _resolve_dir(self, directory: Path) -> Path:
         """Resolve a directory once per instance."""

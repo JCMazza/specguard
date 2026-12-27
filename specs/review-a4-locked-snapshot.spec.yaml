@@ -1,0 +1,43 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "review-a4-locked-snapshot"
+title: "Locked files are pinned by their bytes, and a re-approval shows what changed"
+intent: "Every listed file that matches locked_patterns and exists is pinned by a SHA-256 of its bytes (a symlink leaving the root by its target path), so a non-UTF-8, binary or linked file can no longer be added, edited or deleted unseen; the review panel and the unapproved gate list what differs from the last approval; an empty locked_patterns is described as locking no file."
+touches:
+  - "src/specguard/domain/locked_changes.py"
+  - "src/specguard/domain/system_ports.py"
+  - "src/specguard/domain/results.py"
+  - "src/specguard/infrastructure/project_files.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "src/specguard/services/locked_snapshot.py"
+  - "src/specguard/services/active_spec.py"
+  - "src/specguard/services/approval_service.py"
+  - "src/specguard/services/verifier_service.py"
+  - "src/specguard/rules/locked_test_rule.py"
+  - "src/specguard/adapters/spec_panel.py"
+  - "src/specguard/adapters/locked_panel.py"
+  - "tests/fakes.py"
+  - "tests/test_locked_snapshot.py"
+  - "tests/test_locked_rule.py"
+  - "tests/test_spec_panel.py"
+  - "tests/test_spec_panel_locked.py"
+  - "tests/test_verifier_service.py"
+  - "tests/test_file_digest.py"
+  - "tests/test_locked_changes.py"
+  - "tests/test_locked_bytes.py"
+  - "tests/test_relock_review.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "632fb94d8c431498e9fc19296fbbd1451a10de69"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

@@ -5,14 +5,14 @@ files it locks) is decided by ApprovalService and arrives in a SpecReview.
 """
 
 import json
-from collections.abc import Sequence
 
 from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
+from specguard.adapters.locked_panel import locked_lines
 from specguard.adapters.one_line import command_line, exact, prose
-from specguard.domain.models import AtomicSpec, LockedFile
+from specguard.domain.models import AtomicSpec
 from specguard.domain.policy import Policy
 from specguard.services.approval_service import LEGACY_APPROVAL_FILE, SpecReview
 
@@ -34,11 +34,8 @@ _GATE_OFF = {
     ("require_tests", "false"): "tests-added gate only warns",
     ("max_changed_files", "null"): "no limit on changed files",
     ("max_diff_lines", "null"): "no limit on changed lines",
-    ("locked_patterns", "[]"): "locked-test gate disabled",
+    ("locked_patterns", "[]"): "locks no file",
 }
-# Locked files the panel names; any beyond these are only counted, so that a long list
-# cannot push the contract off the screen.
-_LOCKED_NAMED = 5
 
 
 def _invariant_lines(spec: AtomicSpec) -> list[str]:
@@ -65,15 +62,6 @@ def _policy_lines(policy: Policy) -> list[str]:
     return lines
 
 
-def _locked_line(locked: Sequence[LockedFile]) -> str:
-    """Say how many files match the locked patterns now, and name the first few."""
-    if not locked:
-        return "Locked files (0): no file matches locked_patterns"
-    names = ", ".join(exact(file.path) for file in locked[:_LOCKED_NAMED])
-    rest = len(locked) - _LOCKED_NAMED
-    return f"Locked files ({len(locked)}): {names}" + (f" and {rest} more" if rest > 0 else "")
-
-
 def _lines(review: SpecReview, approval: str) -> list[str]:
     """Lay out the contract; every value from the spec file stays on its own line."""
     loaded, spec = review.loaded, review.loaded.spec
@@ -87,7 +75,7 @@ def _lines(review: SpecReview, approval: str) -> list[str]:
         *(f"  - {exact(path)}" for path in spec.touches),
         *_invariant_lines(spec),
         *_policy_lines(spec.policy),
-        _locked_line(review.locked),
+        *locked_lines(review),
     ]
 
 
