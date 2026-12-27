@@ -79,10 +79,11 @@ def test_agents_cannot_switch_off_gates_with_a_mode(project: Path) -> None:
 def test_domain_errors_surface_as_tool_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Domain errors reach the agent as MCP tool errors carrying the message."""
+    """Domain errors reach the agent as MCP tool errors that name the agent's next step."""
     monkeypatch.setenv(ROOT_ENV, str(tmp_path))
-    with pytest.raises(ToolError, match="No active spec"):
+    with pytest.raises(ToolError, match="No active spec in project root") as caught:
         _call("get_active_spec")
+    assert str(caught.value).endswith("MCP: call frame_task, then init_spec.")
 
 
 def test_main_configures_stderr_logging_then_serves(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -34,9 +34,19 @@ def test_save_refuses_overwrite(tmp_path: Path) -> None:
     """Saving an existing id fails and leaves the original content intact."""
     repo = FsSpecRepository(tmp_path)
     repo.save_spec("demo", YAML)
-    with pytest.raises(SpecValidationError, match="already exists"):
+    with pytest.raises(SpecValidationError) as caught:
         repo.save_spec("demo", "changed")
+    assert str(caught.value) == (
+        "Spec 'specs/demo.spec.yaml' already exists. Edit that file and ask the user to run "
+        "`specguard approve`, or choose a new id."
+    )
     assert (tmp_path / "specs/demo.spec.yaml").read_text(encoding="utf-8") == YAML
+
+
+def test_the_repository_names_its_resolved_root(tmp_path: Path) -> None:
+    """Messages can say which directory was searched, however the root was spelled."""
+    (tmp_path / "sub").mkdir()
+    assert FsSpecRepository(tmp_path / "sub" / "..").root == str(tmp_path.resolve())
 
 
 def test_a_discarded_spec_is_deleted_and_its_id_is_free_again(tmp_path: Path) -> None:

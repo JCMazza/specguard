@@ -75,7 +75,7 @@ class UserStateStore:
         except (OSError, ValidationError) as exc:
             msg = (
                 f"State file '{self._file}' is unreadable or was written by another specguard "
-                "version. Delete it, then run `specguard use <spec file>` to approve your spec."
+                "version. Delete it, then run `specguard use <spec file>` and `specguard approve`."
             )
             raise StateError(msg) from exc
 

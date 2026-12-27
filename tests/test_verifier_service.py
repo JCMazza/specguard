@@ -81,9 +81,13 @@ def test_requires_at_least_one_rule() -> None:
 
 
 def test_missing_active_spec_propagates() -> None:
-    """Without an active spec, verification raises the domain error unchanged."""
+    """Without an active spec, the error names the root searched and both ways forward."""
     verifier = VerifierService(
         FakeRepository(), FakeApprovalStore(), FakeChangeSet(), [StaticRule("r")]
     )
-    with pytest.raises(NoActiveSpecError):
+    with pytest.raises(NoActiveSpecError) as caught:
         verifier.verify(Mode.IMPLEMENTATION)
+    assert str(caught.value) == (
+        "No active spec in project root '/project'. CLI: `specguard init <id>` or "
+        "`specguard use <path>`. MCP: call frame_task, then init_spec."
+    )

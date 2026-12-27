@@ -42,7 +42,10 @@ class InvariantCommandRule:
         invariants = ctx.loaded.spec.invariants
         if invariants and not ctx.approved:
             # Commands written by an agent must never run until a human has seen them.
-            message = "Invariant commands not run: spec is not approved (`specguard approve`)."
+            message = (
+                "Invariant commands not run: spec is not approved. "
+                "Ask the user to run `specguard approve`."
+            )
             return result(self.rule_id, RuleStatus.FAIL, message, [i.command for i in invariants])
         if not invariants:
             # A spec with nothing to prove is suspicious but not, by itself, a failure.

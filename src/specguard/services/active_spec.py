@@ -10,6 +10,19 @@ from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.state_ports import ApprovalStorePort
 
 
+def no_active_spec(repo: SpecRepositoryPort) -> NoActiveSpecError:
+    """Build the error for a project without an active spec.
+
+    It names the root that was searched, because the usual cause is a command run from
+    the wrong directory, and the next step for a person and for an agent.
+    """
+    msg = (
+        f"No active spec in project root '{repo.root}'. CLI: `specguard init <id>` or "
+        "`specguard use <path>`. MCP: call frame_task, then init_spec."
+    )
+    return NoActiveSpecError(msg)
+
+
 def load_active_spec(repo: SpecRepositoryPort, store: ApprovalStorePort) -> LoadedSpec:
     """Load and validate the spec the store's pointer names.
 
@@ -20,8 +33,7 @@ def load_active_spec(repo: SpecRepositoryPort, store: ApprovalStorePort) -> Load
     """
     path = store.active_path()
     if path is None:
-        msg = "No active spec. Run `specguard init <id>` first."
-        raise NoActiveSpecError(msg)
+        raise no_active_spec(repo)
     return repo.load_spec(path)
 
 

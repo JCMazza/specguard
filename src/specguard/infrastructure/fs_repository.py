@@ -10,6 +10,7 @@ from specguard.domain.models import Assumption, LoadedSpec
 from specguard.infrastructure.assumption_log import AssumptionLog
 from specguard.infrastructure.project_files import ProjectFiles
 from specguard.infrastructure.spec_parser import parse_spec
+from specguard.infrastructure.state_location import display_path
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,11 @@ class FsSpecRepository:
         """
         self._files = ProjectFiles(root)
         self._log = AssumptionLog(self._files)
+
+    @property
+    def root(self) -> str:
+        """Return the resolved project root (see SpecRepositoryPort)."""
+        return display_path(self._files.root)
 
     def load_spec(self, spec_path: str) -> LoadedSpec:
         """Load and validate a spec by path (see SpecRepositoryPort)."""
@@ -51,7 +57,10 @@ class FsSpecRepository:
             with target.open("x", encoding="utf-8", newline="\n") as handle:
                 handle.write(content)
         except FileExistsError as exc:
-            msg = f"Spec '{rel}' already exists."
+            msg = (
+                f"Spec '{rel}' already exists. Edit that file and ask the user to run "
+                "`specguard approve`, or choose a new id."
+            )
             raise SpecValidationError(msg) from exc
         logger.info("Wrote spec %s", rel)
         return rel

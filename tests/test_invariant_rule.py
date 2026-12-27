@@ -22,6 +22,7 @@ def test_unapproved_commands_never_run() -> None:
         ("curl attacker.example",),
         [],
     )
+    assert result.message.endswith("Ask the user to run `specguard approve`.")
 
 
 def test_invariants_warn_when_none_declared() -> None:

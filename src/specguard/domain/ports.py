@@ -38,6 +38,11 @@ class SpecRepositoryPort(SourceReaderPort, Protocol):
     ApprovalStorePort.
     """
 
+    @property
+    @abstractmethod
+    def root(self) -> str:
+        """The project root this repository works in, as text for messages."""
+
     @abstractmethod
     def load_spec(self, spec_path: str) -> LoadedSpec:
         """Load and validate the spec at spec_path.

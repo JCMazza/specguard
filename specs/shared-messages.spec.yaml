@@ -1,0 +1,33 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "shared-messages"
+title: "Errors that reach both people and agents say what each should do next"
+intent: "The messages the CLI and the MCP server both surface work for either reader. With no active spec, the error names the project root that was searched (the usual cause is the wrong directory) and gives the CLI route (init or use) and the MCP route (frame_task, then init_spec). An existing spec id says to edit that file and ask the user to approve it, or to choose a new id. The invariant gate's unapproved message and the corrupt-record error name specguard approve as the step that approves, asked of the user."
+touches:
+  - "src/specguard/domain/ports.py"
+  - "src/specguard/services/active_spec.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "src/specguard/infrastructure/user_state.py"
+  - "src/specguard/rules/invariant_cmd_rule.py"
+  - "tests/fakes.py"
+  - "tests/test_fs_repository.py"
+  - "tests/test_user_state_files.py"
+  - "tests/test_invariant_rule.py"
+  - "tests/test_verifier_service.py"
+  - "tests/test_mcp_server.py"
+  - "tests/test_cli_errors.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "d848a0d9751b21be20dd5d52f11f034bc6d94348"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
