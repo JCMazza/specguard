@@ -14,6 +14,7 @@ from specguard.adapters.wiring import build_services, project_root
 from specguard.domain.framing import TaskFrame
 from specguard.domain.models import Assumption, AtomicSpec, LoadedSpec, Mode
 from specguard.domain.results import VerificationReport
+from specguard.infrastructure.termination import commands_end_with
 from specguard.services.spec_draft import SpecDraft
 
 LOG_LEVEL_ENV = "SPECGUARD_LOG_LEVEL"
@@ -83,4 +84,6 @@ def main(run: Callable[[], None] | None = None) -> None:
         run: Server loop to start; defaults to the stdio server (tests pass a fake).
     """
     configure_logging(level_from_name(os.environ.get(LOG_LEVEL_ENV)), rich=False)
-    (run or mcp.run)()
+    # A tool runs in a worker thread, so Ctrl+C would neither stop its command nor the server.
+    with commands_end_with("SIGINT", "SIGTERM", "SIGHUP"):
+        (run or mcp.run)()

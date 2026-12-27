@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import signal
 from pathlib import Path
 
 import pytest
@@ -92,3 +93,12 @@ def test_main_configures_stderr_logging_then_serves(monkeypatch: pytest.MonkeyPa
     mcp_server.main(run=lambda: served.append(True))
     assert served == [True]
     assert logging.getLogger("specguard").level == logging.DEBUG
+
+
+@pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM])
+def test_signals_are_handled_while_the_server_runs(signum: signal.Signals) -> None:
+    """main() takes over the ending signals, Ctrl+C included, and hands them back at the end."""
+    before = signal.getsignal(signum)
+    serving: list[bool] = []
+    mcp_server.main(run=lambda: serving.append(signal.getsignal(signum) != before))
+    assert (serving, signal.getsignal(signum)) == ([True], before)

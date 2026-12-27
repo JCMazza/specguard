@@ -22,6 +22,7 @@ from specguard.adapters.cli_support import (
 from specguard.adapters.frame_formatter import render_frame
 from specguard.adapters.logging_setup import configure_logging
 from specguard.domain.models import Mode
+from specguard.infrastructure.termination import commands_end_with
 
 app = typer.Typer(
     name="specguard",
@@ -36,6 +37,7 @@ def main(ctx: typer.Context, root: RootOpt = Path(), verbose: VerboseOpt = False
     """Referee coding agents against atomic spec contracts."""
     configure_logging(logging.DEBUG if verbose else logging.WARNING, rich=True)
     ctx.obj = CliOptions(root=root)
+    ctx.with_resource(commands_end_with("SIGTERM", "SIGHUP"))
 
 
 @app.command()

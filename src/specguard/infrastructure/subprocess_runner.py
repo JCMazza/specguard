@@ -20,6 +20,7 @@ from specguard.infrastructure.captured_output import read_all, read_tail
 from specguard.infrastructure.executables import resolve_program
 from specguard.infrastructure.process_tree import wait_and_reap
 from specguard.infrastructure.run_marker import marked_environment, new_run_id
+from specguard.infrastructure.termination import STARTING
 
 logger = logging.getLogger(__name__)
 
@@ -98,9 +99,10 @@ class SubprocessRunner:
         """Start argv with no shell and no stdin, marked with run_id for the cleanup."""
         env = marked_environment(os.environ if self._env is None else self._env, run_id)
         # Under specguard-mcp our own stdin is the JSON-RPC stream; a child must not read it.
-        return subprocess.Popen(
-            argv, cwd=self._cwd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err
-        )
+        with STARTING:
+            return subprocess.Popen(
+                argv, cwd=self._cwd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err
+            )
 
     def _decode(self, stream: IO[bytes]) -> str:
         """Decode a captured stream: all of it without a cap, otherwise its tail."""

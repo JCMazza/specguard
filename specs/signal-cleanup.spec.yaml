@@ -1,0 +1,28 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "signal-cleanup"
+title: "A signal that ends specguard also ends the command it is running"
+intent: "SIGTERM or SIGHUP sent to specguard alone (a CI job that is cancelled, a closed terminal, an MCP client that stops its server) ended it on the spot and left the check command running. Ctrl+C was cleaned up by the CLI but not by the MCP server, whose tools run in a worker thread. Now no further command is started, everything below the specguard process is killed together with every process that carries the run id of one of its commands, and then the signal ends specguard as it would have. A signal that is ignored stays ignored, so nohup keeps working. SIGKILL cannot be handled and remains a documented limit."
+touches:
+  - "src/specguard/infrastructure/termination.py"
+  - "src/specguard/infrastructure/subprocess_runner.py"
+  - "src/specguard/adapters/cli.py"
+  - "src/specguard/adapters/mcp_server.py"
+  - "tests/test_termination.py"
+  - "tests/test_signalled_check.py"
+  - "tests/test_mcp_server.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "09c54b0e7c80ad7877d23f153f351f090c082b33"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
