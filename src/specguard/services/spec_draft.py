@@ -30,7 +30,7 @@ class SpecDraft:
     spec_id: str
     touches: Sequence[str]
     intent: str
-    check_cmd: str = "pytest -q"
+    check_cmd: str
     title: str | None = None
     base: str = "HEAD"
 

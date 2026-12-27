@@ -15,8 +15,8 @@ def guarded[R](tool: Callable[..., R]) -> Callable[..., R]:
     """Wrap a tool so an expected SpecGuardError reaches the agent as its one-line message.
 
     This is the MCP server's single error boundary. A refusal such as "no active spec"
-    is an answer, not a crash: FastMCP logs a ToolError without a traceback and sends
-    its text as it is. Any other exception is a bug and keeps FastMCP's full report.
+    is an answer, not a crash: it is logged here in one line, and FastMCP sends the text
+    of a ToolError as it is. Any other exception is a bug and keeps FastMCP's full report.
     functools.wraps keeps the signature and docstring FastMCP builds the tool from.
     """
 
@@ -27,6 +27,8 @@ def guarded[R](tool: Callable[..., R]) -> Callable[..., R]:
             return tool(*args, **kwargs)
         except SpecGuardError as exc:
             logger.info("%s refused: %s", wrapper.__name__, exc)
-            raise ToolError(str(exc)) from exc
+            # FastMCP logs `Error calling tool` at the level the error carries; at its
+            # default, ERROR, every refusal would be in the user's log twice.
+            raise ToolError(str(exc), log_level=logging.DEBUG) from exc
 
     return wrapper

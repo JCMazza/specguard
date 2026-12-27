@@ -26,16 +26,22 @@ def _mask_quoted(command: str) -> str:
     return "".join(masked)
 
 
+# A shell acts on these wherever they stand in a word. The last two start a command
+# substitution: the program would be handed that text, never the output it stands for.
+_ANYWHERE = (";", "|", "&", "`", "$(")
+
+
 def _is_shell_syntax(word: str, *, first: bool) -> bool:
     """Tell whether an unquoted word holds an operator, a redirection or a `NAME=value` prefix.
 
     `;`, `|` and `&` count anywhere in the word, because a shell splits commands there with
-    or without spaces: `echo ok;pytest -q` would run only `echo`. A redirection counts at the
-    start of the word only, which leaves `pkg>=1` an ordinary argument.
+    or without spaces: `echo ok;pytest -q` would run only `echo`. So do a backtick and `$(`.
+    A redirection counts at the start of the word only, which leaves `pkg>=1` an ordinary
+    argument.
     """
     name, assigns, _ = word.partition("=")
     return (
-        any(operator in word for operator in ";|&")
+        any(operator in word for operator in _ANYWHERE)
         # `>`, `>>`, `<`, `2>out`: an optional descriptor, then an angle bracket.
         or word.lstrip("0123456789")[:1] in {"<", ">"}
         or (first and bool(assigns) and name.isidentifier())
