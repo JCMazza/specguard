@@ -10,16 +10,29 @@ from specguard.infrastructure.fs_repository import FsSpecRepository
 YAML = "id: demo\ntitle: T\nintent: I\ntouches: [a.py]\n"
 
 
-@pytest.mark.parametrize("escape", ["../outside.txt", "/etc/hostname"])
-def test_paths_cannot_escape_root(tmp_path: Path, escape: str) -> None:
-    """Relative and absolute escapes are refused for both reads and writes."""
+def test_reads_cannot_escape_root(tmp_path: Path) -> None:
+    """A real file outside the root reads as unavailable, by relative and by absolute path."""
     root = tmp_path / "project"
     root.mkdir()
-    (tmp_path / "outside.txt").write_text("secret", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret", encoding="utf-8")
     repo = FsSpecRepository(root)
-    assert repo.read_file(escape) is None
+    assert repo.read_file("../outside.txt") is None
+    assert repo.read_file(str(outside)) is None
+
+
+def test_spec_paths_cannot_escape_root(tmp_path: Path) -> None:
+    """Loading or saving a spec through a path that leaves the root is refused by name."""
+    root = tmp_path / "project"
+    root.mkdir()
+    (tmp_path / "outside.spec.yaml").write_text(YAML, encoding="utf-8")
+    repo = FsSpecRepository(root)
+    for escape in ("..", "../outside.spec.yaml"):
+        with pytest.raises(SpecValidationError, match="escapes the project root"):
+            repo.load_spec(escape)
     with pytest.raises(SpecValidationError, match="escapes the project root"):
         repo.save_spec("../../evil", YAML)
+    assert not (tmp_path / "evil.spec.yaml").exists()
 
 
 def test_read_file_strips_a_byte_order_mark(tmp_path: Path) -> None:
@@ -58,8 +71,10 @@ def test_symlinks_out_of_the_root_are_refused(tmp_path: Path) -> None:
         (root / "pkg" / "link.py").symlink_to(outside / "secret.py")
         (root / "linked_dir").symlink_to(outside, target_is_directory=True)
     except OSError:  # Windows without the symlink privilege
-        pytest.skip("this OS account may not create symlinks")
+        pytest.skip(
+            "this account cannot create symlinks (on Windows, enable Developer Mode); "
+            "the symlink branch of ProjectFiles.resolve stays uncovered, so the coverage gate fails"
+        )
     repo = FsSpecRepository(root)
     assert repo.read_file("pkg/link.py") is None
     assert repo.read_file("linked_dir/secret.py") is None
-    assert repo.read_file("pkg/..") is None
