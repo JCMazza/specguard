@@ -1,0 +1,26 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "locked-files-panel"
+title: "The review panel names the files an approval locks"
+intent: "The panel printed by init, use, show and approve ends with one line giving the number of files that match the spec's locked_patterns now and their paths, naming at most five and counting the rest, and saying plainly when no file matches, so a person sees what an approval pins before giving it."
+touches:
+  - "src/specguard/adapters/spec_panel.py"
+  - "tests/test_spec_panel_locked.py"
+  - "tests/test_spec_panel.py"
+  - "tests/test_one_line.py"
+  - "tests/test_approve_flow.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "8e0c351b52ea6a03045df187db7911ac0f388129"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

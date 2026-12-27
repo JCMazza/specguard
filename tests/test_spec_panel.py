@@ -54,6 +54,7 @@ def test_the_panel_shows_everything_an_approval_covers() -> None:
         "  max_changed_files: null  (no limit on changed files)",
         "  max_diff_lines: null  (no limit on changed lines)",
         '  locked_patterns: ["*.locked.test.*"]',
+        "Locked files (0): no file matches locked_patterns",
     ]
 
 
@@ -70,7 +71,7 @@ def test_values_that_switch_a_gate_off_are_labelled_and_strict_ones_are_not() ->
     disabled = _printed(_governed_by(Policy(locked_patterns=())))
     strict = _printed(_governed_by(STRICT))
     assert "  locked_patterns: []  (locked-test gate disabled)" in disabled
-    assert strict[-5:-1] == [
+    assert strict[-6:-2] == [
         "  require_tests: true",
         "  max_changed_files: 5",
         "  max_diff_lines: 100",

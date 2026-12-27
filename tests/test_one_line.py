@@ -64,5 +64,5 @@ def test_a_long_value_wraps_below_the_margin_where_only_real_fields_start(width:
     rows = [row.removeprefix("│ ").rstrip(" │") for row in printed]
     at_margin = [row.split(":")[0] for row in rows if not row.startswith("  ")]
     fields = ["Title", "File", "Base", "Approval", "Intent", "Touches", "Invariants", "Policy"]
-    assert at_margin == fields
+    assert at_margin == [*fields, "Locked files (0)"]
     assert [row for row in rows if "void" in row and not row.startswith(" " * 8)] == []

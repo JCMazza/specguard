@@ -90,6 +90,14 @@ def test_declining_or_aborting_records_nothing_and_says_so(git_repo: Path, answe
     assert "Approval: NOT APPROVED" in run_cli(git_repo, "show")[1]
 
 
+def test_the_panel_names_the_files_an_approval_locks(git_repo: Path) -> None:
+    """Before answering, the person sees which files the approval pins; `show` lists them too."""
+    assert run_cli(git_repo, *INIT)[0] == 0
+    (git_repo / "calc.locked.test.py").write_text("assert True\n", encoding="utf-8")
+    for command in (("approve", "--yes"), ("show",)):
+        assert "Locked files (1): calc.locked.test.py" in run_as_person(git_repo, *command)[1]
+
+
 def test_done_closes_the_spec_and_keeps_its_approval(git_repo: Path) -> None:
     """After done nothing is active, so later work is not checked against a finished spec."""
     init_committed_spec(git_repo)
