@@ -31,7 +31,7 @@ class FsSpecRepository:
         self._files = ProjectFiles(root)
         self._root = self._files.root
         self._state = StateStore(self._root / STATE_DIR)
-        self._log = AssumptionLog(self._root / STATE_DIR / "assumptions.jsonl")
+        self._log = AssumptionLog(self._files)
 
     def load_active(self) -> LoadedSpec:
         """Load the spec named by .specguard/active (see SpecRepositoryPort)."""
@@ -61,8 +61,9 @@ class FsSpecRepository:
         target = self._files.resolve(rel)
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
-            # Mode "x" makes the existence check and the create a single atomic step.
-            with target.open("x", encoding="utf-8") as handle:
+            # Mode "x" makes the existence check and the create a single atomic step;
+            # LF on every OS keeps committed specs free of CRLF.
+            with target.open("x", encoding="utf-8", newline="\n") as handle:
                 handle.write(content)
         except FileExistsError as exc:
             msg = f"Spec '{rel}' already exists."

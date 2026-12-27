@@ -46,6 +46,12 @@ def test_save_refuses_overwrite(tmp_path: Path) -> None:
     assert (tmp_path / "specs/demo.spec.yaml").read_text(encoding="utf-8") == YAML
 
 
+def test_saved_specs_use_lf_line_endings(tmp_path: Path) -> None:
+    """Spec text reaches the disk byte for byte, so Windows does not commit CRLF."""
+    path = FsSpecRepository(tmp_path).save_spec("demo", YAML)
+    assert (tmp_path / path).read_bytes() == YAML.encode("utf-8")
+
+
 def test_load_without_active_pointer(tmp_path: Path) -> None:
     """A fresh project has no active spec."""
     with pytest.raises(NoActiveSpecError):

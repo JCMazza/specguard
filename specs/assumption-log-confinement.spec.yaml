@@ -1,0 +1,25 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "assumption-log-confinement"
+title: "The assumption log stays inside the project root"
+intent: "Every read and append of .specguard/assumptions.jsonl resolves the path through the root-confined ProjectFiles resolver, so a symlinked .specguard directory or log that leaves the project is refused with a one-line error instead of being followed; the log and new spec files are written with LF line endings on every OS."
+touches:
+  - "src/specguard/infrastructure/assumption_log.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "tests/test_assumption_log.py"
+  - "tests/test_fs_repository.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "9c6c0be60b20eeeab7bee7cb2af54ac7d4224365"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
