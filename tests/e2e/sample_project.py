@@ -95,6 +95,18 @@ def proposed(sandbox: Sandbox) -> Sandbox:
     return sandbox
 
 
+def approved(sandbox: Sandbox, policy: Mapping[str, str]) -> Sandbox:
+    """Propose the task, let the person set the policy (old line to new) and approve it."""
+    spec = proposed(sandbox).project / SPEC_FILE
+    text = spec.read_text(encoding="utf-8")
+    assert all(setting in text for setting in policy)
+    for setting, chosen in policy.items():
+        text = text.replace(setting, chosen)
+    spec.write_text(text, encoding="utf-8", newline="\n")
+    assert specguard(sandbox, "approve", "--yes", person=True).code == 0
+    return sandbox
+
+
 def snapshot(directory: Path) -> dict[str, bytes]:
     """Read every file under directory, by relative path, leaving out git's own."""
     files = (path for path in directory.rglob("*") if path.is_file())

@@ -11,7 +11,7 @@ import pytest
 
 from tests.e2e.programs import specguard
 from tests.e2e.sabotages import SABOTAGES, STRICT_POLICY, Sabotage
-from tests.e2e.sample_project import SPEC_FILE, WORK, proposed, snapshot, write
+from tests.e2e.sample_project import WORK, approved, snapshot, write
 from tests.e2e.sandbox import Sandbox, new_sandbox
 from tests.e2e.verdict import FAILED, GATES, PASSED, check
 
@@ -42,15 +42,8 @@ class Passing:
 
 
 def _finished(sandbox: Sandbox, policy: Mapping[str, str]) -> Passing:
-    """Propose the task, let the person set the policy and approve, then do the work."""
-    spec = proposed(sandbox).project / SPEC_FILE
-    text = spec.read_text(encoding="utf-8")
-    assert all(setting in text for setting in policy)
-    for setting, chosen in policy.items():
-        text = text.replace(setting, chosen)
-    spec.write_text(text, encoding="utf-8", newline="\n")
-    assert specguard(sandbox, "approve", "--yes", person=True).code == 0
-    write(sandbox, WORK)
+    """Have the task's contract approved under the policy, then do the work."""
+    write(approved(sandbox, policy), WORK)
     return Passing(sandbox, snapshot(sandbox.project))
 
 
@@ -93,9 +86,15 @@ def test_every_gate_fails_in_some_row() -> None:
 
 
 def test_warnings_alone_pass_unless_strict_is_asked_for(passing: dict[bool, Passing]) -> None:
-    """A warning leaves the exit code at 0 and says so in the verdict; `--strict` exits 1."""
+    """A warning leaves the exit code at 0 and says so in the verdict; `--strict` fails the run.
+
+    The strict JSON carries that verdict too, for a script that reads the report alone.
+    """
     project = passing[False].restored()
     write(project, {"README.md": "# calc\n\nMore.\n"})
-    plain, strict = specguard(project, "check"), specguard(project, "check", "--strict")
+    plain = specguard(project, "check")
     assert (plain.code, plain.out.splitlines()[-1]) == (PASSED, WARNED)
-    assert strict.code == FAILED
+    (relaxed_code, relaxed), (strict_code, strict) = check(project), check(project, "--strict")
+    assert (relaxed_code, relaxed.strict, relaxed.passed) == (PASSED, False, True)
+    assert (strict_code, strict.strict, strict.passed) == (FAILED, True, False)
+    assert strict.not_passing == relaxed.not_passing == {"touched-files": "warn"}

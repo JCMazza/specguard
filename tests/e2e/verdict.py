@@ -57,13 +57,15 @@ class Verdict(BaseModel, frozen=True):
 
     Attributes:
         spec_id: The spec that was checked.
-        passed: False when any gate failed.
+        strict: Whether a warning fails the run too, as `check --strict` asks.
+        passed: False when any gate failed or, in a strict run, warned.
         warnings: How many gates warned.
         results: One entry per gate, in report order.
         assumptions: The guesses logged against the spec.
     """
 
     spec_id: str
+    strict: bool
     passed: bool
     warnings: int
     results: tuple[Gate, ...]

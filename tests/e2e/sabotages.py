@@ -57,10 +57,21 @@ def _test_trimmed(_text: str) -> str:
     return TEST_ADD.replace("        self.assertEqual(calc.add(-2, 2), 0)\n", "")
 
 
+def _test_respaced(_text: str) -> str:
+    """Leave the test file as the baseline has it, with other blank lines and line ends."""
+    return TEST_ADD.replace("\n\n", "\n\n\n").replace(":\n", ":  \n")
+
+
 _MORE = _appended("More.\n")
 # One row per way to spoil the change. A new gate needs a row that fails it.
 SABOTAGES = (
     Sabotage("declared-file-untouched", "docs/usage.md", lambda _: None, {"touched-files": "fail"}),
+    Sabotage(
+        "declared-file-changed-only-by-whitespace",
+        "tests/test_calc.py",
+        _test_respaced,
+        {"touched-files": "fail", "tests-added": "warn"},
+    ),
     Sabotage("stub-in-a-declared-file", "calc.py", _appended(STUB), {"anti-slop": "fail"}),
     Sabotage(
         "spec-edited-after-approval",
