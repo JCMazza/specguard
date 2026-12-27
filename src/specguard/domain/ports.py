@@ -32,7 +32,19 @@ class SourceReaderPort(Protocol):
         """Like read_file, but None for files over max_bytes (checked before reading)."""
 
 
-class SpecRepositoryPort(SourceReaderPort, Protocol):
+class AssumptionReaderPort(Protocol):
+    """Read-only access to the assumption log: all that showing its entries needs."""
+
+    @abstractmethod
+    def list_assumptions(self) -> tuple[Assumption, ...]:
+        """Return all logged assumptions in the order the log holds them.
+
+        Raises:
+            SpecValidationError: The log is corrupt or cannot be read.
+        """
+
+
+class SpecRepositoryPort(SourceReaderPort, AssumptionReaderPort, Protocol):
     """Persistence for what lives in the project: spec files and the assumption log.
 
     Which spec is active, and whether it is approved, is not project content: see
@@ -71,11 +83,11 @@ class SpecRepositoryPort(SourceReaderPort, Protocol):
 
     @abstractmethod
     def append_assumption(self, assumption: Assumption) -> None:
-        """Append an assumption to the durable log."""
+        """Append an assumption to the durable log.
 
-    @abstractmethod
-    def list_assumptions(self) -> tuple[Assumption, ...]:
-        """Return all logged assumptions in insertion order."""
+        Raises:
+            SpecValidationError: The log is corrupt or cannot be read; nothing is written.
+        """
 
 
 class LockedFilesPort(Protocol):

@@ -12,6 +12,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+from specguard.adapters.assumption_summary import render_assumption_summary
 from specguard.domain.models import Assumption
 from specguard.domain.report import VerificationReport
 from specguard.domain.results import RuleStatus
@@ -50,7 +51,7 @@ def _verdict(report: VerificationReport) -> Text:
 
 
 def render_report(console: Console, report: VerificationReport, *, as_json: bool) -> None:
-    """Print the scorecard table and verdict, or the raw JSON report for machines."""
+    """Print the gate table, the spec's assumptions and the verdict, or the report as JSON."""
     if as_json:
         console.print_json(report.model_dump_json())
         return
@@ -62,6 +63,7 @@ def render_report(console: Console, report: VerificationReport, *, as_json: bool
         details = "\n".join([result.message, *(f"- {item}" for item in result.findings)])
         table.add_row(plain(result.rule_id), Text(label, style=style), plain(details))
     console.print(table)
+    render_assumption_summary(console, report.assumptions, report.assumption_log_error)
     console.print(_verdict(report))
 
 

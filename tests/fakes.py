@@ -9,6 +9,8 @@ from specguard.domain.models import Assumption, LoadedSpec, LockedFile
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.infrastructure.spec_parser import parse_spec
 
+LOG_ERROR = ".specguard/assumptions.jsonl line 2 is corrupt (not valid JSON). Fix it."
+
 
 class FakeRepository:
     """Dict-backed SpecRepositoryPort; `files` doubles as both specs and project files."""
@@ -62,6 +64,14 @@ class FakeRepository:
     def list_assumptions(self) -> tuple[Assumption, ...]:
         """Return recorded assumptions in order."""
         return tuple(self.logged)
+
+
+class UnreadableLogRepository(FakeRepository):
+    """A repository whose assumption log cannot be read, as with a merge-conflict marker in it."""
+
+    def list_assumptions(self) -> tuple[Assumption, ...]:
+        """Refuse with LOG_ERROR, as the real log does for a corrupt line."""
+        raise SpecValidationError(LOG_ERROR)
 
 
 class FakeLockedFiles:

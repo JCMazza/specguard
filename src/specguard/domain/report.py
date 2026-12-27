@@ -3,7 +3,7 @@
 from pydantic import computed_field
 
 from specguard.domain.base import FrozenModel
-from specguard.domain.models import Mode
+from specguard.domain.models import Assumption, Mode
 from specguard.domain.results import RuleResult, RuleStatus
 
 
@@ -14,11 +14,17 @@ class VerificationReport(FrozenModel):
         spec_id: Spec that was verified.
         mode: Workflow phase the run used.
         results: One result per rule, in rule order.
+        assumptions: What was logged against the spec, oldest first. It is information
+            for the reader: no gate reads it and it never changes the verdict.
+        assumption_log_error: Why `assumptions` is empty although the log may hold
+            entries: the one-line reason the log could not be read. Otherwise None.
     """
 
     spec_id: str
     mode: Mode
     results: tuple[RuleResult, ...]
+    assumptions: tuple[Assumption, ...] = ()
+    assumption_log_error: str | None = None
 
     @computed_field
     @property

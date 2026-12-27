@@ -10,6 +10,7 @@ from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
 from specguard.services.active_spec import approval_of, load_active_spec
+from specguard.services.spec_assumptions import assumptions_of
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ class VerifierService:
         """Create the service.
 
         Args:
-            repo: Spec files in the project.
+            repo: Spec files in the project, and its assumption log.
             store: Names the active spec and holds its approval.
             changes: Reports files changed since the spec's base ref, with line counts.
             rules: Strategies to run, in report order.
@@ -54,7 +55,14 @@ class VerifierService:
         approval = approval_of(self._store, loaded)
         ctx = VerificationContext(loaded=loaded, diff=diff, mode=mode, approval=approval)
         results = tuple(self._evaluate(rule, ctx) for rule in self._rules)
-        report = VerificationReport(spec_id=loaded.spec.id, mode=mode, results=results)
+        logged = assumptions_of(self._repo, loaded.spec.id)
+        report = VerificationReport(
+            spec_id=loaded.spec.id,
+            mode=mode,
+            results=results,
+            assumptions=logged.entries,
+            assumption_log_error=logged.log_error,
+        )
         logger.info("Verified %s in %s mode: passed=%s", report.spec_id, mode, report.passed)
         return report
 
