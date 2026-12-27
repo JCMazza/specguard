@@ -28,11 +28,10 @@ def run_as_person(root: Path, *args: str, answer: str | None = None) -> tuple[in
     return result.exit_code, result.output
 
 
-def init_committed_spec(root: Path) -> None:
+def init_committed_spec(root: Path, *init_options: str) -> None:
     """Create the 'calc' spec touching calc.py with a trivial invariant, approve and commit it."""
-    code, _ = run_cli(
-        root, "init", "calc", "-t", "calc.py", *INTENT, "--check-cmd", "git --version"
-    )
+    proposal = ("calc", "-t", "calc.py", *INTENT, "--check-cmd", "git --version")
+    code, _ = run_cli(root, "init", *proposal, *init_options)
     assert (code, run_as_person(root, "approve", "--yes")[0]) == (0, 0)
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "spec")

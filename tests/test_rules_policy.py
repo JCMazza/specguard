@@ -23,7 +23,7 @@ def _spec_with(**policy: object) -> AtomicSpec:
         ("pkg/login_test.go", True),
         ("web/Login.test.tsx", True),
         ("web/login.spec.ts", True),
-        ("src\\__tests__\\helpers.js", True),
+        ("src/__tests__/helpers.js", True),
         ("spec/models/user_spec.rb", True),
         ("src/login.py", False),
         ("specs/login.spec.yaml", False),

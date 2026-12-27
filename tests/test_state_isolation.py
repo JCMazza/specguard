@@ -84,7 +84,7 @@ def test_approval_never_writes_through_a_link_planted_in_the_project(
         (git_repo / ".specguard" / "approved.tmp").symlink_to(precious)
     except OSError:  # Windows without the symlink privilege
         pytest.skip("this OS account may not create symlinks")
-    init_committed_spec(git_repo)
+    init_committed_spec(git_repo, "--allow-dirty")
     assert precious.read_text(encoding="utf-8") == "precious\n"
 
 

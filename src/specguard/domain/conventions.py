@@ -9,6 +9,9 @@ from fnmatch import fnmatchcase
 # Spec ids and frame slugs: lowercase words joined by '-' or '_', safe as file names.
 SLUG_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"
 STATE_DIR = ".specguard"
+# The one file specguard writes inside a project. Approvals and the active-spec pointer
+# are kept per user, outside it.
+ASSUMPTION_LOG = f"{STATE_DIR}/assumptions.jsonl"
 SPEC_DIR = "specs"
 CONTRACT_PATTERNS = ("*.spec.yaml", "*.spec.yml", "*.spec.toml")
 _CODE_SUFFIX_TEXT = (
@@ -33,5 +36,9 @@ def is_contract(path: str) -> bool:
 
 
 def is_state(path: str) -> bool:
-    """Return True for files inside specguard's own state directory."""
+    """Return True for files inside specguard's own state directory.
+
+    The directory is reserved: nothing in it is offered or accepted as a file to work on.
+    Of its files only ASSUMPTION_LOG is specguard's own bookkeeping.
+    """
     return path.startswith(f"{STATE_DIR}/")

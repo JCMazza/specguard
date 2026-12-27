@@ -1,0 +1,31 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "exact-scope"
+title: "Scope gates compare paths exactly as git reports them"
+intent: "The scope and budget gates compare paths exactly as git reports them. Only two files are exempt as bookkeeping: the active spec file and .specguard/assumptions.jsonl; any other file under .specguard/ is a normal change, and a leftover that init refuses. A file whose name only resembles a declared or exempt path (a backslash, an edge space) no longer stands in for it, and a whitespace-only file name no longer crashes tests-added. The touched-files gate fails when a spec declares its own file, and when a declared path differs from a changed one only in letter case or Unicode form it names that path."
+touches:
+  - "src/specguard/domain/conventions.py"
+  - "src/specguard/rules/paths.py"
+  - "src/specguard/rules/touched_files_rule.py"
+  - "src/specguard/rules/tests_added_rule.py"
+  - "src/specguard/infrastructure/assumption_log.py"
+  - "src/specguard/services/spec_writer.py"
+  - "tests/test_exact_scope.py"
+  - "tests/test_rules_scope.py"
+  - "tests/test_rules_policy.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "58291fc114777c23d5e19c4227c67266bb28b891"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

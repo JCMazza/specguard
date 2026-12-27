@@ -5,14 +5,12 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from specguard.domain.conventions import STATE_DIR
+from specguard.domain.conventions import ASSUMPTION_LOG, STATE_DIR
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import Assumption
 from specguard.infrastructure.project_files import ProjectFiles
 
 logger = logging.getLogger(__name__)
-
-LOG_NAME = "assumptions.jsonl"
 
 
 class AssumptionLog:
@@ -59,15 +57,14 @@ class AssumptionLog:
         A link that stays inside the project is refused too: an append through it would
         put agent-written text into whatever it points at, such as a git hook.
         """
-        log = f"{STATE_DIR}/{LOG_NAME}"
-        for linked in (STATE_DIR, log):
+        for linked in (STATE_DIR, ASSUMPTION_LOG):
             if (self._files.root / linked).is_symlink():
                 msg = (
                     f"'{linked}' is a symbolic link; specguard keeps its assumption log "
                     "only in a regular file in a real directory. Remove the link."
                 )
                 raise SpecValidationError(msg)
-        return self._files.resolve(log)
+        return self._files.resolve(ASSUMPTION_LOG)
 
     def _parse(self, number: int, line: str) -> Assumption:
         """Parse one JSON line, naming the file and line when it is corrupt."""
@@ -75,7 +72,7 @@ class AssumptionLog:
             return Assumption.model_validate_json(line)
         except ValidationError as exc:
             msg = (
-                f"{LOG_NAME} line {number} is corrupt ({exc.error_count()} error(s)). "
+                f"{ASSUMPTION_LOG} line {number} is corrupt ({exc.error_count()} error(s)). "
                 "Fix or remove that line; `merge=union` in .gitattributes avoids merge conflicts."
             )
             raise SpecValidationError(msg) from exc

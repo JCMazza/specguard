@@ -1,6 +1,6 @@
 """Turns a draft into a spec file, checking everything that can be checked before writing."""
 
-from specguard.domain.conventions import is_contract, is_state
+from specguard.domain.conventions import ASSUMPTION_LOG, is_contract
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import AtomicSpec
 from specguard.domain.ports import SpecRepositoryPort
@@ -25,7 +25,7 @@ def check_line_budget(line_count: int, label: str, max_lines: int) -> None:
 
 
 def _require_clean_tree(changes: ChangeSetPort) -> None:
-    """Raise if any file other than a spec or specguard's own state differs from HEAD.
+    """Raise if any file other than a spec or the assumption log differs from HEAD.
 
     Every gate reads a spec's work as the difference from its base commit, so whatever
     an earlier task left uncommitted would pass as work done for the new spec.
@@ -35,7 +35,7 @@ def _require_clean_tree(changes: ChangeSetPort) -> None:
         CommandExecutionError: The version control cannot list the changes.
     """
     changed = (change.path for change in changes.changes_since("HEAD"))
-    leftovers = [path for path in changed if not (is_contract(path) or is_state(path))]
+    leftovers = [path for path in changed if not (is_contract(path) or path == ASSUMPTION_LOG)]
     if leftovers:
         rest = len(leftovers) - _LEFTOVERS_NAMED
         listed = ", ".join(leftovers[:_LEFTOVERS_NAMED]) + (f" and {rest} more" if rest > 0 else "")

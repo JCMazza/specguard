@@ -1,12 +1,10 @@
 """Checks that the change adds or extends tests, so new behaviour is proven, not just written."""
 
 from fnmatch import fnmatch
-from pathlib import PurePosixPath
 
 from specguard.domain.conventions import is_code, is_contract
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.results import FileChange, RuleResult, RuleStatus, VerificationContext
-from specguard.rules.paths import normalize
 from specguard.rules.result import result
 
 TEST_NAME_PATTERNS = ("test_*.py", "*_test.py", "*_test.go", "*.test.*", "*.spec.*", "*_spec.rb")
@@ -16,14 +14,17 @@ NOT_TESTS = frozenset({"__init__.py", "conftest.py"})
 
 
 def is_test_path(path: str) -> bool:
-    """Return True for test-named files, or source files inside a test directory."""
-    parts = PurePosixPath(normalize(path)).parts
-    name = parts[-1]
+    """Return True for test-named files, or source files inside a test directory.
+
+    path is read as git reports it: '/' separates folders, and any other character,
+    a backslash included, belongs to a name.
+    """
+    *folders, name = path.split("/")
     if is_contract(name) or name in NOT_TESTS:
         return False
     if any(fnmatch(name, pattern) for pattern in TEST_NAME_PATTERNS):
         return True
-    return is_code(name) and not TEST_DIRS.isdisjoint(parts[:-1])
+    return is_code(name) and not TEST_DIRS.isdisjoint(folders)
 
 
 class TestsAddedRule:
