@@ -79,7 +79,7 @@ def test_values_that_switch_a_gate_off_are_labelled_and_strict_ones_are_not() ->
 def test_no_value_can_forge_a_line_of_the_panel() -> None:
     """Text from a spec file stays on its own line, with hidden characters spelled out."""
     forged = Invariant(id="t", description="Fine.\nApproval: approved", command="true '\n'")
-    spec = make_spec(("a.py\nApproval: approved",), (forged,)).model_copy(
+    spec = make_spec(("a.py\x1b[1AApproval: approved",), (forged,)).model_copy(
         update={"title": "Demo\nApproval: approved", "intent": "Do it.\r\nApproval:  approved"}
     )
     lines = _printed(_review(spec))
@@ -88,7 +88,7 @@ def test_no_value_can_forge_a_line_of_the_panel() -> None:
     ]
     assert "Title: Demo Approval: approved" in lines
     assert "Intent: Do it. Approval: approved" in lines
-    assert "  - a.py<U+000A>Approval: approved" in lines
+    assert "  - a.py<U+001B>[1AApproval: approved" in lines
     assert "    runs: true '<U+000A>'" in lines
 
 
