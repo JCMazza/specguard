@@ -2,15 +2,17 @@
 
 import pytest
 
-from specguard.domain.models import ApprovalRecord, LoadedSpec
+from specguard.domain.models import ApprovalRecord, LoadedSpec, LockedFile
+from specguard.domain.policy import Policy
 from specguard.services.approval_service import LEGACY_APPROVAL_FILE, ApprovalService
 from specguard.services.spec_service import SpecService
-from tests.builders import FINGERPRINT, make_draft, make_loaded, make_spec
+from tests.builders import FINGERPRINT, SPEC_PATH, make_draft, make_loaded, make_spec
 from tests.fake_runners import HEAD_SHA, FakeChangeSet
 from tests.fake_state import FakeApprovalStore
-from tests.fakes import FakeRepository
+from tests.fakes import FakeLockedFiles, FakeRepository
 
 OLD_SHA = "b" * 40
+PINNED = (LockedFile(path="tests/a.locked.test.py", sha256="1"),)
 COMMITS = {"HEAD": HEAD_SHA, HEAD_SHA: HEAD_SHA, "main": HEAD_SHA, "old": OLD_SHA, OLD_SHA: OLD_SHA}
 
 
@@ -23,10 +25,12 @@ def _service(
     store: FakeApprovalStore | None = None,
     files: dict[str, str] | None = None,
     commits: dict[str, str] | None = None,
+    locked: FakeLockedFiles | None = None,
 ) -> ApprovalService:
-    """Build the service over fakes: no approvals, no project files, COMMITS as history."""
+    """Build the service over fakes: no approvals, files or locked files; COMMITS as history."""
     changes = FakeChangeSet(commits=COMMITS if commits is None else commits)
-    return ApprovalService(FakeRepository(files), store or FakeApprovalStore(), changes)
+    store, locked = store or FakeApprovalStore(), locked or FakeLockedFiles()
+    return ApprovalService(FakeRepository(files), store, changes, locked)
 
 
 @pytest.mark.parametrize(
@@ -75,6 +79,24 @@ def test_approving_a_review_records_exactly_the_text_that_was_reviewed() -> None
     edited = loaded.model_copy(update={"fingerprint": "edited-after-review"})
     assert store.approvals == {loaded.path: ApprovalRecord(fingerprint=FINGERPRINT)}
     assert (service.review(loaded).approved, service.review(edited).approved) == (True, False)
+
+
+def test_a_review_carries_the_files_the_spec_locks_now() -> None:
+    """The snapshot is taken with the spec's own patterns, when the review is made."""
+    locked, patterns = FakeLockedFiles(PINNED), ("conftest.py", "tests/acceptance/*")
+    spec = make_spec().model_copy(update={"policy": Policy(locked_patterns=patterns)})
+    review = _service(locked=locked).review(make_loaded(spec))
+    assert (review.locked, locked.asked) == (PINNED, [patterns])
+
+
+def test_approving_records_the_locked_files_that_were_reviewed() -> None:
+    """A locked file changed between review and approval is not the one that gets pinned."""
+    store, locked = FakeApprovalStore(), FakeLockedFiles(PINNED)
+    service = _service(store, locked=locked)
+    review = service.review(make_loaded())
+    locked.files = (LockedFile(path="tests/a.locked.test.py", sha256="edited-after-review"),)
+    service.approve(review)
+    assert store.approvals == {SPEC_PATH: ApprovalRecord(fingerprint=FINGERPRINT, locked=PINNED)}
 
 
 @pytest.mark.parametrize("keep_approval", [True, False])

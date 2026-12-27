@@ -9,7 +9,7 @@ from specguard.services.spec_status import spec_status
 from tests.builders import FINGERPRINT, SPEC_PATH, make_loaded
 from tests.fake_runners import FakeChangeSet
 from tests.fake_state import FakeApprovalStore
-from tests.fakes import FakeRepository
+from tests.fakes import FakeLockedFiles, FakeRepository
 
 
 def _status(recorded: str | None) -> SpecStatus:
@@ -17,7 +17,8 @@ def _status(recorded: str | None) -> SpecStatus:
     store, loaded = FakeApprovalStore(), make_loaded()
     if recorded is not None:
         store.approve(loaded.path, ApprovalRecord(fingerprint=recorded))
-    return ApprovalService(FakeRepository(), store, FakeChangeSet()).status(loaded)
+    service = ApprovalService(FakeRepository(), store, FakeChangeSet(), FakeLockedFiles())
+    return service.status(loaded)
 
 
 @pytest.mark.parametrize(

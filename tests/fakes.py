@@ -1,10 +1,11 @@
-"""In-memory fakes for the repository port and for verification rules. No unittest.mock."""
+"""In-memory fakes for the repository port, locked files and rules. No unittest.mock."""
 
 import hashlib
+from collections.abc import Sequence
 from pathlib import Path
 
 from specguard.domain.exceptions import SpecNotFoundError, SpecValidationError
-from specguard.domain.models import Assumption, LoadedSpec
+from specguard.domain.models import Assumption, LoadedSpec, LockedFile
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.infrastructure.spec_parser import parse_spec
 
@@ -61,6 +62,20 @@ class FakeRepository:
     def list_assumptions(self) -> tuple[Assumption, ...]:
         """Return recorded assumptions in order."""
         return tuple(self.logged)
+
+
+class FakeLockedFiles:
+    """LockedFilesPort that returns a fixed snapshot and records the patterns it was asked for."""
+
+    def __init__(self, files: Sequence[LockedFile] = ()) -> None:
+        """Configure the snapshot every call returns (default: no locked file)."""
+        self.files = tuple(files)
+        self.asked: list[tuple[str, ...]] = []
+
+    def snapshot(self, patterns: Sequence[str]) -> tuple[LockedFile, ...]:
+        """Record patterns and return the configured snapshot."""
+        self.asked.append(tuple(patterns))
+        return self.files
 
 
 class StaticRule:

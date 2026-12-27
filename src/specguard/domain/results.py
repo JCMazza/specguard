@@ -5,7 +5,7 @@ from enum import StrEnum
 from pydantic import Field, computed_field
 
 from specguard.domain.base import FrozenModel
-from specguard.domain.models import LoadedSpec, Mode
+from specguard.domain.models import ApprovalRecord, LoadedSpec, Mode
 
 
 class RuleStatus(StrEnum):
@@ -61,13 +61,18 @@ class VerificationContext(FrozenModel):
         loaded: The active spec and its file metadata.
         diff: Files changed since the spec's base ref, sorted by path.
         mode: Workflow phase the verification runs in.
-        approved: True when a human approved this exact spec text.
+        approval: What a human approved, if it is this exact spec text; otherwise None.
     """
 
     loaded: LoadedSpec
     diff: tuple[FileChange, ...]
     mode: Mode
-    approved: bool
+    approval: ApprovalRecord | None
+
+    @property
+    def approved(self) -> bool:
+        """Return True when a human approved this exact spec text."""
+        return self.approval is not None
 
     @property
     def changed_files(self) -> tuple[str, ...]:

@@ -6,9 +6,10 @@ in domain/system_ports.py; the per-user approval store is in domain/state_ports.
 """
 
 from abc import abstractmethod
+from collections.abc import Sequence
 from typing import Protocol
 
-from specguard.domain.models import Assumption, LoadedSpec
+from specguard.domain.models import Assumption, LoadedSpec, LockedFile
 from specguard.domain.results import RuleResult, VerificationContext
 
 
@@ -75,6 +76,18 @@ class SpecRepositoryPort(SourceReaderPort, Protocol):
     @abstractmethod
     def list_assumptions(self) -> tuple[Assumption, ...]:
         """Return all logged assumptions in insertion order."""
+
+
+class LockedFilesPort(Protocol):
+    """Pins the files a spec locks, so that a later change to any of them shows."""
+
+    @abstractmethod
+    def snapshot(self, patterns: Sequence[str]) -> tuple[LockedFile, ...]:
+        """Return each project file matching patterns with its content hash, sorted by path.
+
+        Args:
+            patterns: The spec's Policy.locked_patterns.
+        """
 
 
 class VerificationRulePort(Protocol):

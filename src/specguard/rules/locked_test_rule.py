@@ -1,22 +1,55 @@
-"""Ensures locked acceptance tests are not edited while implementing."""
+"""Ensures the locked files are still exactly the ones a human approved."""
 
-from fnmatch import fnmatch
-from pathlib import PurePosixPath
+from collections.abc import Sequence
 
-from specguard.domain.models import Mode
+from specguard.domain.models import LockedFile, Mode
+from specguard.domain.ports import LockedFilesPort
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
-from specguard.rules.paths import normalize
 from specguard.rules.result import result
 
+NO_SNAPSHOT = (
+    "No approved snapshot of locked tests: the spec is not approved. "
+    "The user runs `specguard approve`."
+)
+DIFFERS = (
+    "Locked tests differ from the approved snapshot. If the change is intended, the user "
+    "runs `specguard approve` again."
+)
+NOTHING_LOCKED = "No file matches locked_patterns; nothing is locked."
 
-def _is_locked(path: str, patterns: tuple[str, ...]) -> bool:
-    """Return True if the file name (not its directories) matches any locked pattern."""
-    name = PurePosixPath(path).name
-    return any(fnmatch(name, pattern) for pattern in patterns)
+
+def _differences(approved: Sequence[LockedFile], current: Sequence[LockedFile]) -> list[str]:
+    """Name each file that is not as it was approved, sorted by path."""
+    before = {file.path: file.sha256 for file in approved}
+    after = {file.path: file.sha256 for file in current}
+    kept = before.keys() & after.keys()
+    changed = (
+        *((path, "deleted") for path in before.keys() - after.keys()),
+        *((path, "added after approval") for path in after.keys() - before.keys()),
+        *((path, "modified") for path in kept if before[path] != after[path]),
+    )
+    return [f"{change}: {path}" for path, change in sorted(changed)]
+
+
+def _unchanged(count: int) -> str:
+    """Say how many files are locked, plainly when none is: a PASS must not imply a lock."""
+    return f"{count} locked file(s) match the approved snapshot." if count else NOTHING_LOCKED
 
 
 class LockedTestRule:
-    """Fails in implementation mode if a changed file matches the spec's locked patterns."""
+    """Fails in implementation mode when the locked files differ from the approved snapshot.
+
+    The comparison is by content, not by git diff, so it does not depend on the base
+    commit, on what was committed since, or on index flags that hide an edit.
+    """
+
+    def __init__(self, locked: LockedFilesPort) -> None:
+        """Create the rule.
+
+        Args:
+            locked: Takes the snapshot of the files the spec locks, as they are now.
+        """
+        self._locked = locked
 
     @property
     def rule_id(self) -> str:
@@ -24,14 +57,14 @@ class LockedTestRule:
         return "locked-tests"
 
     def evaluate(self, ctx: VerificationContext) -> RuleResult:
-        """Flag changed locked tests, unless humans are still authoring them."""
+        """Compare the locked files with the approval, unless humans are still authoring them."""
         if ctx.mode is not Mode.IMPLEMENTATION:
-            return result(
-                self.rule_id, RuleStatus.PASS, "Authoring mode: locked tests editable.", []
-            )
-        patterns = ctx.loaded.spec.policy.locked_patterns
-        changed = map(normalize, ctx.changed_files)
-        tampered = sorted(p for p in changed if _is_locked(p, patterns))
-        if tampered:
-            return result(self.rule_id, RuleStatus.FAIL, "Locked tests were modified.", tampered)
-        return result(self.rule_id, RuleStatus.PASS, "No locked tests modified.", [])
+            return result(self.rule_id, RuleStatus.PASS, "Authoring mode: locked tests editable.")
+        if ctx.approval is None:
+            return result(self.rule_id, RuleStatus.FAIL, NO_SNAPSHOT)
+        approved = ctx.approval.locked
+        current = self._locked.snapshot(ctx.loaded.spec.policy.locked_patterns)
+        changes = _differences(approved, current)
+        if changes:
+            return result(self.rule_id, RuleStatus.FAIL, DIFFERS, changes)
+        return result(self.rule_id, RuleStatus.PASS, _unchanged(len(approved)))

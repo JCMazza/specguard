@@ -47,7 +47,7 @@ def test_change_set_queried_with_spec_base_ref() -> None:
 
 
 def test_approval_must_match_this_spec_path_and_this_text() -> None:
-    """Rules see approved=True only when the store pins the active path at its current text."""
+    """Rules see an approval only when the store pins the active path at its current text."""
     rule = StaticRule("r")
     repo, store = active_fakes(make_loaded())
     verifier = VerifierService(repo, store, FakeChangeSet(), [rule])
@@ -61,6 +61,7 @@ def test_approval_must_match_this_spec_path_and_this_text() -> None:
         store.approve(path, ApprovalRecord(fingerprint=fingerprint))
         verifier.verify(Mode.IMPLEMENTATION)
     assert [ctx.approved for ctx in rule.seen] == [False, False, False, True]
+    assert [ctx.approval for ctx in rule.seen[2:]] == [None, store.approvals[SPEC_PATH]]
 
 
 def test_crashing_rule_fails_closed_and_others_still_run(caplog: pytest.LogCaptureFixture) -> None:

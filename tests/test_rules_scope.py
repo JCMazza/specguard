@@ -1,12 +1,9 @@
-"""Unit tests for scope rules: line limit, touched files, locked tests."""
+"""Unit tests for scope rules: line limit, touched files."""
 
 import pytest
 
-from specguard.domain.models import Mode
-from specguard.domain.policy import Policy
 from specguard.domain.results import RuleStatus
 from specguard.rules.line_limit_rule import LineLimitRule
-from specguard.rules.locked_test_rule import LockedTestRule
 from specguard.rules.touched_files_rule import TouchedFilesRule
 from tests.builders import SPEC_PATH, make_ctx, make_spec
 
@@ -69,45 +66,3 @@ def test_touched_files_ignores_spec_and_state_files() -> None:
     """Editing the spec itself or .specguard/ state is not scope creep."""
     changed = ("src/app.py", SPEC_PATH, ".specguard/assumptions.jsonl")
     assert TouchedFilesRule().evaluate(make_ctx(changed=changed)).status is RuleStatus.PASS
-
-
-def test_locked_tests_editable_in_authoring_mode() -> None:
-    """Humans may edit locked tests while authoring the contract."""
-    ctx = make_ctx(changed=("tests/login.locked.test.py",), mode=Mode.AUTHORING)
-    assert LockedTestRule().evaluate(ctx).status is RuleStatus.PASS
-
-
-def test_locked_tests_tampering_fails_in_implementation_mode() -> None:
-    """Any locked test edited during implementation fails, at any depth, sorted."""
-    changed = ("deep/dir/b.locked.test.ts", "src/app.py", "a.locked.test.py")
-    result = LockedTestRule().evaluate(make_ctx(changed=changed))
-    assert result.status is RuleStatus.FAIL
-    assert result.findings == ("a.locked.test.py", "deep/dir/b.locked.test.ts")
-    assert result.rule_id == "locked-tests"
-
-
-def test_locked_tests_untouched_passes() -> None:
-    """Ordinary test edits are fine during implementation."""
-    ctx = make_ctx(changed=("src/app.py", "tests/test_app.py"))
-    assert LockedTestRule().evaluate(ctx).status is RuleStatus.PASS
-
-
-def test_locked_tests_directory_named_locked_is_not_a_match() -> None:
-    """Patterns match file names only, never directory names."""
-    ctx = make_ctx(changed=("x.locked.test.d/impl.py",))
-    assert LockedTestRule().evaluate(ctx).status is RuleStatus.PASS
-
-
-def test_locked_tests_policy_patterns_and_windows_paths() -> None:
-    """Patterns come from the spec's policy, and Windows paths are normalised in findings."""
-    spec = make_spec().model_copy(update={"policy": Policy(locked_patterns=("*_locked_test.py",))})
-    result = LockedTestRule().evaluate(make_ctx(spec, changed=("tests\\auth_locked_test.py",)))
-    assert result.status is RuleStatus.FAIL
-    assert result.findings == ("tests/auth_locked_test.py",)
-
-
-def test_locked_tests_can_be_explicitly_disabled() -> None:
-    """An empty pattern list is an explicit opt-out of locked-test protection."""
-    spec = make_spec().model_copy(update={"policy": Policy(locked_patterns=())})
-    ctx = make_ctx(spec, changed=("a.locked.test.py",))
-    assert LockedTestRule().evaluate(ctx).status is RuleStatus.PASS

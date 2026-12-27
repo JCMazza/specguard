@@ -12,6 +12,7 @@ from specguard.infrastructure.user_state import UserStateStore
 from specguard.services.approval_service import ApprovalService
 from specguard.services.spec_service import SpecService
 from tests.fake_runners import FakeChangeSet
+from tests.fakes import FakeLockedFiles
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -40,9 +41,12 @@ def disk_spec_service(root: Path) -> tuple[SpecService, UserStateStore]:
 
 
 def disk_approvals(root: Path) -> ApprovalService:
-    """Build an ApprovalService on the same repository and state store as disk_spec_service."""
+    """Build an ApprovalService on the same repository and state store as disk_spec_service.
+
+    The version control is a fake and no file is locked.
+    """
     store = UserStateStore(state_dir(), root)
-    return ApprovalService(FsSpecRepository(root), store, FakeChangeSet())
+    return ApprovalService(FsSpecRepository(root), store, FakeChangeSet(), FakeLockedFiles())
 
 
 @pytest.fixture(autouse=True)

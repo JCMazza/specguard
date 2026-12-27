@@ -4,8 +4,8 @@ from dataclasses import dataclass
 
 from specguard.domain.conventions import STATE_DIR
 from specguard.domain.exceptions import CommandExecutionError
-from specguard.domain.models import ApprovalRecord, LoadedSpec
-from specguard.domain.ports import SourceReaderPort
+from specguard.domain.models import ApprovalRecord, LoadedSpec, LockedFile
+from specguard.domain.ports import LockedFilesPort, SourceReaderPort
 from specguard.domain.spec_status import SpecStatus
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
@@ -27,12 +27,15 @@ class SpecReview:
             it is not, changes made before this task also count as the task's diff.
         legacy_approval_file: Whether the project still carries a 0.3 approval file,
             which no longer approves anything.
+        locked: The files matching the spec's locked patterns as they are now; approving
+            this review pins exactly these.
     """
 
     loaded: LoadedSpec
     approved: bool
     base_is_head: bool
     legacy_approval_file: bool
+    locked: tuple[LockedFile, ...]
 
 
 class ApprovalService:
@@ -42,7 +45,11 @@ class ApprovalService:
     """
 
     def __init__(
-        self, files: SourceReaderPort, store: ApprovalStorePort, changes: ChangeSetPort
+        self,
+        files: SourceReaderPort,
+        store: ApprovalStorePort,
+        changes: ChangeSetPort,
+        locked: LockedFilesPort,
     ) -> None:
         """Create the service.
 
@@ -50,10 +57,12 @@ class ApprovalService:
             files: Project files, to notice a legacy approval file.
             store: The user's approvals.
             changes: Resolves the spec's base and HEAD to commits.
+            locked: Takes the snapshot of the files a spec locks.
         """
         self._files = files
         self._store = store
         self._changes = changes
+        self._locked = locked
 
     def review(self, loaded: LoadedSpec) -> SpecReview:
         """Return what a person must see to judge loaded: its text and its standing."""
@@ -62,6 +71,7 @@ class ApprovalService:
             approved=is_approved(self._store, loaded),
             base_is_head=self._base_is_head(loaded.spec.base_ref),
             legacy_approval_file=self._files.read_file(LEGACY_APPROVAL_FILE) is not None,
+            locked=self._locked.snapshot(loaded.spec.policy.locked_patterns),
         )
 
     def status(self, loaded: LoadedSpec) -> SpecStatus:
@@ -69,14 +79,15 @@ class ApprovalService:
         return spec_status(loaded, approved=is_approved(self._store, loaded))
 
     def approve(self, review: SpecReview) -> None:
-        """Record that the user approved exactly the text that was reviewed.
+        """Record that the user approved exactly the text and locked files that were reviewed.
 
-        Taking the review (not re-reading the file) means an edit made between review
+        Taking the review (not re-reading the files) means an edit made between review
         and approval is never approved by accident. Approvals are kept per spec path,
         so approving one spec leaves every other approval in place.
         """
         loaded = review.loaded
-        self._store.approve(loaded.path, ApprovalRecord(fingerprint=loaded.fingerprint))
+        record = ApprovalRecord(fingerprint=loaded.fingerprint, locked=review.locked)
+        self._store.approve(loaded.path, record)
 
     def _base_is_head(self, base_ref: str) -> bool:
         """Return True only when base_ref and HEAD are known to name the same commit."""

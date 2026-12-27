@@ -5,7 +5,7 @@ and what they approved. These functions are the one place the two are combined.
 """
 
 from specguard.domain.exceptions import NoActiveSpecError
-from specguard.domain.models import LoadedSpec
+from specguard.domain.models import ApprovalRecord, LoadedSpec
 from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.state_ports import ApprovalStorePort
 
@@ -37,7 +37,16 @@ def load_active_spec(repo: SpecRepositoryPort, store: ApprovalStorePort) -> Load
     return repo.load_spec(path)
 
 
+def approval_of(store: ApprovalStorePort, loaded: LoadedSpec) -> ApprovalRecord | None:
+    """Return the approval recorded for this spec's path if it pins exactly this text.
+
+    An approval of an earlier text approves nothing, so it is not returned: what it
+    locked was chosen by a policy the spec may no longer have.
+    """
+    record = store.approval(loaded.path)
+    return record if record is not None and record.fingerprint == loaded.fingerprint else None
+
+
 def is_approved(store: ApprovalStorePort, loaded: LoadedSpec) -> bool:
     """Return True when the approval recorded for this spec's path pins exactly this text."""
-    record = store.approval(loaded.path)
-    return record is not None and record.fingerprint == loaded.fingerprint
+    return approval_of(store, loaded) is not None

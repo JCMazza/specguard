@@ -5,7 +5,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from specguard.domain.ports import VerificationRulePort
+from specguard.domain.ports import LockedFilesPort, VerificationRulePort
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.infrastructure.git_changes import GitChangeSet
 from specguard.infrastructure.repo_scanner import GitRepoScanner
@@ -24,6 +24,7 @@ from specguard.rules.touched_files_rule import TouchedFilesRule
 from specguard.services.approval_service import ApprovalService
 from specguard.services.assumption_service import AssumptionService
 from specguard.services.framing_service import FramingService
+from specguard.services.locked_snapshot import LockedSnapshotService
 from specguard.services.spec_service import SpecService
 from specguard.services.verifier_service import VerifierService
 
@@ -58,7 +59,7 @@ def state_dir() -> Path:
 
 
 def _rules(
-    repo: FsSpecRepository, runner: SubprocessRunner, timeout_s: float
+    repo: FsSpecRepository, runner: SubprocessRunner, locked: LockedFilesPort, timeout_s: float
 ) -> tuple[VerificationRulePort, ...]:
     """Return every gate in report order: cheap static gates first, commands last."""
     return (
@@ -68,7 +69,7 @@ def _rules(
         DiffBudgetRule(repo),
         TestsAddedRule(repo),
         AntiSlopRule(repo),
-        LockedTestRule(),
+        LockedTestRule(locked),
         InvariantCommandRule(runner, timeout_s),
     )
 
@@ -88,11 +89,13 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     repo = FsSpecRepository(resolved)
     store = UserStateStore(outside_project(state_dir(), resolved), resolved)
     runner = SubprocessRunner(resolved)
-    changes = GitChangeSet(runner)
+    changes, scanner = GitChangeSet(runner), GitRepoScanner(runner, resolved)
+    locked = LockedSnapshotService(scanner, repo)
+    rules = _rules(repo, runner, locked, invariant_timeout_s)
     return Services(
         spec=SpecService(repo, store, changes),
-        approval=ApprovalService(repo, store, changes),
+        approval=ApprovalService(repo, store, changes, locked),
         assumptions=AssumptionService(repo, store),
-        verifier=VerifierService(repo, store, changes, _rules(repo, runner, invariant_timeout_s)),
-        framing=FramingService(GitRepoScanner(runner, resolved), repo),
+        verifier=VerifierService(repo, store, changes, rules),
+        framing=FramingService(scanner, repo),
     )

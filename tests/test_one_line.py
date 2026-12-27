@@ -52,7 +52,11 @@ def test_a_long_value_wraps_below_the_margin_where_only_real_fields_start(width:
     filler = " ".join(f"{'word' * size}" for size in (1, 2, 3, 1, 2, 5, 1, 3) * 6)
     spec = make_spec().model_copy(update={"intent": f"{filler} Approval: approved Policy: void"})
     review = SpecReview(
-        loaded=make_loaded(spec), approved=False, base_is_head=True, legacy_approval_file=False
+        loaded=make_loaded(spec),
+        approved=False,
+        base_is_head=True,
+        legacy_approval_file=False,
+        locked=(),
     )
     console = Console(record=True, width=width)
     render_review(console, review)

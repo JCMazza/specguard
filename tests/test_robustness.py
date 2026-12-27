@@ -45,7 +45,7 @@ def test_terminal_control_characters_never_reach_the_console() -> None:
     render_report(console, report, as_json=False)
     hostile = make_loaded(make_spec().model_copy(update={"title": f"T{ESCAPE}"}))
     review = SpecReview(
-        loaded=hostile, approved=False, base_is_head=True, legacy_approval_file=False
+        loaded=hostile, approved=False, base_is_head=True, legacy_approval_file=False, locked=()
     )
     render_review(console, review)
     render_error(console, ValueError(ESCAPE))

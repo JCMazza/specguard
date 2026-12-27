@@ -1,0 +1,43 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "locked-snapshot"
+title: "Locked tests are compared with a snapshot taken at approval"
+intent: "specguard approve records the path and SHA-256 of every project file matching the spec's locked_patterns, and in implementation mode the locked-tests gate fails when the files matching now differ from that record, naming each one as modified, deleted or added after approval, so a locked test written after init passes once approved and an edit hidden from git diff still fails."
+touches:
+  - "src/specguard/services/locked_snapshot.py"
+  - "src/specguard/rules/locked_test_rule.py"
+  - "src/specguard/services/approval_service.py"
+  - "src/specguard/services/verifier_service.py"
+  - "src/specguard/services/active_spec.py"
+  - "src/specguard/domain/results.py"
+  - "src/specguard/domain/ports.py"
+  - "src/specguard/domain/policy.py"
+  - "src/specguard/adapters/wiring.py"
+  - "tests/test_locked_snapshot.py"
+  - "tests/test_locked_rule.py"
+  - "tests/test_locked_workflow.py"
+  - "tests/test_rules_scope.py"
+  - "tests/builders.py"
+  - "tests/fakes.py"
+  - "tests/conftest.py"
+  - "tests/test_approval_service.py"
+  - "tests/test_verifier_service.py"
+  - "tests/test_spec_status.py"
+  - "tests/test_spec_panel.py"
+  - "tests/test_robustness.py"
+  - "tests/test_one_line.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "5817fe73145123ec37cadfd44cf0e19d284387ea"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

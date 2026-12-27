@@ -2,7 +2,14 @@
 
 from collections.abc import Sequence
 
-from specguard.domain.models import AtomicSpec, Invariant, LoadedSpec, Mode
+from specguard.domain.models import (
+    ApprovalRecord,
+    AtomicSpec,
+    Invariant,
+    LoadedSpec,
+    LockedFile,
+    Mode,
+)
 from specguard.domain.results import FileChange, VerificationContext
 from specguard.services.spec_draft import SpecDraft
 
@@ -59,8 +66,14 @@ def make_ctx(
     diff: Sequence[FileChange] | None = None,
     *,
     approved: bool = True,
+    locked: Sequence[LockedFile] = (),
 ) -> VerificationContext:
-    """Build a verification context; `changed` paths become one-line edits unless diff is given."""
+    """Build a verification context; `changed` paths become one-line edits unless diff is given.
+
+    The spec is approved, with `locked` as the snapshot its approval recorded, unless
+    approved is False.
+    """
     loaded = make_loaded(spec, line_count)
     changes = tuple(diff) if diff is not None else edits(*changed)
-    return VerificationContext(loaded=loaded, diff=changes, mode=mode, approved=approved)
+    approval = ApprovalRecord(fingerprint=FINGERPRINT, locked=tuple(locked)) if approved else None
+    return VerificationContext(loaded=loaded, diff=changes, mode=mode, approval=approval)

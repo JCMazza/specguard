@@ -18,8 +18,9 @@ class Policy(FrozenModel):
         require_tests: Fail (rather than warn) when no test file gained lines.
         max_changed_files: Most files the change may touch, or None for no limit.
         max_diff_lines: Most added + deleted lines allowed, or None for no limit.
-        locked_patterns: fnmatch patterns (on file names) of locked acceptance tests;
-            an empty tuple explicitly disables locked-test protection.
+        locked_patterns: Case-sensitive fnmatch patterns of the files an approval locks.
+            A pattern containing '/' is matched against the project-relative path, any
+            other against the file name; an empty tuple locks nothing.
     """
 
     require_tests: bool = False
