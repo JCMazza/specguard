@@ -6,6 +6,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from specguard.adapters.wiring import ROOT_ENV
+from specguard.domain.models import Assumption
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from tests.cli_helpers import init_committed_spec
 from tests.conftest import git
@@ -79,8 +80,9 @@ def test_no_tool_result_reveals_a_fingerprint(project: Path) -> None:
 
 def test_log_assumption_persists(project: Path) -> None:
     """log_assumption attributes to the active spec and writes the durable log."""
-    assert call("log_assumption", {"text": "UTC everywhere"})["spec_id"] == "calc"
-    assert "UTC everywhere" in (project / ".specguard/assumptions.jsonl").read_text("utf-8")
+    stored = Assumption.model_validate(call("log_assumption", {"text": "UTC"})["assumption"])
+    assert (stored.spec_id, stored.text) == ("calc", "UTC")
+    assert stored.model_dump_json() in (project / ".specguard/assumptions.jsonl").read_text("utf-8")
 
 
 def test_verify_implementation_fail_then_pass(project: Path) -> None:

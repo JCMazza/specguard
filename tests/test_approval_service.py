@@ -29,8 +29,12 @@ def _service(
 ) -> ApprovalService:
     """Build the service over fakes: no approvals, files or locked files; COMMITS as history."""
     changes = FakeChangeSet(commits=COMMITS if commits is None else commits)
-    store, locked = store or FakeApprovalStore(), locked or FakeLockedFiles()
-    return ApprovalService(FakeRepository(files), store, changes, locked)
+    store, locked, repo = (
+        store or FakeApprovalStore(),
+        locked or FakeLockedFiles(),
+        FakeRepository(files),
+    )
+    return ApprovalService(repo, store, changes, locked, log=repo)
 
 
 @pytest.mark.parametrize(

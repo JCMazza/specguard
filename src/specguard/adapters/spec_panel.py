@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
+from specguard.adapters.assumption_summary import render_assumption_summary
 from specguard.adapters.one_line import command_line, exact, prose
 from specguard.domain.models import AtomicSpec, LockedFile
 from specguard.domain.policy import Policy
@@ -104,7 +105,7 @@ def _body(console: Console, lines: list[str]) -> Text:
 
 
 def render_review(console: Console, review: SpecReview, *, approval: str | None = None) -> None:
-    """Print the contract as a panel, then a note when a legacy approval file exists.
+    """Print the contract as a panel, then its logged assumptions and any legacy-file note.
 
     Args:
         console: Where to print.
@@ -114,5 +115,6 @@ def render_review(console: Console, review: SpecReview, *, approval: str | None 
     """
     body = _body(console, _lines(review, approval or _APPROVAL[review.approved]))
     console.print(Panel(body, title=Text(f"spec: {exact(review.loaded.spec.id)}")))
+    render_assumption_summary(console, review.logged.entries, review.logged.log_error)
     if review.legacy_approval_file:
         console.print(Text(LEGACY_NOTE))

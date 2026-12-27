@@ -1,5 +1,6 @@
 """Robustness at the edges: corrupt state, hostile text, CRLF files, missing metadata."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -11,18 +12,20 @@ from specguard.adapters.frame_formatter import render_frame
 from specguard.adapters.spec_panel import render_review
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.invariant import Invariant
-from specguard.domain.models import Mode
+from specguard.domain.models import Assumption, Mode
 from specguard.domain.report import VerificationReport
 from specguard.domain.results import RuleResult, RuleStatus
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.services.approval_service import SpecReview
 from specguard.services.framing_service import FramingService
+from specguard.services.spec_assumptions import SpecAssumptions
 from tests.builders import YAML_BASE, make_loaded, make_spec
 from tests.cli_helpers import init_committed_spec, run_cli
 from tests.fake_runners import FakeRepoScanner
 from tests.fakes import FakeRepository
 
 ESCAPE = "\x1b[2J\x1b]0;pwned\x07"
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
 SPEC = "id: crlf\ntitle: t\nintent: i\ntouches: [a.py]\n" + YAML_BASE
 
 
@@ -39,14 +42,19 @@ def test_corrupt_assumption_line_is_a_clean_error(git_repo: Path) -> None:
 
 
 def test_terminal_control_characters_never_reach_the_console() -> None:
-    """Escape sequences in findings, specs, errors and frames never reach the terminal raw."""
+    """Escape sequences in findings, specs, guesses, errors and frames never reach it raw."""
     console = Console(record=True, width=200)
     finding = RuleResult(rule_id="r", status=RuleStatus.FAIL, message=ESCAPE, findings=(ESCAPE,))
     report = VerificationReport(spec_id="d", mode=Mode.AUTHORING, results=(finding,))
     render_report(console, report, as_json=False)
     hostile = make_loaded(make_spec().model_copy(update={"title": f"T{ESCAPE}"}))
     review = SpecReview(
-        loaded=hostile, approved=False, base_is_head=True, legacy_approval_file=False, locked=()
+        loaded=hostile,
+        approved=False,
+        base_is_head=True,
+        legacy_approval_file=False,
+        locked=(),
+        logged=SpecAssumptions(entries=(Assumption(spec_id="d", text=ESCAPE, logged_at=NOW),)),
     )
     render_review(console, review)
     render_error(console, ValueError(ESCAPE))

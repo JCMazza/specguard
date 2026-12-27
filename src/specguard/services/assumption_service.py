@@ -7,6 +7,7 @@ from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.logged_text import MAX_ASSUMPTION_CHARS
 from specguard.domain.models import Assumption
 from specguard.domain.ports import SpecRepositoryPort
+from specguard.domain.spec_status import AssumptionReceipt
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.services.active_spec import load_active_spec
 
@@ -71,14 +72,14 @@ class AssumptionService:
         self._store = store
         self._clock = clock
 
-    def log(self, text: str) -> Assumption:
+    def log(self, text: str) -> AssumptionReceipt:
         """Record an assumption against the active spec.
 
         Args:
             text: The assumption; surrounding whitespace is stripped.
 
         Returns:
-            The stored assumption.
+            The stored assumption, and how many the spec has with it.
 
         Raises:
             SpecValidationError: The text is blank, longer than MAX_ASSUMPTION_CHARS or
@@ -89,7 +90,7 @@ class AssumptionService:
         spec_id = load_active_spec(self._repo, self._store).spec.id
         assumption = Assumption(spec_id=spec_id, text=cleaned, logged_at=self._clock())
         self._repo.append_assumption(assumption)
-        return assumption
+        return AssumptionReceipt(assumption=assumption, logged_for_spec=len(self.history(spec_id)))
 
     def for_active(self) -> tuple[Assumption, ...]:
         """Return assumptions logged against the active spec, oldest first."""

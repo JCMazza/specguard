@@ -1,7 +1,7 @@
-"""The assumptions block under a scorecard: how many, and the latest few on one line each.
+"""The assumptions block under a scorecard or a review panel: how many, and the latest few.
 
-It is a reminder beside something else, so it stays short. `specguard assumptions`
-prints every entry in full.
+It is a reminder beside something else, so it stays short and each entry takes one
+line. `specguard assumptions` prints every entry in full.
 """
 
 from collections.abc import Sequence

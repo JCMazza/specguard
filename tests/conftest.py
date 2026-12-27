@@ -45,8 +45,8 @@ def disk_approvals(root: Path) -> ApprovalService:
 
     The version control is a fake and no file is locked.
     """
-    store = UserStateStore(state_dir(), root)
-    return ApprovalService(FsSpecRepository(root), store, FakeChangeSet(), FakeLockedFiles())
+    repo, store = FsSpecRepository(root), UserStateStore(state_dir(), root)
+    return ApprovalService(repo, store, FakeChangeSet(), FakeLockedFiles(), log=repo)
 
 
 @pytest.fixture(autouse=True)

@@ -7,6 +7,7 @@ from specguard.adapters.spec_panel import LEGACY_NOTE, render_review
 from specguard.domain.models import AtomicSpec, Invariant
 from specguard.domain.policy import Policy
 from specguard.services.approval_service import SpecReview
+from specguard.services.spec_assumptions import SpecAssumptions
 from tests.builders import make_loaded, make_spec
 from tests.fake_runners import HEAD_SHA
 
@@ -17,7 +18,8 @@ STRICT = Policy(require_tests=True, strict_scope=True, max_changed_files=5, max_
 def _review(spec: AtomicSpec | None = None, *, approved: bool = False, **facts: bool) -> SpecReview:
     """Wrap a spec as a review: based on the current HEAD and without a legacy file by default."""
     standing = {"base_is_head": True, "legacy_approval_file": False, **facts}
-    return SpecReview(loaded=make_loaded(spec), approved=approved, locked=(), **standing)
+    loaded, nothing = make_loaded(spec), SpecAssumptions()
+    return SpecReview(loaded=loaded, approved=approved, locked=(), logged=nothing, **standing)
 
 
 def _governed_by(policy: Policy) -> SpecReview:
@@ -36,8 +38,8 @@ def test_the_panel_shows_everything_an_approval_covers() -> None:
     """Id, title, file, base, status, intent, files, commands as they run, and the policy."""
     spec = make_spec(("src/app.py", "tests/test_app.py"), (CHECK,))
     lines = _printed(_review(spec))
-    assert "spec: demo" in lines[0]
-    assert lines[1:-1] == [
+    assert ("spec: demo" in lines[0], lines[-1]) == (True, "No assumptions logged.")
+    assert lines[1:-2] == [
         "Title: Demo",
         "File: specs/demo.spec.yaml (10 lines)",
         f"Base: {HEAD_SHA} (current HEAD)",
@@ -72,8 +74,8 @@ def test_values_that_switch_a_gate_off_are_labelled_and_strict_ones_are_not() ->
     disabled = _printed(_governed_by(Policy(locked_patterns=())))
     strict = _printed(_governed_by(STRICT))
     assert "  locked_patterns: []  (locked-test gate disabled)" in disabled
-    assert strict[-8:-5] == ["Policy:", "  require_tests: true", "  strict_scope: true"]
-    assert [line for line in strict[-7:-2] if line.endswith(")")] == []
+    assert strict[-9:-6] == ["Policy:", "  require_tests: true", "  strict_scope: true"]
+    assert [line for line in strict[-8:-3] if line.endswith(")")] == []
 
 
 def test_no_value_can_forge_a_line_of_the_panel() -> None:

@@ -5,6 +5,7 @@ from rich.console import Console
 from specguard.adapters.spec_panel import render_review
 from specguard.domain.models import LockedFile
 from specguard.services.approval_service import SpecReview
+from specguard.services.spec_assumptions import SpecAssumptions
 from tests.builders import make_loaded
 
 
@@ -16,10 +17,11 @@ def _panel(*paths: str) -> list[str]:
         base_is_head=True,
         legacy_approval_file=False,
         locked=tuple(LockedFile(path=path, sha256="0") for path in paths),
+        logged=SpecAssumptions(),
     )
     console = Console(record=True, width=200)
     render_review(console, review)
-    printed = console.export_text().splitlines()[1:-1]
+    printed = console.export_text().splitlines()[1:-2]
     return [line.removeprefix("│ ").rstrip(" │") for line in printed]
 
 

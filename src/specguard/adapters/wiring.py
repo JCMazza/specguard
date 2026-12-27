@@ -94,7 +94,7 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     rules = _rules(repo, runner, locked, invariant_timeout_s)
     return Services(
         spec=SpecService(repo, store, changes),
-        approval=ApprovalService(repo, store, changes, locked),
+        approval=ApprovalService(repo, store, changes, locked, log=repo),
         assumptions=AssumptionService(repo, store),
         verifier=VerifierService(repo, store, changes, rules),
         framing=FramingService(scanner, repo),

@@ -26,7 +26,7 @@ def _service(active: bool = True) -> tuple[AssumptionService, FakeRepository]:
 def test_log_strips_stamps_and_persists() -> None:
     """Text is trimmed, stamped with the injected clock and attributed to the active spec."""
     service, repo = _service()
-    assumption = service.log("  Emails are case-insensitive.  ")
+    assumption = service.log("  Emails are case-insensitive.  ").assumption
     assert assumption.text == "Emails are case-insensitive."
     assert (assumption.spec_id, assumption.logged_at) == ("demo", FIXED)
     assert repo.logged == [assumption]
@@ -45,7 +45,7 @@ def test_log_rejects_a_text_over_the_limit_and_says_what_the_limit_is() -> None:
     """Surrounding whitespace does not count; one character more is refused and not stored."""
     service, repo = _service()
     longest = "x" * MAX_ASSUMPTION_CHARS
-    assert service.log(f"  {longest}\n").text == longest
+    assert service.log(f"  {longest}\n").assumption.text == longest
     with pytest.raises(SpecValidationError) as refused:
         service.log(longest + "y")
     assert str(refused.value) == (
@@ -73,7 +73,7 @@ def test_log_requires_active_spec() -> None:
 def test_history_and_for_active_filter_by_spec() -> None:
     """history() lists everything or one spec; for_active() scopes to the active spec."""
     service, repo = _service()
-    first = service.log("a")
+    first = service.log("a").assumption
     other = first.model_copy(update={"spec_id": "other"})
     repo.append_assumption(other)
     assert service.history() == (first, other)
@@ -93,7 +93,15 @@ def test_listings_are_ordered_by_timestamp_whatever_the_order_in_the_log() -> No
     assert service.history() == service.for_active() == (early, late, tied)
 
 
+def test_log_answers_with_the_count_for_its_own_spec() -> None:
+    """Entries logged against other specs do not count towards the active one."""
+    service, repo = _service()
+    repo.append_assumption(Assumption(spec_id="other", text="not mine", logged_at=FIXED))
+    counts = [service.log(text).logged_for_spec for text in ("first", "second")]
+    assert counts == [1, 2]
+
+
 def test_default_clock_is_timezone_aware() -> None:
     """The production clock returns aware UTC timestamps."""
     assert utc_now().tzinfo is UTC
-    assert AssumptionService(*active_fakes(make_loaded())).log("a").logged_at.tzinfo
+    assert AssumptionService(*active_fakes(make_loaded())).log("a").assumption.logged_at.tzinfo
