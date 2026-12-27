@@ -4,14 +4,19 @@ import re
 
 from specguard.rules.slop_detectors import MARKER
 
-_INLINE_CODE = re.compile(r"`[^`\n]*`")
-# CommonMark fence: up to 3 spaces of indent, then 3+ backticks or 3+ tildes.
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+# A code span opens and closes with backtick runs of equal length, so ``a ` b`` is one span.
+_INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
+# A fence is 3+ backticks or tildes. A backtick fence has no backtick after the run, which
+# tells it from a paragraph that opens with an inline ```code``` span. Fences nested in
+# list items or block quotes are indented or prefixed with '>', so that prefix is accepted
+# everywhere: a fence line inside an indented code block is then read as a fence too, and
+# if nothing closes it the lines stay prose, the strict side of the mistake.
+_FENCE = re.compile(r"^[ \t>]*(`{3,}(?=[^`]*$)|~{3,})")
 
 
 def _closes(line: str, fence: str) -> bool:
     """Return True if line closes fence: same character, at least as long, nothing else."""
-    stripped = line.strip()
+    stripped = line.lstrip(" \t>").strip()
     return len(stripped) >= len(fence) and set(stripped) == {fence[0]}
 
 

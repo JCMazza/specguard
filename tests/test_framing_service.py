@@ -25,7 +25,7 @@ def _service(files: dict[str, str]) -> tuple[FramingService, FakeRepoScanner]:
 
 
 def test_frame_grounds_idea_in_ranked_candidates() -> None:
-    """Path and symbol evidence rank the owning files; noise and spec contracts are excluded."""
+    """Path and symbol evidence rank the owning files; weak matches and specs are left out."""
     frame = _service(FILES)[0].frame(f"  {IDEA}  ")
     assert frame.raw_idea == IDEA
     assert frame.slug == "race-condition-user-interrupts-voice"
@@ -33,7 +33,6 @@ def test_frame_grounds_idea_in_ranked_candidates() -> None:
     assert [(c.path, c.score) for c in frame.candidates] == [
         ("src/voice/stream.py", 12),
         ("src/cart/update.py", 8),
-        ("docs/voice-guide.md", 3),
     ]
     assert frame.candidates[0].matched_terms == ("interrupts", "voice", "stream")
 
@@ -48,7 +47,7 @@ def test_frame_builds_three_question_triage_and_stop_instruction() -> None:
         "Verification gate",
     ]
     assert all(len(q.options) == 3 for q in frame.triage_template)
-    assert frame.triage_template[0].options[1].startswith("All 3 candidates: src/voice")
+    assert frame.triage_template[0].options[1].startswith("All 2 candidates: src/voice")
     assert (
         "tests/test_race_condition_user_interrupts_voice.py" in frame.triage_template[2].options[0]
     )
@@ -95,13 +94,15 @@ def test_frame_reads_sources_within_budget_by_path_strength() -> None:
     assert [c.path for c in full.frame("cart total").candidates] == ["a/helpers.py", "z/cart.py"]
 
 
-def test_frame_scores_oversized_sources_by_path_only() -> None:
-    """Huge (generated) sources are never read; their paths still count."""
-    files = {"gen/cart_pb2.py": "def cart_total(): ...\n" + "#" * 600_000}
-    frame = FramingService(FakeRepoScanner(tuple(files)), FakeRepository(files=files)).frame(
-        "cart total"
-    )
-    assert [(c.path, c.matched_terms) for c in frame.candidates] == [("gen/cart_pb2.py", ("cart",))]
+def test_frame_scores_oversized_sources_and_prose_by_path_only() -> None:
+    """Huge (generated) sources and non-code files are never scanned; their paths still count."""
+    declaration = "def cart_total(): ...\n"
+    files = {"docs/cart.md": declaration, "gen/cart_pb2.py": declaration + "#" * 600_000}
+    frame = _service(files)[0].frame("cart total")
+    assert [(c.path, c.matched_terms) for c in frame.candidates] == [
+        ("docs/cart.md", ("cart",)),
+        ("gen/cart_pb2.py", ("cart",)),
+    ]
 
 
 @pytest.mark.parametrize(("idea", "limit"), [("", 5), ("   ", 5), (IDEA, 0)])

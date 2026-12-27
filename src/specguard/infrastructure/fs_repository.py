@@ -51,8 +51,9 @@ class FsSpecRepository:
         spec = parse_spec(text, Path(rel).suffix, rel)
         logger.debug("Loaded spec %s from %s", spec.id, rel)
         fingerprint = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        lines, chars = len(text.splitlines()), len(text)
         return LoadedSpec(
-            spec=spec, path=rel, line_count=len(text.splitlines()), fingerprint=fingerprint
+            spec=spec, path=rel, line_count=lines, char_count=chars, fingerprint=fingerprint
         )
 
     def save_spec(self, spec_id: str, content: str) -> str:
@@ -95,6 +96,10 @@ class FsSpecRepository:
     def read_source(self, rel_path: str, max_bytes: int) -> str | None:
         """Read a file of at most max_bytes, or None (see SourceReaderPort)."""
         return self._files.read(rel_path, max_bytes)
+
+    def is_file(self, rel_path: str) -> bool:
+        """Return True when rel_path names a file in the project (see SourceReaderPort)."""
+        return self._files.is_file(rel_path)
 
     def append_assumption(self, assumption: Assumption) -> None:
         """Append to .specguard/assumptions.jsonl."""

@@ -60,8 +60,22 @@ def test_read_source_checks_size_before_reading(tmp_path: Path) -> None:
     assert repo.read_source("ok.py", 100) == "x" * 100
 
 
+def test_is_file_tells_a_missing_file_from_an_unreadable_one(tmp_path: Path) -> None:
+    """A path that stays inside the root and names a file is one, readable or not."""
+    root = tmp_path / "project"
+    (root / "dir").mkdir(parents=True)
+    (root / "bin.dat").write_bytes(b"\xff\xfe\x00")
+    (tmp_path / "outside.txt").write_text("secret", encoding="utf-8")
+    repo = FsSpecRepository(root)
+    assert [repo.is_file(path) for path in ("bin.dat", "dir/../bin.dat")] == [True, True]
+    assert repo.read_file("bin.dat") is None
+    outside = ("../outside.txt", "dir/../../outside.txt", str(tmp_path / "outside.txt"))
+    absent = ("missing.py", "dir", "", "nul\0.py", *outside)
+    assert [repo.is_file(path) for path in absent] == [False] * 7
+
+
 def test_symlinks_out_of_the_root_are_refused(tmp_path: Path) -> None:
-    """A symlinked file or directory pointing outside the project reads as unavailable."""
+    """A link pointing outside the project is never read, yet a file behind it is known to exist."""
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "secret.py").write_text("token = 1\n", encoding="utf-8")
@@ -70,6 +84,7 @@ def test_symlinks_out_of_the_root_are_refused(tmp_path: Path) -> None:
     try:
         (root / "pkg" / "link.py").symlink_to(outside / "secret.py")
         (root / "linked_dir").symlink_to(outside, target_is_directory=True)
+        (root / "pkg" / "dangling.py").symlink_to(outside / "missing.py")
     except OSError:  # Windows without the symlink privilege
         pytest.skip(
             "this account cannot create symlinks (on Windows, enable Developer Mode); "
@@ -78,3 +93,5 @@ def test_symlinks_out_of_the_root_are_refused(tmp_path: Path) -> None:
     repo = FsSpecRepository(root)
     assert repo.read_file("pkg/link.py") is None
     assert repo.read_file("linked_dir/secret.py") is None
+    links = ("pkg/link.py", "linked_dir/secret.py", "pkg/dangling.py", "linked_dir")
+    assert [repo.is_file(path) for path in links] == [True, True, False, False]
