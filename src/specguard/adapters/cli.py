@@ -29,8 +29,8 @@ from specguard.adapters.signals import cli_signals
 from specguard.domain.models import Mode
 
 MODE_HELP = (
-    "In authoring mode locked tests may be edited and an unapproved spec only warns; "
-    "in implementation mode both fail."
+    "In authoring mode locked tests may be edited; in implementation mode that fails. An "
+    "unapproved spec fails in both: its commands are not run."
 )
 
 app = typer.Typer(

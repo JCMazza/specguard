@@ -5,11 +5,12 @@ import hashlib
 import pytest
 
 from specguard.domain.models import LockedFile
+from specguard.domain.policy import DEFAULT_LOCKED_PATTERNS
 from specguard.services.locked_snapshot import LockedSnapshotService
 from tests.fake_runners import FakeRepoScanner
 from tests.fakes import FakeRepository
 
-DEFAULT = "*.locked.test.*"
+DEFAULT, GO = DEFAULT_LOCKED_PATTERNS
 
 
 def _sha(text: str) -> str:
@@ -42,6 +43,8 @@ def test_every_matching_file_is_pinned_by_its_content_sorted_by_path() -> None:
     ("pattern", "path", "locked"),
     [
         (DEFAULT, "deep/dir/login.locked.test.py", True),
+        (GO, "pkg/login_locked_test.go", True),
+        (GO, "pkg/login_locked_test.go.md", False),
         (DEFAULT, "x.locked.test.d/impl.py", False),
         (DEFAULT, "tests/Login.Locked.Test.py", False),
         ("*.Locked.Test.*", "tests/Login.Locked.Test.py", True),

@@ -106,6 +106,7 @@ def test_init_writes_the_stored_spelling_and_every_gate_reads_it() -> None:
     assert '  - "src/app.py"' in render_spec_yaml(spec, 50).splitlines()
     reader = FakeRepository(files={"src/app.py": "x = 1\n"})
     assert AntiSlopRule(reader).evaluate(make_ctx(spec)).message == (
-        "No slop detected in 1 file(s): looked for marker words such as TODO, "
+        "No slop detected in 1 declared file(s), the only ones read: "
+        "looked for marker words such as TODO, "
         "stub bodies in Python."
     )

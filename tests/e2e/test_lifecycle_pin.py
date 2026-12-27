@@ -93,7 +93,7 @@ def test_warnings_alone_pass_unless_strict_is_asked_for(passing: dict[bool, Pass
     project = passing[False].restored()
     write(project, {"README.md": "# calc\n\nMore.\n"})
     plain = specguard(project, "check")
-    assert (plain.code, plain.out.splitlines()[-1]) == (PASSED, WARNED)
+    assert (plain.code, plain.out.splitlines()[-2]) == (PASSED, WARNED)
     (relaxed_code, relaxed), (strict_code, strict) = check(project), check(project, "--strict")
     assert (relaxed_code, relaxed.strict, relaxed.passed) == (PASSED, False, True)
     assert (strict_code, strict.strict, strict.passed) == (FAILED, True, False)

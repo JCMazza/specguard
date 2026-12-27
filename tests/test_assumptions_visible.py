@@ -36,10 +36,10 @@ def test_check_lists_the_assumptions_right_above_an_unchanged_verdict(project: P
     assert run_cli(project, "assumptions", "--add", "Ints only [not floats]")[0] == 0
     assert _check(project) == (
         code,
-        [*silent[:-2], "Assumptions logged (1):", "  - Ints only [not floats]", silent[-1]],
+        [*silent[:-3], "Assumptions logged (1):", "  - Ints only [not floats]", *silent[-2:]],
     )
-    assert (code, silent[-2]) == (0, "No assumptions logged.")
-    assert silent[-1].startswith("VERDICT: PASS")
+    assert (code, silent[-3]) == (0, "No assumptions logged.")
+    assert silent[-2].startswith("VERDICT: PASS")
 
 
 def test_json_and_the_mcp_result_carry_every_assumption_in_full(project: Path) -> None:
@@ -60,8 +60,8 @@ def test_a_corrupt_log_is_named_on_the_scorecard_and_changes_no_verdict(project:
     (project / ".specguard").mkdir()
     (project / LOG).write_bytes(CONFLICTED)
     corrupt_code, corrupt = _check(project)
-    assert (corrupt_code, corrupt[-1], corrupt[:-2]) == (code, clean[-1], clean[:-2])
-    assert corrupt[-2].startswith(f"Assumptions not shown: {CORRUPT}. Fix or remove that line;")
+    assert (corrupt_code, corrupt[-2:], corrupt[:-3]) == (code, clean[-2:], clean[:-3])
+    assert corrupt[-3].startswith(f"Assumptions not shown: {CORRUPT}. Fix or remove that line;")
     report = json.loads(run_cli(project, "check", "--json")[1])
     assert (report["passed"], report["assumptions"]) == (True, [])
     assert report["assumption_log_error"].startswith(CORRUPT)
@@ -75,5 +75,5 @@ def test_a_directory_in_place_of_the_log_is_one_line_and_stops_no_check(project:
         code, out = run_cli(project, *arguments)
         assert (code, UNREADABLE in out, "Traceback" in out) == (2, True, False)
     code, lines = _check(project)
-    assert (code, lines[-1].startswith("VERDICT: PASS")) == (0, True)
-    assert lines[-2].startswith(f"Assumptions not shown: {UNREADABLE}")
+    assert (code, lines[-2].startswith("VERDICT: PASS")) == (0, True)
+    assert lines[-3].startswith(f"Assumptions not shown: {UNREADABLE}")

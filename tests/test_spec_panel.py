@@ -58,7 +58,7 @@ def test_the_panel_shows_everything_an_approval_covers() -> None:
         "  strict_scope: false  (changes outside touches only warn)",
         "  max_changed_files: null  (no limit on changed files)",
         "  max_diff_lines: null  (no limit on changed lines)",
-        '  locked_patterns: ["*.locked.test.*"]',
+        '  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]',
         "Locked files (0): no file matches locked_patterns",
     ]
 
@@ -76,7 +76,7 @@ def test_limits_that_are_set_carry_no_remark() -> None:
     strict = _printed(_governed_by(STRICT))
     assert strict[-9:-6] == ["Policy:", "  require_tests: true", "  strict_scope: true"]
     assert strict[-6:-4] == ["  max_changed_files: 5", "  max_diff_lines: 100"]
-    assert strict[-4] == '  locked_patterns: ["*.locked.test.*"]'
+    assert strict[-4] == '  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]'
 
 
 def test_no_value_can_forge_a_line_of_the_panel() -> None:

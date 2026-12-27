@@ -1,0 +1,47 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "wording-for-the-reader"
+title: "Gate and approval texts say what the reader needs to know"
+intent: |-
+  The person who reads specguard output is told what they need next, and no more than is true.
+  approve speaks to the person who approved: tell the agent, then run the check. A passing implementation check says, on screen and in JSON, that no gate judges whether the change does what the intent says.
+  anti-slop says that it read the declared files only; tests-added passes for a change that is documentation alone unless tests are required; touched-files says what a sub-directory root leaves out; a module missing from specguard's own Python gets the reason.
+touches:
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/adapters/formatters.py"
+  - "src/specguard/adapters/wiring.py"
+  - "src/specguard/domain/report.py"
+  - "src/specguard/infrastructure/own_interpreter.py"
+  - "src/specguard/rules/anti_slop_rule.py"
+  - "src/specguard/rules/nested_root.py"
+  - "src/specguard/rules/tests_added_rule.py"
+  - "tests/e2e/test_happy_path.py"
+  - "tests/e2e/test_lifecycle_pin.py"
+  - "tests/test_anti_slop_files.py"
+  - "tests/test_approve_flow.py"
+  - "tests/test_assumption_summary.py"
+  - "tests/test_assumptions_visible.py"
+  - "tests/test_nested_root.py"
+  - "tests/test_not_judged.py"
+  - "tests/test_own_interpreter.py"
+  - "tests/test_rules_quality.py"
+  - "tests/test_strict_verdict.py"
+  - "tests/test_touch_path.py"
+  - "tests/test_untested_documentation.py"
+  - "tests/test_verdict.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "488066ffc5bc6f5b262de8061f0862b811d3d875"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

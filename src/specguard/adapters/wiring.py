@@ -5,6 +5,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from specguard.adapters.gate_wiring import check_commands, gate_set
 from specguard.adapters.root_check import existing_root, working_directory
 from specguard.infrastructure.environment import child_environment
 from specguard.infrastructure.fs_repository import FsSpecRepository
@@ -15,12 +16,10 @@ from specguard.infrastructure.state_location import state_home
 from specguard.infrastructure.state_placement import ROOT_ENV, outside_project
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from specguard.infrastructure.user_state import UserStateStore
-from specguard.rules.gates import file_gates
-from specguard.rules.invariant_cmd_rule import DEFAULT_TIMEOUT_S, InvariantCommandRule
+from specguard.rules.invariant_cmd_rule import DEFAULT_TIMEOUT_S
 from specguard.services.approval_service import ApprovalService
 from specguard.services.assumption_service import AssumptionService
 from specguard.services.framing_service import FramingService
-from specguard.services.gate_set import GateSet
 from specguard.services.locked_snapshot import LockedSnapshotService
 from specguard.services.placement_service import PlacementService
 from specguard.services.spec_service import SpecService
@@ -94,14 +93,14 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     store = UserStateStore(outside_project(state_dir(), resolved), resolved)
     git, runner = _runners(resolved)
     changes, scanner = GitChangeSet(git, resolved), GitRepoScanner(git, resolved)
-    locked = LockedSnapshotService(scanner, repo)
-    commands = InvariantCommandRule(runner, invariant_timeout_s)
-    gates = GateSet(locked, commands, file_gates(repo, GitBaseReader(git), locked))
+    locked, placement = LockedSnapshotService(scanner, repo), PlacementService(repo)
+    commands, nested = check_commands(runner, invariant_timeout_s), placement.nested_root()
+    gates = gate_set(commands, repo, GitBaseReader(git), locked, nested=nested is not None)
     return Services(
         spec=SpecService(repo, store, changes),
         approval=ApprovalService(repo, store, changes, locked, log=repo),
         assumptions=AssumptionService(repo, store),
         verifier=VerifierService(repo, store, changes, gates),
         framing=FramingService(scanner, repo),
-        placement=PlacementService(repo),
+        placement=placement,
     )

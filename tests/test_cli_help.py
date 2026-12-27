@@ -80,7 +80,8 @@ def test_every_option_and_argument_is_explained() -> None:
     """No row of any help listing is a bare name; the three that were now say what they mean."""
     rows = _rows()
     assert [name for name, row in rows.items() if not row.help.strip()] == []
-    assert "locked tests may be edited" in rows["check --mode"].help
+    mode = rows["check --mode"].help
+    assert ("locked tests may be edited" in mode, "spec fails in both" in mode) == (True, True)
     assert "repeat" in rows["init --touch"].help
     assert "path inside the project" in rows["use spec_path"].help
 

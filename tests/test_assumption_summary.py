@@ -8,7 +8,7 @@ from rich.console import Console
 from specguard.adapters.assumption_summary import render_assumption_summary
 from specguard.adapters.formatters import render_report
 from specguard.domain.models import Assumption, Mode
-from specguard.domain.report import VerificationReport
+from specguard.domain.report import NOT_JUDGED, VerificationReport
 from specguard.domain.results import RuleResult, RuleStatus
 
 NOON = datetime(2026, 1, 1, 12, tzinfo=UTC)
@@ -94,12 +94,13 @@ def test_a_log_that_cannot_be_read_is_named_in_place_of_the_list() -> None:
 def test_the_scorecard_prints_the_block_between_the_gates_and_the_verdict(
     texts: tuple[str, ...], block: list[str]
 ) -> None:
-    """The verdict stays the last line; the assumptions sit right above it."""
+    """The assumptions sit right above the verdict, which only its own limit follows."""
     report = VerificationReport(
         spec_id="demo", mode=Mode.IMPLEMENTATION, results=(GATE,), assumptions=_notes(*texts)
     )
     console = Console(record=True, width=200)
     render_report(console, report, as_json=False)
     lines = [line.rstrip() for line in console.export_text().splitlines()]
-    assert lines[-len(block) - 2].startswith("└")
-    assert lines[-len(block) - 1 :] == [*block, "VERDICT: PASS - all 1 gates passed"]
+    ending = [*block, "VERDICT: PASS - all 1 gates passed", NOT_JUDGED]
+    assert lines[-len(ending) - 1].startswith("└")
+    assert lines[-len(ending) :] == ending

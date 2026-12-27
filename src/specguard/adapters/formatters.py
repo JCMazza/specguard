@@ -6,7 +6,6 @@ contents or assumptions is printed literally instead of parsed as Rich markup.
 
 import json
 import unicodedata
-from collections import Counter
 from collections.abc import Sequence
 
 from pydantic import BaseModel
@@ -15,6 +14,7 @@ from rich.table import Table
 from rich.text import Text
 
 from specguard.adapters.assumption_summary import render_assumption_summary
+from specguard.adapters.verdict_line import verdict_line
 from specguard.domain.models import Assumption
 from specguard.domain.report import VerificationReport
 from specguard.domain.results import RuleStatus
@@ -51,34 +51,10 @@ _STATUS: dict[RuleStatus, tuple[str, str]] = {
     RuleStatus.WARN: ("WARN", "bold yellow"),
     RuleStatus.FAIL: ("FAIL", "bold red"),
 }
-# The verdict line, keyed by the worst status any gate reported. `count` is the number of
-# gates with that status, `total` the number of gates that ran, `gates` what failed the run.
-_VERDICT: dict[RuleStatus, tuple[str, str]] = {
-    RuleStatus.PASS: ("PASS - all {total} gates passed", "bold green"),
-    RuleStatus.WARN: ("PASS with {count} warning(s) - no gate failed; review them", "bold yellow"),
-    RuleStatus.FAIL: ("FAIL - {count} gate(s) failed", "bold red"),
-}
-# A strict run fails on a warning although no gate failed, so its verdict has to say why.
-_STRICT_VERDICT = _VERDICT | {
-    RuleStatus.WARN: (
-        "FAIL - {count} warning(s), which --strict does not allow: {gates}",
-        "bold red",
-    ),
-}
-
-
-def _verdict(report: VerificationReport) -> Text:
-    """Word the verdict after the worst gate: a failure outranks a warning, a warning a pass."""
-    counts = Counter(result.status for result in report.results)
-    worst = next((s for s in (RuleStatus.FAIL, RuleStatus.WARN) if counts[s]), RuleStatus.PASS)
-    wording, style = (_STRICT_VERDICT if report.strict else _VERDICT)[worst]
-    failed = ", ".join(report.failed_by)
-    line = wording.format(count=counts[worst], total=len(report.results), gates=failed)
-    return Text(f"VERDICT: {line}", style=style)
 
 
 def render_report(console: Console, report: VerificationReport, *, as_json: bool) -> None:
-    """Print the gate table, the spec's assumptions and the verdict, or the report as JSON."""
+    """Print the gate table, the assumptions, the verdict and its limit, or the report as JSON."""
     if as_json:
         render_json(console, report)
         return
@@ -91,7 +67,9 @@ def render_report(console: Console, report: VerificationReport, *, as_json: bool
         table.add_row(plain(result.rule_id), Text(label, style=style), plain(details))
     console.print(table)
     render_assumption_summary(console, report.assumptions, report.assumption_log_error)
-    console.print(_verdict(report))
+    console.print(verdict_line(report))
+    if report.not_judged:
+        console.print(report.not_judged)
 
 
 def render_assumptions(console: Console, assumptions: Sequence[Assumption]) -> None:

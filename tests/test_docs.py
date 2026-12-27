@@ -12,6 +12,7 @@ from specguard.adapters.cli_support import EXIT_DECLINED, EXIT_ERROR, EXIT_FAILE
 from specguard.adapters.wiring import build_services
 from specguard.domain.models import Mode
 from specguard.domain.policy import Policy
+from specguard.infrastructure.run_marker import RUN_ID_VAR
 from tests.cli_helpers import init_committed_spec
 from tests.mcp_helpers import read_manual
 
@@ -97,10 +98,14 @@ def test_every_gate_policy_field_and_exit_code_has_a_row(git_repo: Path) -> None
 
 
 def test_the_environment_variables_are_the_ones_the_code_reads() -> None:
-    """The reference documents each SPECGUARD_ variable in the source, and no other."""
+    """The reference documents each SPECGUARD_ variable a user may set, and no unknown one.
+
+    specguard itself sets RUN_ID_VAR, on the commands it runs, so a row for it is optional.
+    """
     sources = (path.read_text(encoding="utf-8") for path in (ROOT / "src").rglob("*.py"))
     read = {name for source in sources for name in re.findall(r'"(SPECGUARD_\w+)"', source)}
-    assert set(re.findall(r"^\| `(SPECGUARD_\w+)`", REFERENCE, re.MULTILINE)) == read
+    documented = set(re.findall(r"^\| `(SPECGUARD_\w+)`", REFERENCE, re.MULTILINE))
+    assert documented | {RUN_ID_VAR} == read
 
 
 @pytest.mark.parametrize("page", PAGES, ids=_name)

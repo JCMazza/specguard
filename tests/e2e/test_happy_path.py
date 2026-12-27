@@ -16,6 +16,7 @@ from tests.e2e.verdict import FAILED, GATES, PASSED, UNAPPROVED, check
 # files are untouched, and that no test grew is only a warning.
 PROPOSED = UNAPPROVED | {"touched-files": "fail", "tests-added": "warn"}
 NO_ACTIVE_SPEC = "No active spec"
+NOT_JUDGED = "No gate judges whether the change does what the intent says: review the diff."
 
 
 async def _propose(agent: Agent, project: Sandbox) -> None:
@@ -56,9 +57,9 @@ async def _deliver(agent: Agent, project: Sandbox) -> None:
 async def _close(agent: Agent, project: Sandbox) -> None:
     """The person reads the verdict and closes the spec; nothing is active afterwards."""
     scorecard = specguard(project, "check")
-    assert (scorecard.code, scorecard.out.splitlines()[-1]) == (
+    assert (scorecard.code, scorecard.out.splitlines()[-2:]) == (
         PASSED,
-        "VERDICT: PASS - all 8 gates passed",
+        ["VERDICT: PASS - all 8 gates passed", NOT_JUDGED],
     )
     closed = specguard(project, "done")
     assert (closed.code, closed.out) == (0, f"Closed {SPEC_ID}.\n")

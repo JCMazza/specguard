@@ -34,7 +34,7 @@ def test_the_locked_files_are_counted_and_named_after_the_policy_that_chose_them
     """The line closes the panel, right below the locked_patterns it follows from."""
     lines = _panel("a.locked.test.py", "tests/b.locked.test.ts")
     assert lines[-2:] == [
-        '  locked_patterns: ["*.locked.test.*"]',
+        '  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]',
         "Locked files (2): a.locked.test.py, tests/b.locked.test.ts",
     ]
 

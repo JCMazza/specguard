@@ -11,6 +11,7 @@ from specguard.rules.locked_test_rule import DIFFERS
 from tests.cli_helpers import INTENT, run_as_person, run_cli
 
 INIT = ("init", "calc", "-t", "calc.py", *INTENT, "--check-cmd", "git --version")
+DEFAULTS = '["*.locked.test.*", "*_locked_test.go"]'
 PATTERNS = '["*.locked.test.*", "conftest.py"]'
 GOLDEN, LATIN = "tests/golden.locked.test.bin", "tests/calc.locked.test.py"
 HARNESS = "tests/conftest.py"
@@ -22,7 +23,7 @@ def _approved(root: Path) -> str:
     assert run_cli(root, *INIT)[0] == 0
     spec = root / "specs" / "calc.spec.yaml"
     text = spec.read_text(encoding="utf-8")
-    spec.write_text(text.replace('["*.locked.test.*"]', PATTERNS), encoding="utf-8")
+    spec.write_text(text.replace(DEFAULTS, PATTERNS), encoding="utf-8")
     (root / "tests").mkdir()
     (root / GOLDEN).write_bytes(b"\x00\x01\xff")
     (root / LATIN).write_bytes(b"# caf\xe9\nassert add(1, 2) == 3\n")

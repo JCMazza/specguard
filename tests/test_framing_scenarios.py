@@ -61,15 +61,15 @@ def test_the_owning_module_outranks_its_descriptive_tests() -> None:
     assert _ranking(frame) == [("src/process_tree.py", 10), ("tests/test_process_tree.py", 6)]
 
 
-def test_a_weak_match_is_not_offered_as_scope() -> None:
-    """One shared word in a symbol is not enough to list a file next to the real owner."""
+def test_a_weak_match_is_listed_after_the_owner_and_kept_out_of_the_options() -> None:
+    """One shared word in a symbol ranks a file last; no option locks it in unasked."""
     files = {
         "src/rules/anti_slop_rule.py": "class AntiSlopRule: ...\n",
         "src/git_changes.py": "def flagged_paths(): ...\n",
     }
     frame = _frame(files, "anti-slop should flag stub bodies")
-    assert _ranking(frame) == [("src/rules/anti_slop_rule.py", 10)]
-    assert frame.triage_template[0].options[1].endswith("plus a new focused test file")
+    assert _ranking(frame) == [("src/rules/anti_slop_rule.py", 10), ("src/git_changes.py", 2)]
+    assert "git_changes" not in " ".join(frame.triage_template[0].options)
 
 
 def test_typescript_hooks_and_kotlin_functions_are_symbols() -> None:
@@ -88,7 +88,6 @@ def test_the_suggested_spec_id_is_one_no_spec_file_uses() -> None:
     files = {"specs/task-framer.spec.yaml": "", "specs/task-framer-2.spec.toml": ""}
     frame = _frame(files, "task framer")
     assert frame.slug == "task-framer-3"
-    assert frame.triage_template[1].prompt.startswith("When the unhappy path of 'task framer' ")
     assert _frame({"specs/task.spec.yml": ""}, "please fix the bug").slug == "task-2"
     assert _frame({"specs/other.spec.yaml": ""}, "task framer").slug == "task-framer"
 

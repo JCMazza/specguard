@@ -34,7 +34,8 @@ def test_frame_renders_slug_candidates_and_triage(git_repo: Path) -> None:
     assert "Slug: user-interrupts-voice-stream-cart" in out
     assert "voice/stream.py" in out
     assert "interrupts, voice, stream" in out
-    assert "Answer in shorthand, e.g. '1a 2b 3a'" in out
+    assert "Answer in shorthand, e.g. '1a 2b 3a'. Where no option fits, answer in words:" in out
+    assert "not listed" not in out
     assert "[a] Only the top match: voice/stream.py" in out
 
 
@@ -45,6 +46,14 @@ def test_frame_json_is_a_valid_task_frame(git_repo: Path) -> None:
     frame = TaskFrame.model_validate(json.loads(out))
     assert code == 0
     assert [c.path for c in frame.candidates] == ["voice/stream.py"]
+
+
+def test_frame_says_how_many_matches_it_leaves_out(git_repo: Path) -> None:
+    """A list that stops at --top names the rest by number and the option that shows it."""
+    _seed(git_repo)
+    (git_repo / "voice" / "codec.py").write_text("RATE = 1\n", encoding="utf-8")
+    _, out = run_cli(git_repo, "frame", IDEA, "--top", "1")
+    assert "1 more file(s) match and are not listed; a higher --top shows them (at most 20)." in out
 
 
 def test_frame_without_matches_explains_itself(git_repo: Path) -> None:
@@ -102,4 +111,4 @@ def test_triage_prompt_letters_every_option(git_repo: Path) -> None:
     frame = TaskFrame.model_validate(json.loads(run_cli(git_repo, "frame", IDEA, "--json")[1]))
     prompt = triage_prompt(frame)
     assert prompt.count("[a]") == prompt.count("[c]") == 3
-    assert prompt.endswith('--intent "<invariant>" --check-cmd "<command>"')
+    assert prompt.endswith('--intent "<what must be true>" --check-cmd "<command>"')
