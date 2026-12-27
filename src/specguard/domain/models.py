@@ -5,16 +5,16 @@ mutated after validation. This module is pure data: no I/O, no framework imports
 """
 
 from collections.abc import Mapping
-from datetime import datetime
 from enum import StrEnum
 from typing import cast
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from specguard.domain.base import FrozenModel
 from specguard.domain.commit_id import CommitId
 from specguard.domain.conventions import SLUG_PATTERN
 from specguard.domain.invariant import Invariant
+from specguard.domain.logged_text import LoggedText
 from specguard.domain.policy import Policy
 from specguard.domain.touch_path import TouchPath
 
@@ -83,14 +83,14 @@ class Assumption(FrozenModel):
     """An explicit guess an agent made while implementing a spec.
 
     Attributes:
-        spec_id: Spec that was active when the assumption was logged.
-        text: The assumption itself.
+        spec_id: Id of the spec that was active when the assumption was logged.
+        text: The assumption itself: not blank, at most MAX_ASSUMPTION_CHARS characters.
         logged_at: Timezone-aware timestamp of when it was recorded.
     """
 
-    spec_id: str
-    text: str = Field(min_length=1)
-    logged_at: datetime
+    spec_id: str = Field(min_length=1, pattern=SLUG_PATTERN)
+    text: LoggedText
+    logged_at: AwareDatetime
 
 
 class LockedFile(FrozenModel):

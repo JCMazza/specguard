@@ -8,6 +8,8 @@ from typing import Annotated
 
 from pydantic import Field
 
+from specguard.domain.logged_text import MAX_ASSUMPTION_CHARS
+
 INSTRUCTIONS = (
     "specguard checks one task at a time against a contract the user approved. "
     "Start every task with frame_task and follow its agent_instruction, then propose the "
@@ -71,7 +73,7 @@ AssumptionText = Annotated[
     Field(
         description=(
             "One guess, stated so the user can confirm or correct it, e.g. "
-            "'Timestamps are stored in UTC'."
+            f"'Timestamps are stored in UTC'. At most {MAX_ASSUMPTION_CHARS} characters."
         )
     ),
 ]

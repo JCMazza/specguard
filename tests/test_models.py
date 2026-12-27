@@ -5,10 +5,13 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
+from specguard.domain.logged_text import MAX_ASSUMPTION_CHARS
 from specguard.domain.models import Assumption, AtomicSpec, Invariant
 from specguard.domain.policy import Policy
 from specguard.domain.results import CommandResult
 from tests.builders import make_spec
+
+LOGGED_AT = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def test_invariant_argv_respects_quotes() -> None:
@@ -91,7 +94,26 @@ def test_command_result_ok(result: CommandResult, ok: bool) -> None:
     assert result.ok is ok
 
 
-def test_assumption_requires_text() -> None:
-    """Empty assumptions are rejected by the model itself."""
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"text": ""},
+        {"text": " \n\t"},
+        {"text": "x" * (MAX_ASSUMPTION_CHARS + 1)},
+        {"spec_id": ""},
+        {"spec_id": "Not A Slug"},
+        {"logged_at": datetime(2026, 1, 1)},
+        {"logged_at": "2026-01-01T00:00:00"},
+    ],
+)
+def test_assumption_holds_what_its_docstring_promises(change: dict[str, object]) -> None:
+    """A blank or oversized text, an id no spec can have and a naive timestamp are rejected."""
+    record = {"spec_id": "demo", "text": "a guess", "logged_at": LOGGED_AT, **change}
     with pytest.raises(ValidationError):
-        Assumption(spec_id="demo", text="", logged_at=datetime.now(UTC))
+        Assumption.model_validate(record)
+
+
+def test_assumption_accepts_a_text_of_exactly_the_limit() -> None:
+    """The limit counts characters and is inclusive."""
+    longest = Assumption(spec_id="demo", text="\u00e9" * MAX_ASSUMPTION_CHARS, logged_at=LOGGED_AT)
+    assert len(longest.text) == MAX_ASSUMPTION_CHARS
