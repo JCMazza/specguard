@@ -6,13 +6,15 @@ import pytest
 from rich.console import Console
 
 import specguard
-from specguard.adapters.formatters import render_error, render_report, render_spec
+from specguard.adapters.formatters import render_error, render_report
 from specguard.adapters.frame_formatter import render_frame
+from specguard.adapters.spec_panel import render_review
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.invariant import Invariant
 from specguard.domain.models import Mode
 from specguard.domain.results import RuleResult, RuleStatus, VerificationReport
 from specguard.infrastructure.fs_repository import FsSpecRepository
+from specguard.services.approval_service import SpecReview
 from specguard.services.framing_service import FramingService
 from tests.builders import make_loaded, make_spec
 from tests.cli_helpers import init_committed_spec, run_cli
@@ -36,13 +38,16 @@ def test_corrupt_assumption_line_is_a_clean_error(git_repo: Path) -> None:
 
 
 def test_terminal_control_characters_never_reach_the_console() -> None:
-    """Escape sequences in findings, specs, errors and frames are stripped before display."""
+    """Escape sequences in findings, specs, errors and frames never reach the terminal raw."""
     console = Console(record=True, width=200)
     finding = RuleResult(rule_id="r", status=RuleStatus.FAIL, message=ESCAPE, findings=(ESCAPE,))
     report = VerificationReport(spec_id="d", mode=Mode.AUTHORING, results=(finding,))
     render_report(console, report, as_json=False)
-    hostile = make_spec().model_copy(update={"title": f"T{ESCAPE}"})
-    render_spec(console, make_loaded(hostile), approved=False)
+    hostile = make_loaded(make_spec().model_copy(update={"title": f"T{ESCAPE}"}))
+    review = SpecReview(
+        loaded=hostile, approved=False, base_is_head=True, legacy_approval_file=False
+    )
+    render_review(console, review)
     render_error(console, ValueError(ESCAPE))
     files = {f"cart{ESCAPE}.py": "x = 1\n"}
     frame = FramingService(FakeRepoScanner(tuple(files)), FakeRepository(files=files)).frame("cart")

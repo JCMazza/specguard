@@ -1,0 +1,32 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "review-panel"
+title: "The review panel shows the whole contract before anyone approves it"
+intent: "show, init, use and approve print one panel with everything an approval covers: id, title, file and line count, the base commit and whether it is the current HEAD, the approval status, the intent, every touched path, each invariant with its description and the argv that will run (quoting visible, backslashes not doubled), and every policy field, with the values that switch a gate off labelled. Title, intent and descriptions are collapsed onto one line and invisible characters are spelled out, so no value can forge a panel line. A leftover .specguard/approved file is called out as ignored. A service builds the frozen view the panel prints, so the formatter decides nothing."
+touches:
+  - "src/specguard/services/approval_service.py"
+  - "src/specguard/adapters/spec_panel.py"
+  - "src/specguard/adapters/one_line.py"
+  - "src/specguard/adapters/formatters.py"
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/adapters/wiring.py"
+  - "tests/test_spec_panel.py"
+  - "tests/test_one_line.py"
+  - "tests/test_approval_service.py"
+  - "tests/test_approval.py"
+  - "tests/test_cli.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "225975f60bd69fd5581d69cff72cd83ca966bd49"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

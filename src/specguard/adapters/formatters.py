@@ -8,11 +8,10 @@ import re
 from collections.abc import Sequence
 
 from rich.console import Console
-from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from specguard.domain.models import Assumption, LoadedSpec
+from specguard.domain.models import Assumption
 from specguard.domain.results import RuleStatus, VerificationReport
 
 # Terminal control characters (C0 except tab/newline, DEL, C1) let file contents or agent
@@ -50,22 +49,6 @@ def render_report(console: Console, report: VerificationReport, *, as_json: bool
         table.add_row(plain(result.rule_id), Text(label, style=style), plain(details))
     console.print(table)
     console.print(_VERDICT[report.passed])
-
-
-def render_spec(console: Console, loaded: LoadedSpec, *, approved: bool) -> None:
-    """Print a spec contract as a panel, including whether a human approved it."""
-    spec = loaded.spec
-    approval = "approved" if approved else "NOT APPROVED - review it, then `specguard approve`"
-    lines = [
-        f"{spec.title}  [{loaded.path}, {loaded.line_count} lines, base {spec.base_ref}]",
-        f"Approval: {approval}",
-        f"Intent: {spec.intent}",
-        "Touches:",
-        *(f"  - {path}" for path in spec.touches),
-        "Invariants:",
-        *(f"  - {inv.id}: {inv.command}" for inv in spec.invariants),
-    ]
-    console.print(Panel(plain("\n".join(lines)), title=plain(f"spec: {spec.id}")))
 
 
 def render_assumptions(console: Console, assumptions: Sequence[Assumption]) -> None:

@@ -61,13 +61,20 @@ def test_approving_one_spec_keeps_the_others_approved(tmp_path: Path) -> None:
 
 
 def test_cli_approve_shows_the_spec_and_asks(git_repo: Path) -> None:
-    """`approve` prints the contract, refuses on 'n' (exit 1) and approves on 'y'."""
+    """`approve` prints the whole contract before it asks, declines on 'n' and approves on 'y'."""
     run_cli(git_repo, "init", "x", "-t", "a.py", *INTENT)
     spec_file = git_repo / "specs/x.spec.yaml"
-    spec_file.write_text(spec_file.read_text("utf-8") + "# agent edit\n", encoding="utf-8")
+    weakened = spec_file.read_text("utf-8").replace('["*.locked.test.*"]', "[]")
+    spec_file.write_text(weakened, encoding="utf-8")
     assert "NOT APPROVED" in run_cli(git_repo, "show")[1]
     args = ["-C", str(git_repo), "approve"]
     declined = RUNNER.invoke(app, args, input="n\n", env=WIDE)
+    shown, asked, _ = declined.output.partition("Approve this contract")
+    contract = ("spec: x", "  - a.py", "runs: pytest -q", "locked_patterns: []  (locked-test gate")
+    assert (asked, [part for part in contract if part not in shown]) == (
+        "Approve this contract",
+        [],
+    )
     assert (declined.exit_code, "Not approved." in declined.output) == (1, True)
     assert RUNNER.invoke(app, args, input="y\n", env=WIDE).exit_code == 0
     assert "Approval: approved" in run_cli(git_repo, "show")[1]

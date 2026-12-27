@@ -88,6 +88,16 @@ def test_use_and_show(git_repo: Path) -> None:
     assert "Toml spec" in run_cli(git_repo, "show")[1]
 
 
+def test_a_legacy_approval_file_is_called_out_as_ignored(git_repo: Path) -> None:
+    """A 0.3 `.specguard/approved` left in the project approves nothing, and `show` says so."""
+    init_committed_spec(git_repo)
+    assert "ignores" not in run_cli(git_repo, "show")[1]
+    (git_repo / ".specguard").mkdir()
+    (git_repo / ".specguard" / "approved").write_text("0" * 64 + "\n", encoding="utf-8")
+    for command in (("show",), ("approve", "--yes")):
+        assert "specguard 0.4 ignores .specguard/approved" in run_cli(git_repo, *command)[1]
+
+
 def test_verbose_logs_to_stderr(git_repo: Path) -> None:
     """-v sends debug logs to stderr, keeping stdout for results."""
     init_committed_spec(git_repo)

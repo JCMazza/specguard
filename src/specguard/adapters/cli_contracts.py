@@ -5,8 +5,8 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
-from specguard.adapters import formatters
 from specguard.adapters.cli_support import EXIT_FAILED, guarded, services_for
+from specguard.adapters.spec_panel import render_review
 from specguard.services.spec_draft import SpecDraft
 
 
@@ -24,23 +24,24 @@ def init(
     draft = SpecDraft(
         spec_id=spec_id, touches=touch, intent=intent, check_cmd=check_cmd, title=title, base=base
     )
-    loaded = services_for(ctx).spec.init_spec(draft, approve=True)
-    formatters.render_spec(Console(), loaded, approved=True)
+    services = services_for(ctx)
+    loaded = services.spec.init_spec(draft, approve=True)
+    render_review(Console(), services.approval.review(loaded))
 
 
 @guarded
 def use(ctx: typer.Context, spec_path: Annotated[str, typer.Argument()]) -> None:
     """Activate and approve an existing .spec.yaml / .spec.toml file."""
-    loaded = services_for(ctx).spec.activate(spec_path, approve=True)
-    formatters.render_spec(Console(), loaded, approved=True)
+    services = services_for(ctx)
+    loaded = services.spec.activate(spec_path, approve=True)
+    render_review(Console(), services.approval.review(loaded))
 
 
 @guarded
 def show(ctx: typer.Context) -> None:
     """Show the active spec contract and whether a human approved it."""
-    service = services_for(ctx).spec
-    loaded = service.active_spec()
-    formatters.render_spec(Console(), loaded, approved=service.is_approved(loaded))
+    services = services_for(ctx)
+    render_review(Console(), services.approval.review(services.spec.active_spec()))
 
 
 @guarded
@@ -49,11 +50,11 @@ def approve(
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Skip the confirmation.")] = False,
 ) -> None:
     """Review the active spec, then approve its exact text, invariant commands included."""
-    service = services_for(ctx).spec
-    loaded = service.active_spec()
-    formatters.render_spec(Console(), loaded, approved=service.is_approved(loaded))
+    services = services_for(ctx)
+    loaded = services.spec.active_spec()
+    render_review(Console(), services.approval.review(loaded))
     if not yes and not typer.confirm("Approve this contract, including its commands?"):
         typer.echo("Not approved.")
         raise typer.Exit(EXIT_FAILED)
-    service.approve(loaded)
+    services.spec.approve(loaded)
     typer.echo(f"Approved {loaded.path} ({loaded.fingerprint[:12]}).")

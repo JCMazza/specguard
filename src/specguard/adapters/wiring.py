@@ -21,6 +21,7 @@ from specguard.rules.locked_test_rule import LockedTestRule
 from specguard.rules.spec_integrity_rule import SpecIntegrityRule
 from specguard.rules.tests_added_rule import TestsAddedRule
 from specguard.rules.touched_files_rule import TouchedFilesRule
+from specguard.services.approval_service import ApprovalService
 from specguard.services.assumption_service import AssumptionService
 from specguard.services.framing_service import FramingService
 from specguard.services.spec_service import SpecService
@@ -33,12 +34,14 @@ class Services:
 
     Attributes:
         spec: Spec lifecycle use cases.
+        approval: What a person reviews before approving a spec.
         assumptions: Assumption logging use cases.
         verifier: Verification gates.
         framing: Cold-start grounding of rough task ideas.
     """
 
     spec: SpecService
+    approval: ApprovalService
     assumptions: AssumptionService
     verifier: VerifierService
     framing: FramingService
@@ -88,6 +91,7 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     changes = GitChangeSet(runner)
     return Services(
         spec=SpecService(repo, store, changes),
+        approval=ApprovalService(repo, store, changes),
         assumptions=AssumptionService(repo, store),
         verifier=VerifierService(repo, store, changes, _rules(repo, runner, invariant_timeout_s)),
         framing=FramingService(GitRepoScanner(runner, resolved), repo),
