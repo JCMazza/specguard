@@ -8,8 +8,7 @@ from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import CommandResult
 from specguard.infrastructure.git_changes import GitChangeSet
 from specguard.infrastructure.git_cli import GitCli, git_argv
-from specguard.infrastructure.subprocess_runner import SubprocessRunner
-from tests.conftest import git
+from tests.conftest import change_set, git
 from tests.fake_runners import FakeCommandRunner
 
 PREFIX = ("git", "--no-replace-objects", "-c", "core.fsmonitor=false")
@@ -20,8 +19,7 @@ QUIET_HOOK = "#!/bin/sh\nprintf 'token\\0'\n"
 
 def _paths(root: Path, base: str = "HEAD") -> list[str]:
     """Return the paths specguard reports as changed since base, using real git."""
-    changes = GitChangeSet(SubprocessRunner(root, max_output_bytes=None))
-    return [change.path for change in changes.changes_since(base)]
+    return [change.path for change in change_set(root).changes_since(base)]
 
 
 def _commit_locked_test(root: Path, text: str) -> str:
@@ -37,11 +35,12 @@ def test_git_argv_puts_the_shared_prefix_before_the_subcommand() -> None:
     assert git_argv("ls-files", "-z") == (*PREFIX, "ls-files", "-z")
 
 
-def test_every_git_call_carries_the_prefix() -> None:
+def test_every_git_call_carries_the_prefix(tmp_path: Path) -> None:
     """Ref, diff, listing and per-file hash lookups all go through git_argv."""
     flagged = CommandResult(exit_code=0, stdout="h a.py\0")
     runner = FakeCommandRunner({git_argv("ls-files", "-v", "-z"): flagged})
-    GitChangeSet(runner).changes_since("HEAD")
+    (tmp_path / "a.py").write_text("a = 1\n", encoding="utf-8")
+    GitChangeSet(runner, tmp_path).changes_since("HEAD")
     subcommands = [argv[len(PREFIX)] for argv, _ in runner.calls]
     assert all(argv[: len(PREFIX)] == PREFIX for argv, _ in runner.calls)
     assert subcommands == ["rev-parse", "diff", "ls-files", "ls-files", "hash-object", "rev-parse"]
@@ -55,6 +54,22 @@ def test_git_cli_returns_results_and_raises_only_when_output_is_required() -> No
     assert cli.output("status") == ""
     with pytest.raises(CommandExecutionError, match="git show failed: fatal: no such thing"):
         cli.output("show", "x")
+
+
+def test_probe_takes_exit_1_as_no_and_any_other_failure_as_an_error() -> None:
+    """A lookup that times out or crashes is not a "no": treating it as one would hide changes."""
+    results = {
+        git_argv("rev-parse", "yes"): CommandResult(exit_code=0, stdout="abc123\n"),
+        git_argv("rev-parse", "no"): CommandResult(exit_code=1),
+        git_argv("rev-parse", "slow"): CommandResult(exit_code=124, timed_out=True),
+        git_argv("rev-parse", "broken"): CommandResult(exit_code=128, stderr="fatal: bad\n"),
+    }
+    cli = GitCli(FakeCommandRunner(results))
+    assert (cli.probe("rev-parse", "yes"), cli.probe("rev-parse", "no")) == ("abc123", None)
+    with pytest.raises(CommandExecutionError, match="git rev-parse failed: timed out"):
+        cli.probe("rev-parse", "slow")
+    with pytest.raises(CommandExecutionError, match="git rev-parse failed: fatal: bad"):
+        cli.probe("rev-parse", "broken")
 
 
 def test_replace_ref_does_not_move_the_pinned_base(git_repo: Path) -> None:

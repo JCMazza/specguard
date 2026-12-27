@@ -6,19 +6,13 @@ from pathlib import Path
 import pytest
 
 from specguard.domain.results import FileChange
-from specguard.infrastructure.git_changes import GitChangeSet, parse_numstat
-from specguard.infrastructure.subprocess_runner import SubprocessRunner
-from tests.conftest import git
-
-
-def _changes(root: Path) -> GitChangeSet:
-    """Build a GitChangeSet that runs real git in root."""
-    return GitChangeSet(SubprocessRunner(root))
+from specguard.infrastructure.git_changes import parse_numstat
+from tests.conftest import change_set, git
 
 
 def _paths(root: Path, base: str = "HEAD") -> tuple[str, ...]:
     """Return just the changed paths since base."""
-    return tuple(change.path for change in _changes(root).changes_since(base))
+    return tuple(change.path for change in change_set(root).changes_since(base))
 
 
 def test_parse_numstat_handles_binary_and_empty_output() -> None:
@@ -32,7 +26,7 @@ def test_parse_numstat_handles_binary_and_empty_output() -> None:
 
 def test_clean_repo_has_no_changes(git_repo: Path) -> None:
     """A freshly committed repo reports nothing."""
-    assert _changes(git_repo).changes_since("HEAD") == ()
+    assert change_set(git_repo).changes_since("HEAD") == ()
 
 
 def test_reports_line_counts_untracked_and_unicode(git_repo: Path) -> None:
@@ -43,7 +37,7 @@ def test_reports_line_counts_untracked_and_unicode(git_repo: Path) -> None:
     (git_repo / "café.py").write_text("y = 2\n", encoding="utf-8")
     (git_repo / "staged.py").write_text("z = 3\n", encoding="utf-8")
     git(git_repo, "add", "staged.py")
-    assert _changes(git_repo).changes_since("HEAD") == (
+    assert change_set(git_repo).changes_since("HEAD") == (
         FileChange(path="README.md", added=2, deleted=1),
         FileChange(path="café.py", untracked=True),
         FileChange(path="src/new.py", untracked=True),
@@ -54,7 +48,7 @@ def test_reports_line_counts_untracked_and_unicode(git_repo: Path) -> None:
 def test_deleted_and_renamed_files_are_visible(git_repo: Path) -> None:
     """Deletions count their removed lines; renames show as delete + add."""
     git(git_repo, "mv", "README.md", "DOCS.md")
-    assert _changes(git_repo).changes_since("HEAD") == (
+    assert change_set(git_repo).changes_since("HEAD") == (
         FileChange(path="DOCS.md", added=1),
         FileChange(path="README.md", deleted=1),
     )
@@ -101,6 +95,6 @@ def test_gitignored_files_are_excluded(git_repo: Path) -> None:
 def test_resolve_commit_returns_full_sha(git_repo: Path) -> None:
     """HEAD and branch names resolve to the same 40-character sha that git reports."""
     sha = git(git_repo, "rev-parse", "HEAD").strip()
-    assert _changes(git_repo).resolve_commit("HEAD") == sha
-    assert _changes(git_repo).resolve_commit("main") == sha
+    assert change_set(git_repo).resolve_commit("HEAD") == sha
+    assert change_set(git_repo).resolve_commit("main") == sha
     assert len(sha) == 40

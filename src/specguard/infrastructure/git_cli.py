@@ -41,7 +41,28 @@ class GitCli:
         """
         result = self.run(*args)
         if not result.ok:
-            detail = "timed out" if result.timed_out else result.stderr.strip()
-            msg = f"git {args[0]} failed: {detail}"
-            raise CommandExecutionError(msg)
+            raise _failure(args[0], result)
         return result.stdout
+
+    def probe(self, *args: str) -> str | None:
+        """Run a subcommand that answers "no" with exit status 1, such as a ref lookup.
+
+        Returns:
+            The stripped stdout on success, or None when git exits with status 1.
+
+        Raises:
+            CommandExecutionError: git timed out or failed in any other way, which is
+                not an answer.
+        """
+        result = self.run(*args)
+        if result.ok:
+            return result.stdout.strip()
+        if result.exit_code != 1:
+            raise _failure(args[0], result)
+        return None
+
+
+def _failure(subcommand: str, result: CommandResult) -> CommandExecutionError:
+    """Describe a git call that produced no usable answer."""
+    detail = "timed out" if result.timed_out else result.stderr.strip()
+    return CommandExecutionError(f"git {subcommand} failed: {detail}")

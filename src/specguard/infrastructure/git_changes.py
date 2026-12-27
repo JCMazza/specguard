@@ -1,11 +1,13 @@
 """ChangeSetPort implementation backed by git (numstat vs base ref + untracked files)."""
 
 import logging
+from pathlib import Path
 
 from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import FileChange
 from specguard.domain.system_ports import CommandRunnerPort
 from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, GitCli
+from specguard.infrastructure.hidden_changes import HiddenChanges
 
 logger = logging.getLogger(__name__)
 
@@ -28,26 +30,32 @@ def parse_numstat(output: str) -> list[FileChange]:
     return changes
 
 
-def flagged_paths(listing: str) -> list[str]:
-    """Parse `git ls-files -v -z`: tag 'S' is skip-worktree, a lowercase tag assume-unchanged."""
-    return [r[2:] for r in filter(None, listing.split("\0")) if r[0] == "S" or r[0].islower()]
-
-
 class GitChangeSet:
     """Reports files changed since base_ref. Requires base_ref to resolve to a commit."""
 
-    def __init__(self, runner: CommandRunnerPort, timeout_s: float = GIT_TIMEOUT_S) -> None:
+    def __init__(
+        self, runner: CommandRunnerPort, root: Path, timeout_s: float = GIT_TIMEOUT_S
+    ) -> None:
         """Create the change set.
 
         Args:
             runner: Executes git in the project root and returns its output whole.
+            root: Project root, where flagged files are looked for on disk.
             timeout_s: Timeout for each git call.
         """
         self._git = GitCli(runner, timeout_s)
+        self._hidden = HiddenChanges(self._git, root)
 
     def changes_since(self, base_ref: str) -> tuple[FileChange, ...]:
         """Tracked changes since base_ref plus untracked, non-ignored files (see port)."""
         self.resolve_commit(base_ref)
+        changes = self._visible_changes(base_ref)
+        changes += self._hidden.find(base_ref, {change.path for change in changes})
+        logger.debug("%d changed file(s) since %s", len(changes), base_ref)
+        return tuple(sorted(changes, key=lambda change: change.path))
+
+    def _visible_changes(self, base_ref: str) -> list[FileChange]:
+        """Return what git itself reports: its diff against base_ref and its untracked files."""
         # `git diff <base>` compares the base with the working tree, so committed,
         # staged and unstaged edits all count. Renames become delete + add.
         # --relative keeps paths relative to the project root even when it is a
@@ -55,30 +63,22 @@ class GitChangeSet:
         numstat = self._git.output(
             "diff", "--numstat", "-z", "--no-renames", "--relative", base_ref, "--"
         )
-        untracked = self._git.output("ls-files", "-z", "--others", "--exclude-standard")
-        changes = parse_numstat(numstat)
-        changes += [FileChange(path=p, untracked=True) for p in filter(None, untracked.split("\0"))]
-        changes += self._hidden_changes(base_ref, {change.path for change in changes})
-        logger.debug("%d changed file(s) since %s", len(changes), base_ref)
-        return tuple(sorted(changes, key=lambda change: change.path))
+        listing = self._git.output("ls-files", "-z", "--others", "--exclude-standard")
+        tracked = parse_numstat(numstat)
+        untracked = [path for path in listing.split("\0") if path]
+        # A path in both lists left the index (`git rm --cached`) while its file stayed
+        # on disk: git calls it deleted and brand new at once, whatever its content.
+        dropped = {change.path for change in tracked} & set(untracked)
+        changes = [change for change in tracked if change.path not in dropped]
+        changes += [FileChange(path=p, untracked=True) for p in untracked if p not in dropped]
+        return changes + [c for path in sorted(dropped) for c in self._unindexed(base_ref, path)]
 
-    def _hidden_changes(self, base_ref: str, known: set[str]) -> list[FileChange]:
-        """Edits git diff cannot see: flagged skip-worktree or assume-unchanged files.
-
-        An agent could flag a locked test and then edit it invisibly. Flagged files are
-        rare, so each is compared by content hash with its version at base_ref.
-        """
-        flagged = flagged_paths(self._git.output("ls-files", "-v", "-z"))
-        hidden = [p for p in flagged if p not in known and self._differs(base_ref, p)]
-        return [FileChange(path=path) for path in hidden]
-
-    def _differs(self, base_ref: str, path: str) -> bool:
-        """Return True if the file on disk differs from (or is absent at) base_ref."""
-        current = self._git.run("hash-object", "--", path)
-        if not current.ok:
-            return False  # Not on disk (e.g. outside a sparse checkout): nothing was edited.
-        base = self._git.run("rev-parse", "--verify", "--quiet", f"{base_ref}:./{path}")
-        return not base.ok or base.stdout.strip() != current.stdout.strip()
+    def _unindexed(self, base_ref: str, path: str) -> list[FileChange]:
+        """Measure a file the index dropped against base_ref's copy; nothing if identical."""
+        blob = f"{base_ref}:./{path}"
+        numstat = self._git.output("diff", "--numstat", "-z", "--no-renames", blob, "--", path)
+        # Git names this record relative to the repository, not to the project root.
+        return [change.model_copy(update={"path": path}) for change in parse_numstat(numstat)]
 
     def resolve_commit(self, ref: str) -> str:
         """Return the full sha of ref, failing fast with guidance when there is none."""

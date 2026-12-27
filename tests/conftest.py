@@ -5,6 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from specguard.infrastructure.git_changes import GitChangeSet
+from specguard.infrastructure.subprocess_runner import SubprocessRunner
+
 
 def git(cwd: Path, *args: str) -> str:
     """Run a git command in cwd, failing the test on error, and return stdout."""
@@ -23,6 +26,11 @@ def init_repo(path: Path, *, commit: bool) -> Path:
         git(path, "add", "-A")
         git(path, "commit", "-q", "-m", "baseline")
     return path
+
+
+def change_set(root: Path) -> GitChangeSet:
+    """Build a GitChangeSet on real git, wired as in production: output arrives whole."""
+    return GitChangeSet(SubprocessRunner(root, max_output_bytes=None), root)
 
 
 @pytest.fixture

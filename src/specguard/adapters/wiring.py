@@ -74,7 +74,7 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     runner = SubprocessRunner(root.resolve())
     # Git listings are parsed, so they have to arrive whole; only command output is capped.
     git = SubprocessRunner(root.resolve(), max_output_bytes=None)
-    changes = GitChangeSet(git)
+    changes = GitChangeSet(git, root.resolve())
     return Services(
         spec=SpecService(repo, changes),
         assumptions=AssumptionService(repo),

@@ -38,8 +38,10 @@ class ChangeSetPort(Protocol):
     def changes_since(self, base_ref: str) -> tuple[FileChange, ...]:
         """Return every file changed since base_ref, sorted by path, with line counts.
 
-        Paths are relative to the project root, which may be a repository subdirectory.
-        Covers committed, staged, unstaged and untracked (non-ignored) changes.
+        Paths are relative to the project root, which may be a repository subdirectory,
+        and each path appears once. Covers committed, staged, unstaged and untracked
+        (non-ignored) changes, including edits and deletions that index flags hide from
+        the VCS's own diff.
 
         Raises:
             CommandExecutionError: base_ref does not resolve or the VCS call fails.
