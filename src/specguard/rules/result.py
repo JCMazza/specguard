@@ -1,12 +1,38 @@
-"""Shared constructor for rule verdicts, so every rule reports the same way."""
+"""Shared constructor for rule verdicts, so every rule reports the same way and as briefly.
+
+A report is read on a terminal and returned whole to an MCP client, which rejects a tool
+result that is too large. One gate with thousands of findings (every file of an
+un-ignored build directory) would cost the agent the verdict of all the others.
+"""
 
 from collections.abc import Iterable
 
 from specguard.domain.results import RuleResult, RuleStatus
 
+# Findings one gate lists; the rest are counted in a final entry.
+MAX_FINDINGS = 50
+# Characters of one finding that are kept: room for any path and a line of code.
+MAX_FINDING_CHARS = 300
+
+
+def _clipped(finding: str) -> str:
+    """Return finding, cut at MAX_FINDING_CHARS with a note of how much was cut."""
+    extra = len(finding) - MAX_FINDING_CHARS
+    if extra <= 0:
+        return finding
+    return f"{finding[:MAX_FINDING_CHARS]}... ({extra} more characters)"
+
+
+def _bounded(findings: Iterable[str]) -> tuple[str, ...]:
+    """Return the first MAX_FINDINGS findings, clipped, then how many more there were."""
+    found = tuple(findings)
+    listed = tuple(_clipped(finding) for finding in found[:MAX_FINDINGS])
+    extra = len(found) - MAX_FINDINGS
+    return (*listed, f"... and {extra} more") if extra > 0 else listed
+
 
 def result(
     rule_id: str, status: RuleStatus, message: str, findings: Iterable[str] = ()
 ) -> RuleResult:
-    """Build a RuleResult; findings may be any iterable of strings."""
-    return RuleResult(rule_id=rule_id, status=status, message=message, findings=tuple(findings))
+    """Build a RuleResult; findings may be any iterable of strings, and are bounded."""
+    return RuleResult(rule_id=rule_id, status=status, message=message, findings=_bounded(findings))

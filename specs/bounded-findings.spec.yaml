@@ -1,0 +1,27 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "bounded-findings"
+title: "Bounded findings and one-line crash logs"
+intent: "A gate lists at most 50 findings, each at most 300 characters; when it had more, a final entry says how many more, and a clipped finding says how many characters were cut. The bound is applied where rules build their results, so the scorecard, --json and the MCP result are all bounded. A gate that crashes logs one line with the exception's type and message; its traceback is logged at debug level only. Framing logs the length of the idea, and the idea's text at debug level only, on one line."
+touches:
+  - "src/specguard/rules/result.py"
+  - "src/specguard/services/verifier_service.py"
+  - "src/specguard/services/framing_service.py"
+  - "tests/test_result_bounds.py"
+  - "tests/test_quiet_logs.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "d2817a380d40598f71ddace1bb6bd858410f8284"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

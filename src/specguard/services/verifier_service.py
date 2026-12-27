@@ -73,11 +73,12 @@ class VerifierService:
         except Exception as exc:
             # Fail closed: a broken gate must never let an implementation through,
             # and one broken gate must not hide the verdicts of the others.
-            logger.exception("Rule %s crashed; failing closed", rule.rule_id)
-            return RuleResult(
-                rule_id=rule.rule_id,
-                status=RuleStatus.FAIL,
-                message=f"Rule crashed: {type(exc).__name__}: {exc}",
-            )
+            error = f"{type(exc).__name__}: {exc}"
+            logger.error("Rule %s crashed (%s); failing closed", rule.rule_id, error)
+            # The scorecard already carries the error; a traceback ahead of it reads as
+            # specguard itself crashing.
+            logger.debug("Traceback of the crash in rule %s", rule.rule_id, exc_info=True)
+            message = f"Rule crashed: {error}"
+            return RuleResult(rule_id=rule.rule_id, status=RuleStatus.FAIL, message=message)
         logger.debug("Rule %s -> %s", result.rule_id, result.status)
         return result

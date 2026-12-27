@@ -54,7 +54,8 @@ class FramingService:
         keywords = extract_keywords(idea)
         slug = slugify(keywords)
         candidates = self._ground(keywords, max_candidates)
-        logger.info("Framed '%s' -> %s with %d candidate(s)", idea, slug, len(candidates))
+        logger.info("Framed %d-char idea -> %s (%d candidates)", len(idea), slug, len(candidates))
+        logger.debug("Idea framed: %r", idea)
         return TaskFrame(
             raw_idea=idea,
             slug=slug,
