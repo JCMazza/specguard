@@ -5,7 +5,7 @@ import logging
 from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import FileChange
 from specguard.domain.system_ports import CommandRunnerPort
-from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, git_argv
+from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, GitCli
 
 logger = logging.getLogger(__name__)
 
@@ -40,11 +40,10 @@ class GitChangeSet:
         """Create the change set.
 
         Args:
-            runner: Executes git commands in the project root.
+            runner: Executes git in the project root and returns its output whole.
             timeout_s: Timeout for each git call.
         """
-        self._runner = runner
-        self._timeout_s = timeout_s
+        self._git = GitCli(runner, timeout_s)
 
     def changes_since(self, base_ref: str) -> tuple[FileChange, ...]:
         """Tracked changes since base_ref plus untracked, non-ignored files (see port)."""
@@ -53,8 +52,10 @@ class GitChangeSet:
         # staged and unstaged edits all count. Renames become delete + add.
         # --relative keeps paths relative to the project root even when it is a
         # subdirectory of the repository, matching `ls-files` and the spec's touches.
-        numstat = self._git("diff", "--numstat", "-z", "--no-renames", "--relative", base_ref, "--")
-        untracked = self._git("ls-files", "-z", "--others", "--exclude-standard")
+        numstat = self._git.output(
+            "diff", "--numstat", "-z", "--no-renames", "--relative", base_ref, "--"
+        )
+        untracked = self._git.output("ls-files", "-z", "--others", "--exclude-standard")
         changes = parse_numstat(numstat)
         changes += [FileChange(path=p, untracked=True) for p in filter(None, untracked.split("\0"))]
         changes += self._hidden_changes(base_ref, {change.path for change in changes})
@@ -67,24 +68,22 @@ class GitChangeSet:
         An agent could flag a locked test and then edit it invisibly. Flagged files are
         rare, so each is compared by content hash with its version at base_ref.
         """
-        flagged = flagged_paths(self._git("ls-files", "-v", "-z"))
+        flagged = flagged_paths(self._git.output("ls-files", "-v", "-z"))
         hidden = [p for p in flagged if p not in known and self._differs(base_ref, p)]
         return [FileChange(path=path) for path in hidden]
 
     def _differs(self, base_ref: str, path: str) -> bool:
         """Return True if the file on disk differs from (or is absent at) base_ref."""
-        current = self._runner.run(("git", "hash-object", "--", path), self._timeout_s)
+        current = self._git.run("hash-object", "--", path)
         if not current.ok:
             return False  # Not on disk (e.g. outside a sparse checkout): nothing was edited.
-        at_base = ("git", "rev-parse", "--verify", "--quiet", f"{base_ref}:./{path}")
-        base = self._runner.run(at_base, self._timeout_s)
+        base = self._git.run("rev-parse", "--verify", "--quiet", f"{base_ref}:./{path}")
         return not base.ok or base.stdout.strip() != current.stdout.strip()
 
     def resolve_commit(self, ref: str) -> str:
         """Return the full sha of ref, failing fast with guidance when there is none."""
         # ^{commit} rejects refs that exist but are not commits (e.g. annotated-tag trees).
-        argv = ("git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
-        result = self._runner.run(argv, self._timeout_s)
+        result = self._git.run("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
         if not result.ok:
             msg = (
                 f"Base ref '{ref}' does not resolve to a commit. Make sure the project is "
@@ -92,12 +91,3 @@ class GitChangeSet:
             )
             raise CommandExecutionError(msg)
         return result.stdout.strip()
-
-    def _git(self, *args: str) -> str:
-        """Run a git subcommand and return stdout, raising on any failure."""
-        result = self._runner.run(git_argv(*args), self._timeout_s)
-        if not result.ok:
-            detail = "timed out" if result.timed_out else result.stderr.strip()
-            msg = f"git {args[0]} failed: {detail}"
-            raise CommandExecutionError(msg)
-        return result.stdout

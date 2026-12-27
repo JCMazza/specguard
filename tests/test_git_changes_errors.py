@@ -11,7 +11,7 @@ from specguard.infrastructure.git_cli import git_argv
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from tests.fake_runners import FakeCommandRunner
 
-VERIFY = ("git", "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+VERIFY = git_argv("rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 DIFF = git_argv("diff", "--numstat", "-z", "--no-renames", "--relative", "HEAD", "--")
 
 

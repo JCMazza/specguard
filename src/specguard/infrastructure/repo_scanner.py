@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from specguard.domain.system_ports import CommandRunnerPort
-from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, git_argv
+from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, GitCli
 
 logger = logging.getLogger(__name__)
 
@@ -27,21 +27,19 @@ class GitRepoScanner:
         """Create the scanner.
 
         Args:
-            runner: Executes git in the project root.
+            runner: Executes git in the project root and returns its output whole.
             root: Project root, used for the directory-walk fallback.
             timeout_s: Timeout for the git call.
             max_files: Cap on the directory walk outside git (git listings are complete;
                 framing bounds its own reads).
         """
-        self._runner = runner
+        self._git = GitCli(runner, timeout_s)
         self._root = root
-        self._timeout_s = timeout_s
         self._max_files = max_files
 
     def list_files(self) -> tuple[str, ...]:
         """Return tracked plus untracked, non-ignored files (see RepoScannerPort)."""
-        argv = git_argv("ls-files", "-z", "--cached", "--others", "--exclude-standard")
-        result = self._runner.run(argv, self._timeout_s)
+        result = self._git.run("ls-files", "-z", "--cached", "--others", "--exclude-standard")
         if result.ok:
             return tuple(sorted(set(filter(None, result.stdout.split("\0")))))
         logger.info("git ls-files failed (%s); walking %s", result.stderr.strip(), self._root)

@@ -72,10 +72,12 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     """
     repo = FsSpecRepository(root)
     runner = SubprocessRunner(root.resolve())
-    changes = GitChangeSet(runner)
+    # Git listings are parsed, so they have to arrive whole; only command output is capped.
+    git = SubprocessRunner(root.resolve(), max_output_bytes=None)
+    changes = GitChangeSet(git)
     return Services(
         spec=SpecService(repo, changes),
         assumptions=AssumptionService(repo),
         verifier=VerifierService(repo, changes, _rules(repo, runner, invariant_timeout_s)),
-        framing=FramingService(GitRepoScanner(runner, root.resolve()), repo),
+        framing=FramingService(GitRepoScanner(git, root.resolve()), repo),
     )

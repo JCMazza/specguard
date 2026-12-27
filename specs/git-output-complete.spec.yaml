@@ -1,0 +1,32 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "git-output-complete"
+title: "Git answers arrive whole and cannot be steered by refs or hooks"
+intent: "Git plumbing gets its own runner that returns all output byte for byte (no 1 MB tail, no truncation marker, no newline rewriting), so listings over 1 MB are parsed in full; invariant commands keep the 1 MB tail. Every git call is built by git_argv, which ignores replace refs and fsmonitor, so neither can move the pinned base or hide an edited file."
+touches:
+  - "src/specguard/infrastructure/subprocess_runner.py"
+  - "src/specguard/infrastructure/git_cli.py"
+  - "src/specguard/infrastructure/git_changes.py"
+  - "src/specguard/infrastructure/repo_scanner.py"
+  - "src/specguard/adapters/wiring.py"
+  - "tests/test_subprocess_runner.py"
+  - "tests/test_command_output.py"
+  - "tests/test_git_cli.py"
+  - "tests/test_git_changes_errors.py"
+  - "tests/test_repo_scanner.py"
+  - "tests/test_adapter_support.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "9c6c0be60b20eeeab7bee7cb2af54ac7d4224365"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

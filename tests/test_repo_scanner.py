@@ -55,7 +55,7 @@ def test_walk_fallback_cap_is_deterministic(tmp_path: Path) -> None:
 
 
 def test_git_listing_is_complete_sorted_and_deduplicated(tmp_path: Path) -> None:
-    """Git listings are never truncated: an alphabetical cut-off hid late files from framing."""
+    """Every path git prints is kept: the walk's cap does not apply to a git listing."""
     listing = "c.py\0a.py\0b.py\0a.py\0"
     runner = FakeCommandRunner({LS_FILES: CommandResult(exit_code=0, stdout=listing)})
     files = GitRepoScanner(runner, tmp_path, max_files=2).list_files()

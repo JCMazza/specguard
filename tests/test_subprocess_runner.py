@@ -9,7 +9,6 @@ from specguard.infrastructure.subprocess_runner import (
     EXIT_NOT_FOUND,
     EXIT_TIMEOUT,
     SubprocessRunner,
-    read_tail,
 )
 
 
@@ -82,29 +81,3 @@ def test_empty_argv(runner: SubprocessRunner) -> None:
     """An empty argv is rejected without spawning anything."""
     result = runner.run([], timeout_s=5)
     assert (result.exit_code, result.stderr) == (EXIT_NOT_FOUND, "empty command")
-
-
-def test_output_is_capped_to_the_last_bytes(tmp_path: Path) -> None:
-    """Huge output keeps only its tail (bounded memory), with a truncation note."""
-    code = "import sys; sys.stdout.write('x' * 5000 + 'END')"
-    result = SubprocessRunner(tmp_path, max_output_bytes=100).run(
-        [sys.executable, "-c", code], timeout_s=10
-    )
-    assert result.stdout.startswith("[... 4903 earlier bytes truncated ...]\n")
-    assert result.stdout.endswith("xEND")
-
-
-@pytest.mark.parametrize(
-    ("raw", "limit", "text"),
-    [
-        (b"caf\xc3\xa9\xff", 100, "caf\u00e9\ufffd"),
-        (b"", 10, ""),
-        (b"abcdef", 3, "[... 3 earlier bytes truncated ...]\ndef"),
-        (b"a\r\nb\rc\n", 100, "a\nb\nc\n"),
-    ],
-)
-def test_read_tail(tmp_path: Path, raw: bytes, limit: int, text: str) -> None:
-    """Streams decode as UTF-8 with replacement and keep only their last `limit` bytes."""
-    with (tmp_path / "stream").open("w+b") as stream:
-        stream.write(raw)
-        assert read_tail(stream, limit) == text

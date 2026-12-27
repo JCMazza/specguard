@@ -1,6 +1,7 @@
 """Formatters, logging setup and wiring: edge cases not reached via the CLI."""
 
 import logging
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from specguard.adapters.logging_setup import PACKAGE_LOGGER, configure_logging, 
 from specguard.adapters.wiring import ROOT_ENV, build_services, project_root
 from specguard.domain.models import Assumption, Mode
 from specguard.domain.results import RuleResult, RuleStatus, VerificationReport
+from tests.cli_helpers import DONE, init_committed_spec
 
 
 def _capture() -> Console:
@@ -94,3 +96,17 @@ def test_build_services_wires_all_rules_in_report_order(tmp_path: Path) -> None:
         "locked-tests",
         "invariants",
     ]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows forbids tabs/newlines in names")
+def test_git_listings_reach_framing_and_the_gates_unaltered(git_repo: Path) -> None:
+    """Git has its own runner: a carriage return in a path is not rewritten like command output."""
+    init_committed_spec(git_repo)
+    (git_repo / "calc.py").write_text(DONE, encoding="utf-8")
+    (git_repo / "carriage\rwidget.py").write_text("x = 1\n", encoding="utf-8")
+    services = build_services(git_repo)
+    frame = services.framing.frame("carriage widget")
+    report = services.verifier.verify(Mode.IMPLEMENTATION)
+    scope = next(result for result in report.results if result.rule_id == "touched-files")
+    assert [candidate.path for candidate in frame.candidates] == ["carriage\rwidget.py"]
+    assert scope.findings == ("carriage\rwidget.py",)

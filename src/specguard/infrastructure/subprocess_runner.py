@@ -1,4 +1,8 @@
-"""Safe CommandRunnerPort implementation: no shell, no stdin, bounded output, tree kill."""
+"""Safe CommandRunnerPort implementation: no shell, no stdin, bounded output, tree kill.
+
+Output is bounded for commands whose output people read; git plumbing, whose output is
+parsed, runs without the cap.
+"""
 
 import io
 import logging
@@ -33,15 +37,22 @@ def read_tail(stream: IO[bytes], limit: int) -> str:
     return f"[... {start} earlier bytes truncated ...]\n{text}" if start else text
 
 
+def read_all(stream: IO[bytes]) -> str:
+    """Decode a whole captured stream as written, for output that is parsed, not shown."""
+    stream.seek(0)
+    return stream.read().decode("utf-8", errors="replace")
+
+
 class SubprocessRunner:
     """Runs argv in cwd. Never raises for failing, missing or hanging commands."""
 
-    def __init__(self, cwd: Path, max_output_bytes: int = MAX_OUTPUT_BYTES) -> None:
+    def __init__(self, cwd: Path, max_output_bytes: int | None = MAX_OUTPUT_BYTES) -> None:
         """Create a runner.
 
         Args:
             cwd: Working directory for every command.
-            max_output_bytes: Bytes kept from the end of stdout and of stderr.
+            max_output_bytes: Bytes kept from the end of stdout and of stderr. None keeps
+                both streams whole and unaltered, which output that is parsed requires.
         """
         self._cwd = cwd
         self._max_output_bytes = max_output_bytes
@@ -77,7 +88,13 @@ class SubprocessRunner:
                 logger.warning("Command timed out after %.1fs: %s", timeout_s, argv)
             return CommandResult(
                 exit_code=EXIT_TIMEOUT if timed_out else proc.returncode,
-                stdout=read_tail(out, self._max_output_bytes),
-                stderr=read_tail(err, self._max_output_bytes),
+                stdout=self._decode(out),
+                stderr=self._decode(err),
                 timed_out=timed_out,
             )
+
+    def _decode(self, stream: IO[bytes]) -> str:
+        """Decode a captured stream: all of it without a cap, otherwise its tail."""
+        if self._max_output_bytes is None:
+            return read_all(stream)
+        return read_tail(stream, self._max_output_bytes)
