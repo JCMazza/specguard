@@ -1,0 +1,25 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "invariant-findings"
+title: "The invariants gate says what ran, and quotes a failure readably"
+intent: "A passing invariants gate lists every invariant that ran as one finding: its id, that it exited 0 and its command. A failed invariant quotes the last line that says something from stdout and from stderr, each labelled, because the stream that holds the error differs by tool; terminal escape sequences (CSI, OSC and the short ones) and control characters are removed, whitespace is folded and each quote is clipped to 200 characters, so the finding is one bounded line. Death by a signal reads 'killed by signal 9' instead of a negative exit code, and a timeout quotes the output so far."
+touches:
+  - "src/specguard/rules/invariant_cmd_rule.py"
+  - "src/specguard/rules/invariant_report.py"
+  - "tests/test_invariant_rule.py"
+  - "tests/test_invariant_report.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "c48f0a8331eb0e4bd7b52807756d71a9ba101bba"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

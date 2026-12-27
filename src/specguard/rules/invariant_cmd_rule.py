@@ -1,22 +1,11 @@
 """Executes the deterministic command bound to each spec invariant."""
 
-from collections.abc import Sequence
-
-from specguard.domain.models import Invariant
-from specguard.domain.results import CommandResult, RuleResult, RuleStatus, VerificationContext
+from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.domain.system_ports import CommandRunnerPort
+from specguard.rules.invariant_report import describe
 from specguard.rules.result import result
 
 DEFAULT_TIMEOUT_S = 300.0
-
-
-def _describe_failure(invariant: Invariant, result: CommandResult) -> str:
-    """Summarise a failed invariant, including the last line of its output."""
-    if result.timed_out:
-        return f"{invariant.id}: timed out ({invariant.command})"
-    tail = (result.stderr or result.stdout).strip().splitlines()[-1:]
-    detail = f" - {tail[0]}" if tail else ""
-    return f"{invariant.id}: exit {result.exit_code} ({invariant.command}){detail}"
 
 
 class InvariantCommandRule:
@@ -47,16 +36,11 @@ class InvariantCommandRule:
         if not invariants:
             # A spec with nothing to prove is suspicious but not, by itself, a failure.
             return result(self.rule_id, RuleStatus.WARN, "No invariants declared; nothing proven.")
-        failures = self._failures(invariants)
+        runs = [(inv, self._runner.run(inv.argv, self._timeout_s)) for inv in invariants]
+        failures = [describe(inv, outcome) for inv, outcome in runs if not outcome.ok]
         if failures:
             message = f"{len(failures)} invariant(s) failed."
             return result(self.rule_id, RuleStatus.FAIL, message, failures)
-        return result(self.rule_id, RuleStatus.PASS, f"All {len(invariants)} invariant(s) hold.")
-
-    def _failures(self, invariants: Sequence[Invariant]) -> list[str]:
-        """Run each invariant command and describe the ones that did not succeed."""
-        return [
-            _describe_failure(inv, outcome)
-            for inv in invariants
-            if not (outcome := self._runner.run(inv.argv, self._timeout_s)).ok
-        ]
+        # Naming what ran lets a reader check a PASS against the commands in the spec.
+        message = f"All {len(invariants)} invariant(s) hold."
+        return result(self.rule_id, RuleStatus.PASS, message, [describe(*run) for run in runs])
