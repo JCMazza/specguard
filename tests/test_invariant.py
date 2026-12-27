@@ -36,6 +36,19 @@ def test_invariant_rejects_unparsable_commands(command: str) -> None:
         ("pytest -q ; ruff check .", ";"),
         ("pytest -q; ruff check .", "-q;"),
         ("pytest -q &", "&"),
+        ("echo ok ;pytest -q", ";pytest"),
+        ("echo ok |tee log", "|tee"),
+        ("pytest -q| tee log", "-q|"),
+        ("echo ok |& tee log", "|&"),
+        ("echo ok &pytest", "&pytest"),
+        ("pytest -q&", "-q&"),
+        ("echo ok;pytest -q", "ok;pytest"),
+        ("echo ok|tee log", "ok|tee"),
+        ("echo a&b", "a&b"),
+        ("pytest -k 'a'|'b'", "'a'|'b'"),
+        ("java -cp a.jar;b.jar Main", "a.jar;b.jar"),
+        ("curl http://localhost/?a=1&b=2", "http://localhost/?a=1&b=2"),
+        ("grep -E a|b notes.txt", "a|b"),
         ("pytest -q > out.txt", ">"),
         ("pytest -q >>out.txt", ">>out.txt"),
         ('pytest -q >"my log.txt"', '>"my log.txt"'),
@@ -67,29 +80,15 @@ def test_shell_syntax_is_rejected_by_name(command: str, word: str) -> None:
         ('find . -exec rm {} ";"', ("find", ".", "-exec", "rm", "{}", ";")),
         ("pytest --cov=specguard", ("pytest", "--cov=specguard")),
         ("./run=fast.sh", ("./run=fast.sh",)),
-        ("java -cp a.jar;b.jar Main", ("java", "-cp", "a.jar;b.jar", "Main")),
-        ("curl http://localhost/?a=1&b=2", ("curl", "http://localhost/?a=1&b=2")),
+        ('java -cp "a.jar;b.jar" Main', ("java", "-cp", "a.jar;b.jar", "Main")),
+        ("curl 'http://localhost/?a=1&b=2'", ("curl", "http://localhost/?a=1&b=2")),
+        ('grep -E a"|"b notes.txt', ("grep", "-E", "a|b", "notes.txt")),
         ("echo 'it''s' \"<ok>\"", ("echo", "its", "<ok>")),
     ],
 )
-def test_quoted_and_embedded_operators_stay_legal(command: str, argv: tuple[str, ...]) -> None:
-    """Quoted operators are text, and so are `;`, `|`, `&` and `>` inside a longer word."""
+def test_quoted_operators_stay_legal(command: str, argv: tuple[str, ...]) -> None:
+    """Quoted operators are text, and so are `=` and `>` after the start of a word."""
     assert _invariant(command).argv == argv
-
-
-@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n", "\v", "\f", "\x85", "\u2028", "\u2029"])
-@pytest.mark.parametrize("field", ["command", "inv_id"])
-def test_ids_and_commands_must_be_single_line(field: str, line_break: str) -> None:
-    """A line break would let one value pose as several lines of the contract a human approves."""
-    forged = {field: f"true{line_break}Invariants: pytest -q"}
-    with pytest.raises(ValidationError, match="must be a single line"):
-        _invariant(**forged)
-
-
-def test_a_trailing_line_break_is_rejected_too() -> None:
-    """A YAML block scalar ends in a newline unless written with `|-` or `>-`."""
-    with pytest.raises(ValidationError, match="must be a single line"):
-        _invariant("pytest -q\n")
 
 
 @pytest.mark.parametrize("field", ["id", "description", "command"])

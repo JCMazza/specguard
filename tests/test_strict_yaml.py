@@ -85,7 +85,17 @@ def test_duplicate_keys_are_rejected_at_any_depth(text: str, key: str, line: int
     assert str(caught.value) == f"duplicate key '{key}' (line {line})"
 
 
-def test_the_first_problem_in_the_file_is_the_one_reported() -> None:
-    """Nodes are checked in document order, so the error points at the earliest line."""
-    with pytest.raises(yaml.YAMLError, match=r"duplicate key 'a' \(line 2\)"):
-        load_yaml("a: 1\na: 2\nb: !!set {c}\n")
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("a: 1\na: 2\nb: !!set {c}\n", r"duplicate key 'a' \(line 2\)"),
+        ("a: !!binary eA==\nb: 1\nb: 2\n", r"the tag !!binary changes .* \(line 1\)"),
+        ("a: 2026-01-01\nb: {c: 1}\nb: 2\n", r"'2026-01-01' is read as !!timestamp, .* \(line 1\)"),
+        ("x:\n  a: !!set {q}\n  b: 1\n  b: 2\n", r"the tag !!set changes .* \(line 2\)"),
+        ("b: 1\nb: !!set {q}\n", r"duplicate key 'b' \(line 2\)"),
+    ],
+)
+def test_the_first_problem_in_the_file_is_the_one_reported(text: str, problem: str) -> None:
+    """All problems are found before one is raised, so a duplicate key hides no earlier tag."""
+    with pytest.raises(yaml.YAMLError, match=f"^{problem}$"):
+        load_yaml(text)

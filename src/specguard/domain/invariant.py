@@ -11,6 +11,11 @@ _NO_SHELL = (
     'commands run without a shell; use `sh -c "..."` or `env NAME=value ...`'
     " (quote the word to pass it literally)"
 )
+# A YAML block scalar written `|` or `>` ends in a line break that the page does not show.
+_ONE_LINE = (
+    "must be a single line with no trailing line break"
+    " (in YAML use a plain or quoted value, or a block scalar with |- or >-)"
+)
 
 
 def split_command(command: str) -> list[str]:
@@ -51,8 +56,7 @@ class Invariant(FrozenModel):
     def _is_single_line(cls, value: str) -> str:
         """Reject line breaks, which let one value pose as several lines of the contract."""
         if value.splitlines() != [value]:
-            msg = "must be a single line; remove the line breaks"
-            raise ValueError(msg)
+            raise ValueError(_ONE_LINE)
         return value
 
     @field_validator("command")

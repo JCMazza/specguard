@@ -6,6 +6,7 @@ that make the parsed value differ from what is on the page.
 
 from abc import abstractmethod
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Protocol
 
 import yaml
@@ -28,9 +29,12 @@ class _TagResolver(Protocol):
 _RESOLVER: _TagResolver = yaml.resolver.Resolver()
 
 
-def _error(problem: str, node: yaml.Node) -> yaml.YAMLError:
-    """Build a one-line error that ends with the line node starts on."""
-    return yaml.YAMLError(f"{problem} (line {node.start_mark.line + 1})")
+@dataclass(frozen=True)
+class _Problem:
+    """Something a spec cannot hold, and the key or value it was found on."""
+
+    text: str
+    node: yaml.Node
 
 
 def _nodes(root: yaml.Node | None) -> Iterator[yaml.Node]:
@@ -51,8 +55,8 @@ def _nodes(root: yaml.Node | None) -> Iterator[yaml.Node]:
             pending += reversed(node.value)
 
 
-def _reject_duplicate_keys(node: yaml.Node) -> None:
-    """Fail on a repeated mapping key, which YAML would otherwise resolve as 'last one wins'.
+def _duplicate_keys(node: yaml.Node) -> Iterator[_Problem]:
+    """Find repeated mapping keys, which YAML would otherwise resolve as 'last one wins'.
 
     A second `invariants:` block could silently replace the one a reviewer read.
     """
@@ -62,7 +66,7 @@ def _reject_duplicate_keys(node: yaml.Node) -> None:
     for key, _ in node.value:
         name = str(key.value)
         if name in seen:
-            raise _error(f"duplicate key {name!r}", key)
+            yield _Problem(f"duplicate key {name!r}", key)
         seen.add(name)
 
 
@@ -74,23 +78,22 @@ def _implied_tag(node: yaml.Node) -> str:
     return _CORE + ("seq" if isinstance(node, yaml.SequenceNode) else "map")
 
 
-def _reject_tags(node: yaml.Node) -> None:
-    """Fail on a tag that changes its value: `!!binary` decodes base64, `!!null 200` is null."""
+def _changing_tags(node: yaml.Node) -> Iterator[_Problem]:
+    """Find a tag that changes its value: `!!binary` decodes base64, `!!null 200` is null."""
     if node.tag != _implied_tag(node):
         tag = node.tag.replace(_CORE, "!!")
-        raise _error(f"the tag {tag} changes what this value is; remove it", node)
+        yield _Problem(f"the tag {tag} changes what this value is; remove it", node)
 
 
-def _reject_other_types(node: yaml.Node) -> None:
-    """Fail on a key or value that YAML reads as a type outside the plain ones."""
+def _other_types(node: yaml.Node) -> Iterator[_Problem]:
+    """Find a key or value that YAML reads as a type outside the plain ones."""
     if node.tag not in _PLAIN_TAGS:
         tag = node.tag.replace(_CORE, "!!")
-        problem = f"{node.value!r} is read as {tag}, which a spec cannot hold; quote it"
-        raise _error(problem, node)
+        yield _Problem(f"{node.value!r} is read as {tag}, which a spec cannot hold; quote it", node)
 
 
 # Every check sees every node; a further restriction is one entry here.
-_CHECKS = (_reject_duplicate_keys, _reject_tags, _reject_other_types)
+_CHECKS = (_duplicate_keys, _changing_tags, _other_types)
 
 
 def _compose(text: str) -> yaml.Node | None:
@@ -106,10 +109,12 @@ def load_yaml(text: str) -> object:
     """Decode one YAML document safely (no arbitrary object construction) into plain data.
 
     Raises:
-        yaml.YAMLError: Syntax error, duplicate key, tag, or a type outside the plain ones.
+        yaml.YAMLError: Syntax error, or the first duplicate key, tag or non-plain type in the text.
     """
-    for node in _nodes(_compose(text)):
-        for check in _CHECKS:
-            check(node)
+    problems = [p for node in _nodes(_compose(text)) for check in _CHECKS for p in check(node)]
+    if problems:
+        # A mapping reports its repeated key before the walk reaches the values above that key.
+        first = min(problems, key=lambda p: p.node.start_mark.index)
+        raise yaml.YAMLError(f"{first.text} (line {first.node.start_mark.line + 1})")
     loaded: object = yaml.safe_load(text)
     return loaded

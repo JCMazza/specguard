@@ -1,0 +1,23 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "one-line-parse-errors"
+title: "A malformed spec is one error line, never a traceback"
+intent: "Every input the YAML or TOML decoder cannot read is reported as a single 'malformed' line naming the file: a syntax error with PyYAML's message and its line number in place of the multi-line dump, a number the decoder cannot build, and a document nested too deeply for the parser. Decoding and schema validation are separate steps, so neither failure is mistaken for the other."
+touches:
+  - "src/specguard/infrastructure/spec_parser.py"
+  - "tests/test_spec_parser.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "fd9861c18d17dbf6efdedad3a95a6301c25da885"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

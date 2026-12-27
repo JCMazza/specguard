@@ -12,31 +12,32 @@ def _mask_quoted(command: str) -> str:
     Invariant commands keep backslashes literal, so a quote always runs to the next identical
     quote. What stays unmasked is the text a shell would read as syntax.
     """
-    masked, quote = "", ""
+    masked: list[str] = []
+    quote = ""
     for char in command:
         if quote:
-            masked, quote = masked + "Q", "" if char == quote else quote
+            quote = "" if char == quote else quote
+            masked.append("Q")
         elif char in "\"'":
-            masked, quote = masked + "Q", char
+            quote = char
+            masked.append("Q")
         else:
-            masked += char
-    return masked
+            masked.append(char)
+    return "".join(masked)
 
 
 def _is_shell_syntax(word: str, *, first: bool) -> bool:
-    """Tell whether an unquoted word is an operator, a redirection or a `NAME=value` prefix.
+    """Tell whether an unquoted word holds an operator, a redirection or a `NAME=value` prefix.
 
-    `&&` and `||` count anywhere in a word, because no argument holds them unquoted. `;` counts
-    only at the end and `|`, `&` only alone: `a.jar;b.jar` and `?a=1&b=2` are ordinary arguments.
+    `;`, `|` and `&` count anywhere in the word, because a shell splits commands there with
+    or without spaces: `echo ok;pytest -q` would run only `echo`. A redirection counts at the
+    start of the word only, which leaves `pkg>=1` an ordinary argument.
     """
     name, assigns, _ = word.partition("=")
     return (
-        word in {"|", "&"}
-        or "&&" in word
-        or "||" in word
-        or word.endswith(";")
-        # `>`, `>>`, `<`, `2>&1`, `&>`: an optional descriptor, then an angle bracket.
-        or word.lstrip("0123456789&")[:1] in {"<", ">"}
+        any(operator in word for operator in ";|&")
+        # `>`, `>>`, `<`, `2>out`: an optional descriptor, then an angle bracket.
+        or word.lstrip("0123456789")[:1] in {"<", ">"}
         or (first and bool(assigns) and name.isidentifier())
     )
 
