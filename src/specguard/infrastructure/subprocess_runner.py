@@ -1,4 +1,4 @@
-"""Safe CommandRunnerPort implementation: no shell, no stdin, bounded output, tree kill.
+"""Safe CommandRunnerPort implementation: no shell, no stdin, bounded output, full cleanup.
 
 Output is bounded for commands whose output people read; git plumbing, whose output is
 parsed, runs without the cap.
@@ -6,15 +6,17 @@ parsed, runs without the cap.
 
 import io
 import logging
+import os
 import subprocess
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import IO
 
 from specguard.domain.results import CommandResult
 from specguard.infrastructure.executables import resolve_program
 from specguard.infrastructure.process_tree import wait_and_reap
+from specguard.infrastructure.run_marker import marked_environment, new_run_id
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +53,7 @@ class SubprocessRunner:
         cwd: Path,
         max_output_bytes: int | None = MAX_OUTPUT_BYTES,
         env: Mapping[str, str] | None = None,
+        run_id_source: Callable[[], str] = new_run_id,
     ) -> None:
         """Create a runner.
 
@@ -59,10 +62,13 @@ class SubprocessRunner:
             max_output_bytes: Bytes kept from the end of stdout and of stderr. None keeps
                 both streams whole and unaltered, which output that is parsed requires.
             env: Environment for every command. None inherits this process's own.
+            run_id_source: Returns the id that marks one command's processes for
+                cleanup; it must differ for every call.
         """
         self._cwd = cwd
         self._max_output_bytes = max_output_bytes
         self._env = env
+        self._run_id_source = run_id_source
 
     def run(self, argv: Sequence[str], timeout_s: float) -> CommandResult:
         """Execute argv and capture its result (see CommandRunnerPort)."""
@@ -78,15 +84,16 @@ class SubprocessRunner:
 
     def _execute(self, argv: list[str], label: str, timeout_s: float) -> CommandResult:
         """Run argv with output in temp files, which grandchildren cannot hold hostage."""
+        run_id = self._run_id_source()
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
             try:
-                proc = self._start(argv, out, err)
+                proc = self._start(argv, run_id, out, err)
             except OSError as exc:
                 logger.warning("Command could not start: %s (%s)", label, exc)
                 return CommandResult(
                     exit_code=EXIT_NOT_FOUND, stderr=f"cannot execute {label}: {exc}"
                 )
-            timed_out = wait_and_reap(proc, timeout_s)
+            timed_out = wait_and_reap(proc, timeout_s, run_id)
             if timed_out:
                 logger.warning("Command timed out after %.1fs: %s", timeout_s, argv)
             return CommandResult(
@@ -96,11 +103,14 @@ class SubprocessRunner:
                 timed_out=timed_out,
             )
 
-    def _start(self, argv: list[str], out: IO[bytes], err: IO[bytes]) -> subprocess.Popen[bytes]:
-        """Start argv with no shell, so its arguments are inert, and with no stdin."""
+    def _start(
+        self, argv: list[str], run_id: str, out: IO[bytes], err: IO[bytes]
+    ) -> subprocess.Popen[bytes]:
+        """Start argv with no shell and no stdin, marked with run_id for the cleanup."""
+        env = marked_environment(os.environ if self._env is None else self._env, run_id)
         # Under specguard-mcp our own stdin is the JSON-RPC stream; a child must not read it.
         return subprocess.Popen(
-            argv, cwd=self._cwd, env=self._env, stdin=subprocess.DEVNULL, stdout=out, stderr=err
+            argv, cwd=self._cwd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err
         )
 
     def _decode(self, stream: IO[bytes]) -> str:
