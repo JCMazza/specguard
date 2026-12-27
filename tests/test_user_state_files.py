@@ -55,11 +55,24 @@ def test_an_unusable_record_is_a_one_line_error_and_is_left_alone(
         store.active_path()
     message = str(caught.value)
     assert (str(record) in message, "\n" in message) == (True, False)
-    advice = "Delete it, then run `specguard use <spec file>` and `specguard approve`."
-    assert message.endswith(advice)
+    assert message.endswith(
+        "Delete it, then run `specguard use <spec file>`; "
+        "the user approves again with `specguard approve`."
+    )
     with pytest.raises(StateError):
         store.approve(A, ApprovalRecord(fingerprint="a1"))
     assert record.read_bytes() == content
+
+
+def test_a_record_written_before_approvals_could_be_revoked_still_approves(tmp_path: Path) -> None:
+    """A stored approval without the `revoked` field is read as one that counts."""
+    record = record_file(tmp_path)
+    record.parent.mkdir(parents=True)
+    record.write_bytes(
+        b'{"version": 1, "root": "/p", "approvals": '
+        b'{"specs/a.spec.yaml": {"fingerprint": "a1", "locked": []}}}'
+    )
+    assert open_store(tmp_path).approval(A) == ApprovalRecord(fingerprint="a1", revoked=False)
 
 
 def test_a_record_that_cannot_be_opened_is_the_same_error(tmp_path: Path) -> None:

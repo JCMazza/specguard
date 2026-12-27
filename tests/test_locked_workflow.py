@@ -7,7 +7,8 @@ from typing import cast
 
 import pytest
 
-from specguard.rules.locked_test_rule import DIFFERS, NO_SNAPSHOT, NOTHING_LOCKED
+from specguard.rules.locked_standing import NOT_APPROVED, NOTHING_LOCKED
+from specguard.rules.locked_test_rule import DIFFERS
 from tests.cli_helpers import DONE, INTENT, run_as_person, run_cli
 from tests.conftest import git
 
@@ -107,8 +108,8 @@ def test_approving_again_locks_the_files_as_they_are_now(git_repo: Path) -> None
 
 
 def test_a_gate_with_nothing_to_compare_says_so(git_repo: Path) -> None:
-    """Unapproved, there is no snapshot; approved with no matching file, nothing is locked."""
+    """With no matching file nothing is locked; unapproved, that alone cannot pass the gate."""
     assert run_cli(git_repo, *INIT)[0] == 0
-    assert _locked_gate(git_repo) == ("fail", NO_SNAPSHOT, [])
+    assert _locked_gate(git_repo) == ("fail", f"{NOTHING_LOCKED} {NOT_APPROVED}", [])
     assert run_as_person(git_repo, "approve", "--yes")[0] == 0
     assert _locked_gate(git_repo) == ("pass", NOTHING_LOCKED, [])

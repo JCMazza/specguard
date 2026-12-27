@@ -55,16 +55,20 @@ def test_approving_another_spec_keeps_earlier_approvals(tmp_path: Path) -> None:
     assert reopened.approval(B) == pinned
 
 
-def test_revoking_forgets_one_approval_and_nothing_else(tmp_path: Path) -> None:
-    """Only the named path loses its approval; the pointer and the other approvals stay."""
+def test_revoking_marks_one_approval_and_keeps_what_it_locked(tmp_path: Path) -> None:
+    """The named path's record stays, revoked; the pointer and the other approvals stay."""
     store = open_store(tmp_path)
     store.set_active(A)
-    store.approve(A, ApprovalRecord(fingerprint="a1"))
+    pinned = (LockedFile(path="t.py", sha256="s"),)
+    store.approve(A, ApprovalRecord(fingerprint="a1", locked=pinned))
     store.approve(B, ApprovalRecord(fingerprint="b1"))
     store.revoke(A)
+    store.revoke(A)
     reopened = open_store(tmp_path)
-    assert (reopened.approval(A), reopened.approval(B)) == (None, ApprovalRecord(fingerprint="b1"))
-    assert reopened.active_path() == A
+    assert reopened.approval(A) == ApprovalRecord(fingerprint="a1", locked=pinned, revoked=True)
+    assert (reopened.approval(B), reopened.active_path()) == (ApprovalRecord(fingerprint="b1"), A)
+    store.approve(A, ApprovalRecord(fingerprint="a2"))
+    assert open_store(tmp_path).approval(A) == ApprovalRecord(fingerprint="a2")
 
 
 def test_revoking_what_was_never_approved_writes_nothing(tmp_path: Path) -> None:
@@ -95,7 +99,7 @@ def test_the_record_is_plain_json_that_names_its_project(tmp_path: Path) -> None
         "version": 1,
         "root": str((tmp_path / "project").resolve()),
         "active": A,
-        "approvals": {A: {"fingerprint": "a1", "locked": []}},
+        "approvals": {A: {"fingerprint": "a1", "locked": [], "revoked": False}},
     }
     assert (raw.endswith(b"}\n"), b"\r" in raw) == (True, False)
 

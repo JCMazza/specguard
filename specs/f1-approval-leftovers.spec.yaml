@@ -1,0 +1,44 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "f1-approval-leftovers"
+title: "Approval leftovers: revoked snapshots, honest gate messages, unreadable locked paths"
+intent: "A revoked approval keeps its locked snapshot for comparison; spec-integrity and locked-tests say which case applies and put reverting first; a locked path the OS will not show gets the stand-in digest; no message an agent can receive tells its reader to run specguard approve."
+touches:
+  - "src/specguard/domain/models.py"
+  - "src/specguard/domain/state_ports.py"
+  - "src/specguard/domain/results.py"
+  - "src/specguard/infrastructure/user_state.py"
+  - "src/specguard/infrastructure/stand_in_digest.py"
+  - "src/specguard/services/active_spec.py"
+  - "src/specguard/services/spec_service.py"
+  - "src/specguard/rules/locked_standing.py"
+  - "src/specguard/rules/locked_test_rule.py"
+  - "src/specguard/rules/spec_integrity_rule.py"
+  - "tests/fake_state.py"
+  - "tests/test_user_state.py"
+  - "tests/test_user_state_files.py"
+  - "tests/test_spec_service.py"
+  - "tests/test_locked_rule.py"
+  - "tests/test_locked_unapproved.py"
+  - "tests/test_locked_workflow.py"
+  - "tests/test_unapproved_wording.py"
+  - "tests/test_revoked_approval.py"
+  - "tests/test_stand_in_digest.py"
+  - "tests/test_mcp_approval_wording.py"
+  - "tests/test_spec_integrity.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "a33fc470db9d6fc89fb114e6e30172e1e9b0232e"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

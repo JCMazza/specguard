@@ -34,8 +34,10 @@ class FakeApprovalStore:
         self.approvals[spec_path] = record
 
     def revoke(self, spec_path: str) -> None:
-        """Forget the approval for spec_path, if any."""
-        self.approvals.pop(spec_path, None)
+        """Mark the approval for spec_path as revoked, if any."""
+        record = self.approvals.get(spec_path)
+        if record is not None:
+            self.approvals[spec_path] = record.model_copy(update={"revoked": True})
 
 
 class UnwritableStore(FakeApprovalStore):

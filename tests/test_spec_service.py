@@ -17,6 +17,7 @@ from tests.fakes import FakeRepository
 
 X = "specs/x.spec.yaml"
 APPROVED = ApprovalRecord(fingerprint="approved-earlier")
+REVOKED = ApprovalRecord(fingerprint="approved-earlier", revoked=True)
 
 
 class UnloadableRepository(FakeRepository):
@@ -45,12 +46,12 @@ def test_init_spec_writes_activates_and_stays_within_budget() -> None:
     assert service.active_spec() == loaded
 
 
-def test_init_spec_never_approves_and_forgets_an_approval_left_at_its_path() -> None:
+def test_init_spec_never_approves_and_revokes_an_approval_left_at_its_path() -> None:
     """A new file is a proposal, even where an approved spec of that name used to be."""
     store = FakeApprovalStore()
     store.approve(X, APPROVED)
     SpecService(FakeRepository(), store, FakeChangeSet()).init_spec(make_draft())
-    assert (store.active, store.approvals) == (X, {})
+    assert (store.active, store.approvals) == (X, {X: REVOKED})
 
 
 @pytest.mark.parametrize(

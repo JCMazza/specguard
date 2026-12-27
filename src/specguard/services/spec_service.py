@@ -31,7 +31,7 @@ class SpecService:
 
         Args:
             repo: Spec files in the project.
-            store: The user's active-spec pointer, and approvals to forget.
+            store: The user's active-spec pointer, and approvals to revoke.
             changes: Resolves the commit recorded as base_ref; lists uncommitted changes.
             budget: Lines and characters a spec may have when it is created or activated.
         """
@@ -73,7 +73,7 @@ class SpecService:
         Args:
             spec_path: Project-relative or absolute path of the spec file.
             keep_approval: Pass True only when a person asked for the switch. Otherwise
-                the approval stored for this path is forgotten, so that activating a
+                the approval stored for this path is revoked, so that activating a
                 spec can never bring an approval back without the user.
 
         Raises:

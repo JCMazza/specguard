@@ -111,7 +111,9 @@ class ApprovalRecord(FrozenModel):
     Attributes:
         fingerprint: LoadedSpec.fingerprint of the approved text.
         locked: Files pinned together with the spec; empty when none were.
+        revoked: True once it approves nothing; `locked` is then kept only to compare with.
     """
 
     fingerprint: str = Field(min_length=1)
     locked: tuple[LockedFile, ...] = ()
+    revoked: bool = False

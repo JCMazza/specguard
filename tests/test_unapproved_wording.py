@@ -36,7 +36,7 @@ def test_the_unapproved_message_says_the_user_approves(mode: Mode) -> None:
     """The gate names who approves, so the sentence is right for a person and for an agent."""
     result = SpecIntegrityRule().evaluate(make_ctx(mode=mode, approved=False))
     assert result.message == (
-        "Spec is not approved: it was proposed by an agent or edited since approval. "
+        "Spec is not approved: no approval of it is on record. "
         "The user reviews it, then runs `specguard approve`."
     )
 
@@ -48,5 +48,5 @@ def test_no_gate_tells_an_agent_to_approve_its_own_proposal(
     monkeypatch.setenv(ROOT_ENV, str(git_repo))
     assert call("init_spec", PROPOSAL)["approved"] is False
     advice = _approval_advice(call("verify_implementation"))
-    assert set(advice) == {"spec-integrity", "locked-tests", "invariants"}
+    assert set(advice) == {"spec-integrity", "invariants"}
     assert [rule for rule, sentence in advice.items() if "user" not in sentence] == []

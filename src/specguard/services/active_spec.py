@@ -37,24 +37,30 @@ def load_active_spec(repo: SpecRepositoryPort, store: ApprovalStorePort) -> Load
     return repo.load_spec(path)
 
 
+def _approves(record: ApprovalRecord, loaded: LoadedSpec) -> bool:
+    """Return True when record was not revoked and pins exactly the text of loaded."""
+    return not record.revoked and record.fingerprint == loaded.fingerprint
+
+
 def approval_of(store: ApprovalStorePort, loaded: LoadedSpec) -> ApprovalRecord | None:
     """Return the approval recorded for this spec's path if it pins exactly this text.
 
-    An approval of an earlier text approves nothing, so it is not returned: what it
-    locked was chosen by a policy the spec may no longer have.
+    A revoked approval, or one of an earlier text, approves nothing, so it is not
+    returned: what it locked was chosen by a policy the spec may no longer have.
     """
     record = store.approval(loaded.path)
-    return record if record is not None and record.fingerprint == loaded.fingerprint else None
+    return record if record is not None and _approves(record, loaded) else None
 
 
 def earlier_approval(store: ApprovalStorePort, loaded: LoadedSpec) -> ApprovalRecord | None:
-    """Return the approval recorded for this spec's path if it pins another text.
+    """Return the approval recorded for this spec's path if it does not approve this text.
 
-    It approves nothing, but the files it locked are the last ones a person saw, so a
-    change to them can still be named while the spec waits for its next approval.
+    It was revoked or pins another text. It approves nothing, but the files it locked
+    are the last ones a person saw, so a change to them can still be named while the
+    spec waits for its next approval.
     """
     record = store.approval(loaded.path)
-    return record if record is not None and record.fingerprint != loaded.fingerprint else None
+    return record if record is not None and not _approves(record, loaded) else None
 
 
 def is_approved(store: ApprovalStorePort, loaded: LoadedSpec) -> bool:

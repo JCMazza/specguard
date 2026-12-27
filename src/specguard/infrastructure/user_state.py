@@ -59,11 +59,13 @@ class UserStateStore:
         logger.info("Approved %s at fingerprint %s", spec_path, record.fingerprint[:12])
 
     def revoke(self, spec_path: str) -> None:
-        """Forget the approval for spec_path, if there is one (see ApprovalStorePort)."""
+        """Mark the approval for spec_path as revoked, if it counts (see ApprovalStorePort)."""
         state = self._load()
-        if spec_path in state.approvals:
-            kept = {path: record for path, record in state.approvals.items() if path != spec_path}
-            self._save(state.model_copy(update={"approvals": kept}))
+        record = state.approvals.get(spec_path)
+        if record is not None and not record.revoked:
+            revoked = record.model_copy(update={"revoked": True})
+            approvals = {**state.approvals, spec_path: revoked}
+            self._save(state.model_copy(update={"approvals": approvals}))
             logger.info("Revoked the approval of %s", spec_path)
 
     def _load(self) -> ProjectState:
@@ -75,7 +77,8 @@ class UserStateStore:
         except (OSError, ValidationError) as exc:
             msg = (
                 f"State file '{self._file}' is unreadable or was written by another specguard "
-                "version. Delete it, then run `specguard use <spec file>` and `specguard approve`."
+                "version. Delete it, then run `specguard use <spec file>`; "
+                "the user approves again with `specguard approve`."
             )
             raise StateError(msg) from exc
 

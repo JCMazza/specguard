@@ -32,7 +32,7 @@ class ApprovalStorePort(Protocol):
 
     @abstractmethod
     def approval(self, spec_path: str) -> ApprovalRecord | None:
-        """Return what was approved for spec_path, or None if nothing was."""
+        """Return what was last approved for spec_path, revoked or not, or None if nothing was."""
 
     @abstractmethod
     def approve(self, spec_path: str, record: ApprovalRecord) -> None:
@@ -40,4 +40,7 @@ class ApprovalStorePort(Protocol):
 
     @abstractmethod
     def revoke(self, spec_path: str) -> None:
-        """Forget the approval recorded for spec_path; other approvals are kept."""
+        """Mark the approval recorded for spec_path as revoked; other approvals are kept.
+
+        The record stays, so the files it locked can still be compared with the project.
+        """

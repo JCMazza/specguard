@@ -62,8 +62,9 @@ class VerificationContext(FrozenModel):
         diff: Files changed since the spec's base ref, sorted by path.
         mode: Workflow phase the verification runs in.
         approval: What a human approved, if it is this exact spec text; otherwise None.
-        earlier_approval: What a human approved for this spec when its text was another;
-            None when nothing is recorded or the record is `approval`.
+        earlier_approval: What a human last approved for this spec, when that approves
+            nothing now: the text was another, or the approval was revoked. None when
+            nothing is recorded or the record is `approval`.
     """
 
     loaded: LoadedSpec
