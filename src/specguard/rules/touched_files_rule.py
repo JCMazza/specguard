@@ -4,8 +4,10 @@ import unicodedata
 from collections.abc import Set as AbstractSet
 
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
+from specguard.rules.base_comparison import BaseComparison
 from specguard.rules.paths import is_bookkeeping
 from specguard.rules.result import result
+from specguard.rules.slight_changes import remarked
 
 OWN_FILE = (
     "The spec declares its own file, which changes with every edit and proves nothing. "
@@ -44,6 +46,10 @@ def _untouched(declared: AbstractSet[str], changed: AbstractSet[str]) -> list[st
 class TouchedFilesRule:
     """Fails on untouched declared files; warns, or fails under strict_scope, on scope creep."""
 
+    def __init__(self, compared: BaseComparison) -> None:
+        """Create the rule; compared tells what the change to a declared file amounts to."""
+        self._compared = compared
+
     @property
     def rule_id(self) -> str:
         """Identifier shown in reports."""
@@ -56,13 +62,14 @@ class TouchedFilesRule:
         own = sorted(path for path in declared if _folded(path) == _folded(spec_path))
         if own:
             return result(self.rule_id, RuleStatus.FAIL, OWN_FILE, own)
-        untouched = _untouched(declared, changed)
+        slight = self._compared.slight_changes(ctx)
+        untouched = sorted([*_untouched(declared, changed), *slight.layout])
         if untouched:
             message = "Declared files were not modified."
             return result(self.rule_id, RuleStatus.FAIL, message, untouched)
         undeclared = sorted(p for p in changed - declared if not is_bookkeeping(p, spec_path))
         if undeclared:
             status, message = _OUTSIDE_SCOPE[spec.policy.strict_scope]
-            return result(self.rule_id, status, message, undeclared)
+            return remarked(result(self.rule_id, status, message, undeclared), slight)
         message = f"All {len(declared)} declared files modified."
-        return result(self.rule_id, RuleStatus.PASS, message)
+        return remarked(result(self.rule_id, RuleStatus.PASS, message), slight)

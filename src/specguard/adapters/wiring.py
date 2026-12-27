@@ -9,6 +9,7 @@ from specguard.adapters.root_check import existing_root
 from specguard.domain.ports import VerificationRulePort
 from specguard.domain.system_ports import LockedFilesPort
 from specguard.infrastructure.fs_repository import FsSpecRepository
+from specguard.infrastructure.git_base import GitBaseReader
 from specguard.infrastructure.git_changes import GitChangeSet
 from specguard.infrastructure.repo_scanner import GitRepoScanner
 from specguard.infrastructure.state_location import state_home
@@ -16,6 +17,7 @@ from specguard.infrastructure.state_placement import ROOT_ENV, outside_project
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from specguard.infrastructure.user_state import UserStateStore
 from specguard.rules.anti_slop_rule import AntiSlopRule
+from specguard.rules.base_comparison import BaseComparison
 from specguard.rules.diff_budget_rule import DiffBudgetRule
 from specguard.rules.invariant_cmd_rule import DEFAULT_TIMEOUT_S, InvariantCommandRule
 from specguard.rules.line_limit_rule import LineLimitRule
@@ -73,12 +75,13 @@ def _rules(
     repo: FsSpecRepository, runner: SubprocessRunner, locked: LockedFilesPort, timeout_s: float
 ) -> tuple[VerificationRulePort, ...]:
     """Return every gate in report order: cheap static gates first, commands last."""
+    compared = BaseComparison(repo, GitBaseReader(runner))
     return (
         LineLimitRule(),
         SpecIntegrityRule(),
-        TouchedFilesRule(),
+        TouchedFilesRule(compared),
         DiffBudgetRule(repo),
-        TestsAddedRule(repo),
+        TestsAddedRule(compared),
         AntiSlopRule(repo),
         LockedTestRule(locked),
         InvariantCommandRule(runner, timeout_s),

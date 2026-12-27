@@ -12,6 +12,7 @@ from specguard.rules.touched_files_rule import TouchedFilesRule
 from tests.builders import SPEC_PATH, make_ctx, make_spec
 from tests.cli_helpers import INTENT, run_as_person, run_cli
 from tests.conftest import git
+from tests.fake_base import UNCOMPARED
 from tests.fakes import FakeRepository
 
 EARLIER = "specs/earlier.spec.yaml"
@@ -48,7 +49,7 @@ def test_an_earlier_specs_file_is_neither_scope_creep_nor_part_of_the_budget() -
     spec = make_spec().model_copy(update={"policy": Policy(max_changed_files=1)})
     diff = (FileChange(path="src/app.py", added=2), FileChange(path=EARLIER, untracked=True))
     ctx = make_ctx(spec, diff=diff)
-    scope = TouchedFilesRule().evaluate(ctx)
+    scope = TouchedFilesRule(UNCOMPARED).evaluate(ctx)
     budget = DiffBudgetRule(FakeRepository({EARLIER: "id: earlier\n" * 16})).evaluate(ctx)
     assert (scope.status, scope.findings) == (RuleStatus.PASS, ())
     assert (budget.status, budget.message) == (

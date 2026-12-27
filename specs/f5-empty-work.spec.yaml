@@ -1,0 +1,39 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "f5-empty-work"
+title: "Empty edits do not pass as work"
+intent: "touched-files fails a declared file whose only difference from the base commit is blank lines, whitespace at line ends, or indentation in a language where it means nothing, as it fails an untouched one, and says so. It warns, naming the file, when only comments or other spacing changed. tests-added counts a test file only if it has more lines of code than at the base; blank lines and comments are not code. Both gates share one line-level text rule. Binary, mode-only, deleted and renamed files are judged as before."
+touches:
+  - "src/specguard/rules/substance.py"
+  - "src/specguard/rules/base_comparison.py"
+  - "src/specguard/rules/touched_files_rule.py"
+  - "src/specguard/rules/tests_added_rule.py"
+  - "src/specguard/infrastructure/git_base.py"
+  - "src/specguard/domain/system_ports.py"
+  - "src/specguard/adapters/wiring.py"
+  - "tests/fake_base.py"
+  - "tests/test_substance.py"
+  - "tests/test_base_comparison.py"
+  - "tests/test_git_base.py"
+  - "tests/test_empty_work.py"
+  - "tests/test_tests_added_rule.py"
+  - "tests/test_rules_scope.py"
+  - "tests/test_exact_scope.py"
+  - "tests/test_other_specs_bookkeeping.py"
+  - "tests/test_result_bounds.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "a33fc470db9d6fc89fb114e6e30172e1e9b0232e"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

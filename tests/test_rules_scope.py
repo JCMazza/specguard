@@ -8,6 +8,7 @@ from specguard.domain.results import RuleStatus
 from specguard.rules.line_limit_rule import LineLimitRule
 from specguard.rules.touched_files_rule import TouchedFilesRule
 from tests.builders import SPEC_PATH, make_ctx, make_spec
+from tests.fake_base import UNCOMPARED
 
 
 @pytest.mark.parametrize(("lines", "status"), [(0, "pass"), (50, "pass"), (51, "fail")])
@@ -29,7 +30,7 @@ def test_line_limit_reports_spec_path_and_custom_budget() -> None:
 def test_touched_files_pass_when_all_declared_changed() -> None:
     """Every declared file modified, in any order, passes."""
     ctx = make_ctx(make_spec(touches=("a.py", "b.py")), changed=("b.py", "a.py"))
-    result = TouchedFilesRule().evaluate(ctx)
+    result = TouchedFilesRule(UNCOMPARED).evaluate(ctx)
     assert result.status is RuleStatus.PASS
     assert result.rule_id == "touched-files"
 
@@ -37,14 +38,14 @@ def test_touched_files_pass_when_all_declared_changed() -> None:
 def test_touched_files_fail_lists_untouched_sorted() -> None:
     """Untouched declared files fail and are listed in sorted order."""
     ctx = make_ctx(make_spec(touches=("z.py", "a.py", "m.py")), changed=("m.py",))
-    result = TouchedFilesRule().evaluate(ctx)
+    result = TouchedFilesRule(UNCOMPARED).evaluate(ctx)
     assert result.status is RuleStatus.FAIL
     assert result.findings == ("a.py", "z.py")
 
 
 def test_touched_files_fail_when_nothing_changed() -> None:
     """An empty change set means the work was never done."""
-    assert TouchedFilesRule().evaluate(make_ctx(changed=())).status is RuleStatus.FAIL
+    assert TouchedFilesRule(UNCOMPARED).evaluate(make_ctx(changed=())).status is RuleStatus.FAIL
 
 
 @pytest.mark.parametrize(
@@ -53,7 +54,7 @@ def test_touched_files_fail_when_nothing_changed() -> None:
 def test_a_path_declared_in_any_accepted_spelling_matches_what_git_reports(declared: str) -> None:
     """The spec stores one spelling, so the gate compares it with git's path as it is."""
     ctx = make_ctx(make_spec(touches=(declared,)), changed=("src/app.py",))
-    assert TouchedFilesRule().evaluate(ctx).status is RuleStatus.PASS
+    assert TouchedFilesRule(UNCOMPARED).evaluate(ctx).status is RuleStatus.PASS
 
 
 def _scoped(*, strict: bool) -> AtomicSpec:
@@ -67,7 +68,7 @@ def test_a_change_outside_scope_warns_or_fails_as_the_policy_says(
 ) -> None:
     """Scope creep warns by default and fails under strict_scope; both name the files."""
     ctx = make_ctx(_scoped(strict=strict), changed=("src/app.py", "tests/conftest.py", "b.py"))
-    result = TouchedFilesRule().evaluate(ctx)
+    result = TouchedFilesRule(UNCOMPARED).evaluate(ctx)
     assert (result.status, result.findings) == (status, ("b.py", "tests/conftest.py"))
     assert result.message.startswith("Files changed outside spec scope")
     assert ("strict_scope" in result.message) is strict
@@ -78,4 +79,4 @@ def test_touched_files_ignores_spec_and_state_files(strict: bool) -> None:
     """Editing the spec itself or the assumption log is never scope creep, strict or not."""
     changed = ("src/app.py", SPEC_PATH, ".specguard/assumptions.jsonl")
     ctx = make_ctx(_scoped(strict=strict), changed=changed)
-    assert TouchedFilesRule().evaluate(ctx).status is RuleStatus.PASS
+    assert TouchedFilesRule(UNCOMPARED).evaluate(ctx).status is RuleStatus.PASS
