@@ -8,7 +8,6 @@ from collections.abc import Callable
 from typing import Annotated
 
 from pydantic import AfterValidator
-from pydantic_core import PydanticCustomError
 
 from specguard.domain.conventions import STATE_DIR
 
@@ -19,6 +18,8 @@ NOT_A_FILE_PATH = (
 # Why an entry is refused; the first reason that applies is reported. Each test is given
 # the entry with '/' separators and no edge spaces, then the same text normalised.
 _REFUSALS: tuple[tuple[str, Callable[[str, str], bool]], ...] = (
+    # No file system stores a NUL in a name, so such an entry could never be satisfied.
+    ("it contains a NUL character", lambda text, _: "\0" in text),
     ("it names no file", lambda _, path: path == "."),
     ("it spans several lines", lambda text, _: len(text.splitlines()) > 1),
     # A colon in second place is a Windows drive, in `C:\x` and in the drive-relative `C:x`;
@@ -42,16 +43,14 @@ def _project_relative(value: str) -> str:
     compare a declared path with a changed one character for character.
 
     Raises:
-        PydanticCustomError: The entry cannot name a file inside the project; the message
-            quotes it and gives the reason.
+        ValueError: The entry cannot name a file inside the project; the message quotes it
+            and gives the reason.
     """
     text = value.strip().replace("\\", "/")
     path = posixpath.normpath(text)
     for reason, applies in _REFUSALS:
         if applies(text, path):
-            raise PydanticCustomError(
-                "touch_path", NOT_A_FILE_PATH, {"entry": repr(value), "reason": reason}
-            )
+            raise ValueError(NOT_A_FILE_PATH.format(entry=repr(value), reason=reason))
     return path
 
 

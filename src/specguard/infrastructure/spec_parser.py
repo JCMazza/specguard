@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import AtomicSpec
+from specguard.domain.refusals import problems
 from specguard.infrastructure.strict_yaml import load_yaml
 
 logger = logging.getLogger(__name__)
@@ -74,11 +75,6 @@ def _decode(text: str, suffix: str, source: str) -> object:
         raise SpecValidationError(msg) from exc
 
 
-def _describe(exc: ValidationError) -> str:
-    """Flatten Pydantic's nested errors into "field.path: message" pairs."""
-    return "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
-
-
 def parse_spec(text: str, suffix: str, source: str) -> AtomicSpec:
     """Decode text with the loader for suffix and validate it as an AtomicSpec.
 
@@ -100,5 +96,5 @@ def parse_spec(text: str, suffix: str, source: str) -> AtomicSpec:
     try:
         return AtomicSpec.model_validate(data)
     except ValidationError as exc:
-        msg = f"{source}: invalid spec - {_describe(exc)}"
+        msg = f"{source}: invalid spec - {'; '.join(problems(exc))}"
         raise SpecValidationError(msg) from exc

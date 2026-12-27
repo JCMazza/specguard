@@ -17,10 +17,10 @@ STRICT = Policy(require_tests=True, strict_scope=True, max_changed_files=5, max_
 
 def _review(spec: AtomicSpec | None = None, *, approved: bool = False, **facts: bool) -> SpecReview:
     """Wrap a spec as a review: based on the current HEAD and without a legacy file by default."""
-    standing = {"base_is_head": True, "legacy_approval_file": False, **facts}
+    standing = {"base_is_head": True, "legacy_approval_file": False, "approved": approved, **facts}
     loaded, nothing = make_loaded(spec), SpecAssumptions()
     return SpecReview(
-        loaded=loaded, approved=approved, locked=(), locked_changes=(), logged=nothing, **standing
+        loaded=loaded, locked=(), locked_changes=(), logged=nothing, base_problem=None, **standing
     )
 
 

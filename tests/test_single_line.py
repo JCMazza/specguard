@@ -43,7 +43,7 @@ def test_a_trailing_line_break_is_rejected_too(field: str) -> None:
 @pytest.mark.parametrize("block", [">\n      pytest -q\n      --cov\n", "|\n      pytest -q\n"])
 def test_a_block_scalar_that_keeps_its_last_line_break_is_told_the_way_out(block: str) -> None:
     """`>` and `|` end the value with a line break the page does not show; the message names it."""
-    refusal = f"s.yaml: invalid spec - invariants.0.command: Value error, {WAY_OUT}"
+    refusal = f"s.yaml: invalid spec - invariants.0.command: {WAY_OUT}"
     with pytest.raises(SpecValidationError) as caught:
         parse_spec(f"{SPEC}    command: {block}", ".yaml", "s.yaml")
     assert str(caught.value) == refusal

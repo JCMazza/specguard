@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import AtomicSpec, Invariant
+from specguard.domain.refusals import problems
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -55,7 +56,5 @@ class SpecDraft:
                 base_ref=base_ref,
             )
         except ValidationError as exc:
-            first = exc.errors()[0]
-            field = ".".join(map(str, first["loc"]))
-            msg = f"Invalid spec '{self.spec_id}': {field}: {first['msg']}"
+            msg = f"Invalid spec '{self.spec_id}': {problems(exc)[0]}"
             raise SpecValidationError(msg) from exc

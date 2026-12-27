@@ -59,8 +59,12 @@ def test_a_review_says_whether_the_base_is_the_current_head(base_ref: str, is_he
 
 @pytest.mark.parametrize("commits", [{}, {"HEAD": HEAD_SHA}, {"detached": GONE_SHA}])
 def test_a_base_that_cannot_be_compared_is_not_called_the_head(commits: dict[str, str]) -> None:
-    """With no history, a base git does not know, or no HEAD, the review claims nothing."""
-    assert _service(commits=commits).review(_based_on(GONE_SHA)).base_is_head is False
+    """With no history, a base git does not know, or no HEAD, the review claims nothing.
+
+    Only a base that is not found is a problem: `check` can compare with one that is.
+    """
+    review = _service(commits=commits).review(_based_on(GONE_SHA))
+    assert (review.base_is_head, review.base_problem is None) == (False, "detached" in commits)
 
 
 @pytest.mark.parametrize(

@@ -6,6 +6,7 @@ from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import FileChange
 from specguard.domain.system_ports import CommandRunnerPort
 from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, git_argv
+from specguard.infrastructure.missing_base import why_missing
 
 logger = logging.getLogger(__name__)
 
@@ -86,11 +87,7 @@ class GitChangeSet:
         argv = ("git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
         result = self._runner.run(argv, self._timeout_s)
         if not result.ok:
-            msg = (
-                f"Base ref '{ref}' does not resolve to a commit. Make sure the project is "
-                "a git repository with an initial commit (git add -A && git commit -m baseline)."
-            )
-            raise CommandExecutionError(msg)
+            raise CommandExecutionError(why_missing(self._runner, self._timeout_s, ref))
         return result.stdout.strip()
 
     def _git(self, *args: str) -> str:

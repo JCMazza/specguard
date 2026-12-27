@@ -27,10 +27,11 @@ def test_a_look_alike_file_does_not_stand_in_for_a_declared_one(decoy: str) -> N
 
 
 @pytest.mark.parametrize(
-    "parked", [".specguard/impl.py", ".specguard/active", ".specguard\\impl.py", f"{LOG} "]
+    "parked",
+    [".specguard/impl.py", ".specguard/x.spec.yaml", ".specguard\\impl.py", f"{LOG} "],
 )
 def test_a_file_parked_under_the_state_directory_is_in_scope_and_in_the_budget(parked: str) -> None:
-    """One named like the log is too: only the log itself and spec-named files are exempt."""
+    """One named like a spec or like the log is too: only the log itself is exempt there."""
     changed = ("src/app.py", SPEC_PATH, LOG, parked)
     scope = TouchedFilesRule().evaluate(make_ctx(changed=changed))
     one_file = make_spec().model_copy(update={"policy": Policy(max_changed_files=1)})
@@ -83,8 +84,9 @@ def test_odd_file_names_are_not_tests_and_do_not_crash_the_gate(path: str) -> No
 
 
 def test_init_treats_a_file_parked_under_the_state_directory_as_a_leftover() -> None:
-    """It would be counted as the new spec's work; the log and a spec-named file would not."""
-    changes = FakeChangeSet(edits(LOG, ".specguard/x.spec.yaml", ".specguard/impl.py"))
+    """It would be counted as the new spec's work, whatever its name; only the log would not."""
+    changes = FakeChangeSet(edits(LOG, ".specguard/impl.py", ".specguard/x.spec.yaml"))
     service = SpecService(FakeRepository(), FakeApprovalStore(), changes)
-    with pytest.raises(SpecValidationError, match=r"spec's work: \.specguard/impl\.py\. Commit"):
+    leftovers = r"\.specguard/impl\.py, \.specguard/x\.spec\.yaml"
+    with pytest.raises(SpecValidationError, match=f"spec's work: {leftovers}\\. Commit"):
         service.init_spec(make_draft())

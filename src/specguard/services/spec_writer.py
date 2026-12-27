@@ -2,7 +2,12 @@
 
 from dataclasses import dataclass
 
-from specguard.domain.conventions import ASSUMPTION_LOG, MAX_SPEC_CHARS, MAX_SPEC_LINES, is_contract
+from specguard.domain.conventions import (
+    ASSUMPTION_LOG,
+    MAX_SPEC_CHARS,
+    MAX_SPEC_LINES,
+    is_filed_contract,
+)
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import AtomicSpec
 from specguard.domain.ports import SpecRepositoryPort
@@ -42,17 +47,20 @@ class SizeBudget:
 
 
 def _require_clean_tree(changes: ChangeSetPort) -> None:
-    """Raise if any file other than a spec or the assumption log differs from HEAD.
+    """Raise if any file other than a filed spec or the assumption log differs from HEAD.
 
     Every gate reads a spec's work as the difference from its base commit, so whatever
-    an earlier task left uncommitted would pass as work done for the new spec.
+    an earlier task left uncommitted would pass as work done for the new spec. What is
+    let through here is what the gates leave out for a spec that lies in SPEC_DIR.
 
     Raises:
         SpecValidationError: Names the first leftover paths and says how to clear them.
         CommandExecutionError: The version control cannot list the changes.
     """
     changed = (change.path for change in changes.changes_since("HEAD"))
-    leftovers = [path for path in changed if not (is_contract(path) or path == ASSUMPTION_LOG)]
+    leftovers = [
+        path for path in changed if not (is_filed_contract(path) or path == ASSUMPTION_LOG)
+    ]
     if leftovers:
         rest = len(leftovers) - _LEFTOVERS_NAMED
         listed = ", ".join(leftovers[:_LEFTOVERS_NAMED]) + (f" and {rest} more" if rest > 0 else "")

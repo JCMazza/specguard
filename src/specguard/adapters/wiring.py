@@ -5,7 +5,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from specguard.adapters.root_check import existing_root
+from specguard.adapters.root_check import existing_root, working_directory
 from specguard.domain.ports import VerificationRulePort
 from specguard.domain.system_ports import LockedFilesPort
 from specguard.infrastructure.fs_repository import FsSpecRepository
@@ -51,17 +51,20 @@ class Services:
 
 
 def project_root(chosen: Path | None = None) -> Path:
-    """Return the directory to work in, resolved.
+    """Return the directory to work in, absolute and spelled as it was given.
 
     Args:
         chosen: The root an entry point was given outright (the CLI's -C/--root).
             Without one it is $SPECGUARD_ROOT if set and non-empty, else the working
-            directory.
+            directory. A relative root starts at the working directory as the shell
+            spells it.
 
     Raises:
         ProjectRootError: That is not an existing directory.
     """
-    return existing_root(chosen or Path(os.environ.get(ROOT_ENV) or Path.cwd()))
+    given = existing_root(chosen or Path(os.environ.get(ROOT_ENV) or "."))
+    # An absolute root is usable even where the working directory has been deleted.
+    return given if given.is_absolute() else working_directory(os.environ, Path.cwd()) / given
 
 
 def state_dir() -> Path:
@@ -95,9 +98,8 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     Raises:
         StateError: The state directory is relative or inside the project.
     """
-    # Resolved once, so the state record is keyed by the very root every adapter works in.
-    resolved = root.resolve()
-    repo = FsSpecRepository(resolved)
+    # State is keyed by the resolved root; only the repository needs the given spelling.
+    repo, resolved = FsSpecRepository(root), root.resolve()
     store = UserStateStore(outside_project(state_dir(), resolved), resolved)
     runner = SubprocessRunner(resolved)
     changes, scanner = GitChangeSet(runner), GitRepoScanner(runner, resolved)

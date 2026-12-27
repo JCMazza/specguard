@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from specguard.adapters.cli_support import EXIT_ERROR
 from specguard.adapters.wiring import ROOT_ENV
 from specguard.domain.exceptions import CommandExecutionError, SpecValidationError
+from specguard.domain.refusals import problems
 from specguard.infrastructure.spec_parser import parse_spec
 from tests.builders import YAML_BASE, make_spec
 from tests.cli_helpers import INTENT, run_as_person, run_cli
@@ -17,7 +18,9 @@ from tests.conftest import git
 from tests.fake_runners import HEAD_SHA, FakeChangeSet
 from tests.mcp_helpers import call
 
-ADVICE = "base_ref must be a full commit id; run `git rev-parse HEAD` and paste the result."
+ADVICE = (
+    "base_ref must be a full commit id; run `git rev-parse HEAD` and paste the result in quotes."
+)
 SHA256_ID = "0123456789abcdef" * 4
 UNPINNED = "id: loose\ntitle: T\nintent: I\ntouches: [a.py]\n"
 REFS = ["HEAD", "main", "v1.0", "85dc238", ""]
@@ -41,13 +44,16 @@ def test_anything_but_a_full_commit_id_is_rejected_with_advice(moving: str) -> N
     """A ref, an abbreviated id, upper case, a wrong length or a stray newline are all refused."""
     with pytest.raises(ValidationError) as refused:
         make_spec(base_ref=moving)
-    error = refused.value.errors()[0]
-    assert (error["loc"], error["msg"]) == (("base_ref",), ADVICE)
+    assert problems(refused.value) == (f"base_ref: {ADVICE}",)
 
 
-@pytest.mark.parametrize("base_line", ["", "base_ref: HEAD\n", "base_ref: main\n"])
-def test_a_hand_written_spec_needs_a_pinned_base(base_line: str) -> None:
-    """A spec file with no base_ref gets the same advice as one that names a moving ref."""
+@pytest.mark.parametrize("base", [None, "HEAD", "main", "", "~", "1" * 40, "0" * 40, "[a]", '""'])
+def test_a_hand_written_spec_needs_a_pinned_base(base: str | None) -> None:
+    """A base_ref that is absent, empty, null or a number gets the advice a moving ref gets.
+
+    YAML reads an unquoted id made of digits only as a number, hence "in quotes".
+    """
+    base_line = "" if base is None else f"base_ref: {base}\n"
     with pytest.raises(SpecValidationError, match=re.escape(f"invalid spec - base_ref: {ADVICE}")):
         parse_spec(UNPINNED + base_line, ".yaml", "loose.spec.yaml")
     assert parse_spec(UNPINNED + YAML_BASE, ".yaml", "loose.spec.yaml").base_ref == HEAD_SHA
