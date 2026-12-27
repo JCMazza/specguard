@@ -1,0 +1,35 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "e2e-suite"
+title: "End-to-end journeys through the installed programs"
+intent: "The suite starts the installed specguard and specguard-mcp programs as subprocesses in a throwaway git repository and pins four journeys by exit code and check --json verdict: the documented happy path over MCP and CLI, one sabotage per gate starting from a PASS, what an agent cannot do over MCP, and the human errors that exit 2 with one line of guidance."
+touches:
+  - "tests/e2e/__init__.py"
+  - "tests/e2e/programs.py"
+  - "tests/e2e/sandbox.py"
+  - "tests/e2e/sample_project.py"
+  - "tests/e2e/verdict.py"
+  - "tests/e2e/agent.py"
+  - "tests/e2e/conftest.py"
+  - "tests/e2e/sabotages.py"
+  - "tests/e2e/test_happy_path.py"
+  - "tests/e2e/test_lifecycle_pin.py"
+  - "tests/e2e/test_agent_limits.py"
+  - "tests/e2e/test_human_errors.py"
+  - "tests/e2e/test_terminal_rule.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q` exits 0"
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "a33fc470db9d6fc89fb114e6e30172e1e9b0232e"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
