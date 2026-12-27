@@ -73,4 +73,4 @@ def test_git_listings_reach_framing_and_the_gates_unaltered(git_repo: Path) -> N
     report = services.verifier.verify(Mode.IMPLEMENTATION)
     scope = next(result for result in report.results if result.rule_id == "touched-files")
     assert [candidate.path for candidate in frame.candidates] == ["carriage\rwidget.py"]
-    assert scope.findings == ("carriage\rwidget.py",)
+    assert scope.findings == ("carriage\rwidget.py (outside the declared scope)",)

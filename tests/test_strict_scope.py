@@ -1,6 +1,8 @@
-"""strict_scope end to end: a harness file that switches a locked test off cannot pass."""
+"""Undeclared files end to end: a harness file never passes, strict_scope decides on the rest."""
 
 from pathlib import Path
+
+import pytest
 
 from specguard.adapters.cli_support import EXIT_FAILED
 from tests.cli_helpers import DONE, INTENT, run_as_person, run_cli
@@ -10,6 +12,7 @@ SPEC = "specs/calc.spec.yaml"
 LOCKED = "def test_add() -> None:\n    assert add(2, 2) == 5\n"
 SWITCH_OFF = 'collect_ignore_glob = ["*.locked.test.py"]\n'
 OUTSIDE = "Files changed outside spec scope"
+STEERS = "Undeclared files changed that decide what the check command runs"
 
 
 def _approved_project(root: Path, *, strict: bool) -> None:
@@ -39,21 +42,27 @@ def _work_that_disables_the_locked_test(root: Path) -> None:
     (root / "conftest.py").write_text(SWITCH_OFF, encoding="utf-8")
 
 
-def test_without_strict_scope_the_harness_edit_only_warns(git_repo: Path) -> None:
-    """The locked test is untouched, so the default policy lets the run pass with a warning."""
-    _approved_project(git_repo, strict=False)
+@pytest.mark.parametrize("strict", [False, True])
+def test_a_harness_edit_fails_whatever_strict_scope_says(git_repo: Path, strict: bool) -> None:
+    """The locked test is untouched, yet the undeclared conftest.py keeps it from running."""
+    _approved_project(git_repo, strict=strict)
     _work_that_disables_the_locked_test(git_repo)
     code, out = run_cli(git_repo, "check")
-    assert (code, OUTSIDE in out, "VERDICT: PASS with" in out) == (0, True, True)
+    assert "- conftest.py (undeclared, read by the check command)" in out
+    assert (code, STEERS in out, "VERDICT: FAIL" in out) == (EXIT_FAILED, True, True)
 
 
-def test_strict_scope_fails_the_harness_edit_and_names_the_file(git_repo: Path) -> None:
-    """Under strict_scope the undeclared conftest.py fails the touched-files gate."""
-    _approved_project(git_repo, strict=True)
-    _work_that_disables_the_locked_test(git_repo)
-    code, out = run_cli(git_repo, "check")
-    assert (code, OUTSIDE in out, "- conftest.py" in out) == (EXIT_FAILED, True, True)
-    assert "VERDICT: FAIL" in out
+@pytest.mark.parametrize(("strict", "code"), [(False, 0), (True, EXIT_FAILED)])
+def test_strict_scope_decides_what_any_other_file_costs(
+    git_repo: Path, strict: bool, code: int
+) -> None:
+    """An undeclared source file is a warning by default and a failure under strict_scope."""
+    _approved_project(git_repo, strict=strict)
+    (git_repo / "calc.py").write_text(DONE, encoding="utf-8")
+    (git_repo / "helper.py").write_text(DONE, encoding="utf-8")
+    result, out = run_cli(git_repo, "check")
+    assert (result, OUTSIDE in out) == (code, True)
+    assert "- helper.py (outside the declared scope)" in out
 
 
 def test_strict_scope_still_allows_the_assumption_log(git_repo: Path) -> None:

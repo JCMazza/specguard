@@ -9,7 +9,7 @@ from specguard.domain.models import Mode
 from specguard.services.framing_service import FramingService
 from specguard.services.verifier_service import VerifierService
 from tests.builders import make_loaded
-from tests.fake_rules import ExplodingRule
+from tests.fake_rules import ExplodingRule, gate_set
 from tests.fake_runners import FakeChangeSet, FakeRepoScanner
 from tests.fake_state import active_fakes
 from tests.fakes import FakeRepository
@@ -20,7 +20,7 @@ IDEA = "rotate the signing key\nfor tenant acme-corp"
 def _crash() -> None:
     """Verify an active spec with one gate that raises RuntimeError('boom')."""
     repo, store = active_fakes(make_loaded())
-    VerifierService(repo, store, FakeChangeSet(()), [ExplodingRule("explodes")]).verify(
+    VerifierService(repo, store, FakeChangeSet(()), gate_set(ExplodingRule("explodes"))).verify(
         Mode.IMPLEMENTATION
     )
 

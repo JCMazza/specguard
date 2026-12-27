@@ -9,7 +9,7 @@ from specguard.domain.results import RuleStatus
 from specguard.services.spec_assumptions import SpecAssumptions, assumptions_of
 from specguard.services.verifier_service import VerifierService
 from tests.builders import SPEC_PATH, make_loaded
-from tests.fake_rules import StaticRule
+from tests.fake_rules import StaticRule, gate_set
 from tests.fake_runners import FakeChangeSet
 from tests.fake_state import FakeApprovalStore
 from tests.fakes import LOG_ERROR, FakeRepository, UnreadableLogRepository
@@ -25,7 +25,7 @@ def _logged(spec_id: str, text: str, hours: int = 0) -> Assumption:
 def _verifier(repo: FakeRepository, status: RuleStatus = RuleStatus.PASS) -> VerifierService:
     """Build a verifier with one gate of a fixed status, over repo and its demo spec."""
     store = FakeApprovalStore(active=SPEC_PATH)
-    return VerifierService(repo, store, FakeChangeSet(), [StaticRule("gate", status)])
+    return VerifierService(repo, store, FakeChangeSet(), gate_set(StaticRule("gate", status)))
 
 
 def test_only_the_spec_s_own_assumptions_are_returned_oldest_first() -> None:

@@ -105,7 +105,8 @@ def test_files_left_out_by_a_sparse_checkout_start_no_git_process(tmp_path: Path
     )
     assert GitChangeSet(runner, tmp_path).changes_since("HEAD") == ()
     subcommands = [argv[len(git_argv())] for argv, _ in runner.calls]
-    assert subcommands == ["rev-parse", "rev-parse", "diff", "ls-files", "ls-files", "config"]
+    assert subcommands[-2:] == ["ls-files", "config"]
+    assert len(subcommands) == 11
 
 
 def test_a_failed_lookup_is_an_error_not_an_unchanged_file(tmp_path: Path) -> None:

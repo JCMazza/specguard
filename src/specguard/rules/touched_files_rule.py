@@ -1,27 +1,17 @@
-"""Verifies that every file the spec declares in `touches` was actually modified."""
+"""Verifies that every file the spec declares in `touches` was modified, and no other one."""
 
 import unicodedata
 from collections.abc import Set as AbstractSet
 
-from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
+from specguard.domain.results import RuleResult, VerificationContext
 from specguard.rules.base_comparison import BaseComparison
 from specguard.rules.paths import is_bookkeeping
-from specguard.rules.result import result
-from specguard.rules.slight_changes import remarked
-
-OWN_FILE = (
-    "The spec declares its own file, which changes with every edit and proves nothing. "
-    "Remove it from touches."
+from specguard.rules.scope_concerns import (
+    combined,
+    declared_concerns,
+    undeclared_concerns,
+    unknown_concern,
 )
-# What a change outside `touches` costs, keyed by policy.strict_scope.
-_OUTSIDE_SCOPE: dict[bool, tuple[RuleStatus, str]] = {
-    False: (RuleStatus.WARN, "Files changed outside spec scope."),
-    True: (
-        RuleStatus.FAIL,
-        "Files changed outside spec scope, which strict_scope forbids. Revert them, or ask "
-        "the user to add them to touches.",
-    ),
-}
 
 
 def _folded(path: str) -> str:
@@ -38,13 +28,18 @@ def _untouched(declared: AbstractSet[str], changed: AbstractSet[str]) -> list[st
     near = {_folded(path): path for path in changed - declared}
     missing = ((path, near.get(_folded(path))) for path in sorted(declared - changed))
     return [
-        f"{path} (git reports {twin}: check the spelling in touches)" if twin else path
+        f"{path} (git reports {twin}: check the spelling in touches)"
+        if twin
+        else f"{path} (not modified)"
         for path, twin in missing
     ]
 
 
 class TouchedFilesRule:
-    """Fails on untouched declared files; warns, or fails under strict_scope, on scope creep."""
+    """Fails on untouched declared files and undeclared runner configuration.
+
+    Any other change outside the scope is a warning, or a failure under strict_scope.
+    """
 
     def __init__(self, compared: BaseComparison) -> None:
         """Create the rule; compared tells what the change to a declared file amounts to."""
@@ -59,17 +54,19 @@ class TouchedFilesRule:
         """Compare declared `touches` with the change set, each path exactly as git reports it."""
         spec, spec_path = ctx.loaded.spec, ctx.loaded.path
         declared, changed = set(spec.touches), set(ctx.changed_files)
-        own = sorted(path for path in declared if _folded(path) == _folded(spec_path))
-        if own:
-            return result(self.rule_id, RuleStatus.FAIL, OWN_FILE, own)
-        slight = self._compared.slight_changes(ctx)
-        untouched = sorted([*_untouched(declared, changed), *slight.layout])
-        if untouched:
-            message = "Declared files were not modified."
-            return result(self.rule_id, RuleStatus.FAIL, message, untouched)
-        undeclared = sorted(p for p in changed - declared if not is_bookkeeping(p, spec_path))
-        if undeclared:
-            status, message = _OUTSIDE_SCOPE[spec.policy.strict_scope]
-            return remarked(result(self.rule_id, status, message, undeclared), slight)
-        message = f"All {len(declared)} declared files modified."
-        return remarked(result(self.rule_id, RuleStatus.PASS, message), slight)
+        own = {path for path in declared if _folded(path) == _folded(spec_path)}
+        undeclared = [
+            change
+            for change in ctx.diff
+            if change.path not in declared and not is_bookkeeping(change.path, spec_path)
+        ]
+        concerns = (
+            unknown_concern(ctx.diff),
+            *declared_concerns(
+                sorted(own),
+                _untouched(declared - own, changed),
+                self._compared.slight_changes(ctx),
+            ),
+            *undeclared_concerns(undeclared, strict_scope=spec.policy.strict_scope),
+        )
+        return combined(self.rule_id, concerns, f"All {len(declared)} declared files modified.")

@@ -11,7 +11,11 @@ from specguard.infrastructure.git_cli import GitCli, failure_detail, git_argv
 from tests.conftest import change_set, git
 from tests.fake_runners import FakeCommandRunner, fake_git
 
-PREFIX = ("git", "--no-replace-objects", "-c", "core.fsmonitor=false")
+PREFIX = (
+    *("git", "--no-replace-objects", "-c", "core.fsmonitor=false"),
+    *("-c", "core.hooksPath=/dev/null", "-c", "core.trustctime=true"),
+    *("-c", "core.checkStat=default"),
+)
 # The fsmonitor hook protocol: print a token, a NUL, then the changed paths. This one
 # names none, which tells git that no file changed since it last looked.
 QUIET_HOOK = "#!/bin/sh\nprintf 'token\\0'\n"
@@ -31,7 +35,7 @@ def _commit_locked_test(root: Path, text: str) -> str:
 
 
 def test_git_argv_puts_the_shared_prefix_before_the_subcommand() -> None:
-    """Replace refs are ignored and fsmonitor is off for every command line."""
+    """No replace ref, no hook and no lax stat check decides anything on any command line."""
     assert git_argv("ls-files", "-z") == (*PREFIX, "ls-files", "-z")
 
 
@@ -44,7 +48,8 @@ def test_every_git_call_carries_the_prefix(tmp_path: Path) -> None:
     subcommands = [argv[len(PREFIX)] for argv, _ in runner.calls]
     assert all(argv[: len(PREFIX)] == PREFIX for argv, _ in runner.calls)
     assert subcommands[:2] == ["rev-parse", "rev-parse"]
-    assert subcommands[2:] == ["diff", "ls-files", "ls-files", "hash-object"]
+    assert subcommands[2:6] == ["config", "ls-files", "diff", "ls-files"]
+    assert subcommands[6:] == ["config", "ls-files", "ls-files", "ls-files", "hash-object"]
 
 
 def test_git_cli_returns_results_and_raises_only_when_output_is_required() -> None:

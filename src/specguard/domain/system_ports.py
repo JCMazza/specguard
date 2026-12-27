@@ -46,6 +46,10 @@ class ChangeSetPort(Protocol):
         the VCS's own diff. An untracked directory that is itself a repository is one
         path ending in '/', because the VCS does not list the files inside it.
 
+        No command from the repository's own configuration is run. A file that needs one
+        to be compared, and a new file that private settings hide from the VCS, is
+        listed and says so (see FileChange).
+
         Raises:
             CommandExecutionError: base_ref does not resolve, a VCS call fails, or the
                 VCS is set up to inspect a directory tree other than the project's.

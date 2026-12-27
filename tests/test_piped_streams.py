@@ -40,9 +40,10 @@ def test_a_log_record_on_a_piped_stderr_is_one_plain_line(git_repo: Path) -> Non
     """The record of a git call is wider than 80 columns and still is not folded."""
     init_committed_spec(git_repo)
     result = RUNNER.invoke(app, ["-C", str(git_repo), "-v", "check"], env=NARROW)
-    (record,) = [line for line in result.stderr.splitlines() if "'--numstat'" in line]
-    assert PLAIN_RECORD.match(record)
-    assert record.endswith(" (timeout 30.0s)")
+    records = [line for line in result.stderr.splitlines() if "'--numstat'" in line]
+    assert records
+    assert all(PLAIN_RECORD.match(record) for record in records)
+    assert all(record.endswith(" (timeout 30.0s)") for record in records)
     assert "\x1b" not in result.stderr
 
 

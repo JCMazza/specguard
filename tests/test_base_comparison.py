@@ -80,12 +80,18 @@ def test_the_scope_gate_fails_for_layout_and_warns_for_comments() -> None:
     rule = TouchedFilesRule(comparison({"a.py": f"{OLD}\n", "b.py": f"# b\n{OLD}"}, base))
     spec = make_spec(touches=("a.py", "b.py", "c.py"))
     failed = rule.evaluate(make_ctx(spec, changed=("a.py", "b.py")))
-    assert (failed.status, failed.message) == (RuleStatus.FAIL, "Declared files were not modified.")
-    assert failed.findings == ("a.py (only blank lines or whitespace changed)", "c.py")
+    assert failed.status is RuleStatus.FAIL
+    assert failed.message == f"Declared files were not modified. {CONFIRM}"
+    assert failed.findings == (
+        "a.py (only blank lines or whitespace changed)",
+        "c.py (not modified)",
+        "b.py (only comments changed)",
+    )
     spec = make_spec(touches=("b.py",))
     alone = rule.evaluate(make_ctx(spec, changed=("b.py",)))
     creeping = rule.evaluate(make_ctx(spec, changed=("b.py", "z.py")))
     assert (alone.status, alone.message) == (RuleStatus.WARN, CONFIRM)
     assert alone.findings == ("b.py (only comments changed)",)
-    assert creeping.message == f"Files changed outside spec scope. {CONFIRM}"
-    assert (creeping.status, creeping.findings) == (RuleStatus.WARN, (*alone.findings, "z.py"))
+    assert creeping.message == f"{CONFIRM} Files changed outside spec scope."
+    outside = "z.py (outside the declared scope)"
+    assert (creeping.status, creeping.findings) == (RuleStatus.WARN, (*alone.findings, outside))

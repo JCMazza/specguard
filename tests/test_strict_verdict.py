@@ -13,7 +13,7 @@ from specguard.domain.results import RuleResult, RuleStatus
 from specguard.services.verifier_service import VerifierService
 from tests.builders import make_loaded
 from tests.cli_helpers import DONE, init_committed_spec, run_cli
-from tests.fake_rules import StaticRule
+from tests.fake_rules import StaticRule, gate_set
 from tests.fake_runners import FakeChangeSet
 from tests.fake_state import active_fakes
 
@@ -60,7 +60,7 @@ def test_the_report_says_whether_the_run_was_strict() -> None:
 def test_the_verifier_judges_strictly_only_when_asked() -> None:
     """The same warning passes a plain run and fails a strict one."""
     repo, store = active_fakes(make_loaded())
-    verifier = VerifierService(repo, store, FakeChangeSet(), [StaticRule("unsure", WARN)])
+    verifier = VerifierService(repo, store, FakeChangeSet(), gate_set(StaticRule("unsure", WARN)))
     plain = verifier.verify(Mode.IMPLEMENTATION)
     strict = verifier.verify(Mode.IMPLEMENTATION, strict=True)
     assert (plain.strict, plain.passed) == (False, True)

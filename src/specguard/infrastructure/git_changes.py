@@ -7,9 +7,12 @@ from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import FileChange
 from specguard.domain.system_ports import CommandRunnerPort
 from specguard.infrastructure.dropped_files import possibly_changed
-from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, GitCli
+from specguard.infrastructure.excluded_files import excluded_files
+from specguard.infrastructure.git_cli import BUILT_IN_DIFF, GIT_TIMEOUT_S, GitCli
+from specguard.infrastructure.git_filters import naming_unrun_filters, repository_filters
 from specguard.infrastructure.git_refs import commit_query, why_unresolved
 from specguard.infrastructure.hidden_changes import HiddenChanges
+from specguard.infrastructure.planted_ignores import planted_ignores
 from specguard.infrastructure.work_tree import require_project_work_tree
 
 logger = logging.getLogger(__name__)
@@ -19,7 +22,8 @@ logger = logging.getLogger(__name__)
 # --relative keeps paths relative to the project root even when it is a subdirectory of
 # the repository, matching `ls-files` and the spec's touches. --ignore-submodules=none
 # overrides diff.ignoreSubmodules, so configuration cannot hide a submodule change.
-NUMSTAT = ("diff", "--numstat", "-z", "--no-renames", "--relative", "--ignore-submodules=none")
+_COUNTS = ("diff", *BUILT_IN_DIFF, "--numstat", "-z", "--no-renames")
+NUMSTAT = (*_COUNTS, "--relative", "--ignore-submodules=none")
 
 
 def _change(record: str) -> FileChange:
@@ -41,6 +45,14 @@ def parse_numstat(output: str) -> list[FileChange]:
     return [_change(record) for record in output.split("\0") if record]
 
 
+def _unindexed(git: GitCli, base_ref: str, path: str) -> list[FileChange]:
+    """Measure a file the index dropped against base_ref's copy; nothing if identical."""
+    blob = f"{base_ref}:./{path}"
+    numstat = git.output(*_COUNTS, blob, "--", path)
+    # Git names this record relative to the repository, not to the project root.
+    return [change.model_copy(update={"path": path}) for change in parse_numstat(numstat)]
+
+
 class GitChangeSet:
     """Reports files changed since base_ref. Requires base_ref to resolve to a commit."""
 
@@ -57,37 +69,33 @@ class GitChangeSet:
         """
         self._git = GitCli(runner, timeout_s)
         self._root = root
-        self._hidden = HiddenChanges(self._git, root)
 
     def changes_since(self, base_ref: str) -> tuple[FileChange, ...]:
         """Tracked changes since base_ref plus untracked, non-ignored files (see port)."""
         self.resolve_commit(base_ref)
         require_project_work_tree(self._git, self._root)
-        changes = self._visible_changes(base_ref)
-        changes += self._hidden.find({change.path for change in changes})
+        # Read for every query: the check command may have edited .git/config since the last.
+        filters = repository_filters(self._git, self._root)
+        git = self._git.overriding(filters.overrides)
+        changes = self._listed_changes(git, base_ref)
+        changes += HiddenChanges(git, self._root).find({change.path for change in changes})
+        changes = naming_unrun_filters(git, self._root, filters.unrun, changes)
         logger.debug("%d changed file(s) since %s", len(changes), base_ref)
         return tuple(sorted(changes, key=lambda change: change.path))
 
-    def _visible_changes(self, base_ref: str) -> list[FileChange]:
-        """Return what git itself reports: its diff against base_ref and its untracked files."""
-        numstat = self._git.output(*NUMSTAT, base_ref, "--")
-        listing = self._git.output("ls-files", "-z", "--others", "--exclude-standard")
-        tracked = parse_numstat(numstat)
-        untracked = [path for path in listing.split("\0") if path]
+    def _listed_changes(self, git: GitCli, base_ref: str) -> list[FileChange]:
+        """Return git's diff against base_ref and the untracked files, however they are hidden."""
+        tracked = parse_numstat(git.output(*NUMSTAT, base_ref, "--"))
+        listing = git.output("ls-files", "-z", "--others", "--exclude-standard")
+        visible = [FileChange(path=path, untracked=True) for path in listing.split("\0") if path]
+        untracked = visible + excluded_files(git, self._root, {c.path for c in visible})
+        untracked += planted_ignores(git, tracked + untracked)
         # A path in both lists left the index (`git rm --cached`) while its file stayed
         # on disk: git calls it deleted and brand new at once, whatever its content.
-        dropped = {change.path for change in tracked} & set(untracked)
-        changes = [change for change in tracked if change.path not in dropped]
-        changes += [FileChange(path=p, untracked=True) for p in untracked if p not in dropped]
-        suspects = possibly_changed(self._git, self._root, base_ref, dropped)
-        return changes + [c for path in suspects for c in self._unindexed(base_ref, path)]
-
-    def _unindexed(self, base_ref: str, path: str) -> list[FileChange]:
-        """Measure a file the index dropped against base_ref's copy; nothing if identical."""
-        blob = f"{base_ref}:./{path}"
-        numstat = self._git.output("diff", "--numstat", "-z", "--no-renames", blob, "--", path)
-        # Git names this record relative to the repository, not to the project root.
-        return [change.model_copy(update={"path": path}) for change in parse_numstat(numstat)]
+        dropped = {change.path for change in tracked} & {change.path for change in untracked}
+        changes = [change for change in tracked + untracked if change.path not in dropped]
+        suspects = possibly_changed(git, self._root, base_ref, dropped)
+        return changes + [c for path in suspects for c in _unindexed(git, base_ref, path)]
 
     def resolve_commit(self, ref: str) -> str:
         """Return the full sha of ref, or explain why git cannot name that commit."""

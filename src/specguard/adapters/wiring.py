@@ -15,11 +15,12 @@ from specguard.infrastructure.state_location import state_home
 from specguard.infrastructure.state_placement import ROOT_ENV, outside_project
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from specguard.infrastructure.user_state import UserStateStore
-from specguard.rules.gates import gates
+from specguard.rules.gates import file_gates
 from specguard.rules.invariant_cmd_rule import DEFAULT_TIMEOUT_S, InvariantCommandRule
 from specguard.services.approval_service import ApprovalService
 from specguard.services.assumption_service import AssumptionService
 from specguard.services.framing_service import FramingService
+from specguard.services.gate_set import GateSet
 from specguard.services.locked_snapshot import LockedSnapshotService
 from specguard.services.placement_service import PlacementService
 from specguard.services.spec_service import SpecService
@@ -95,12 +96,12 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     changes, scanner = GitChangeSet(git, resolved), GitRepoScanner(git, resolved)
     locked = LockedSnapshotService(scanner, repo)
     commands = InvariantCommandRule(runner, invariant_timeout_s)
-    rules = gates(repo, GitBaseReader(git), locked, commands)
+    gates = GateSet(locked, commands, file_gates(repo, GitBaseReader(git), locked))
     return Services(
         spec=SpecService(repo, store, changes),
         approval=ApprovalService(repo, store, changes, locked, log=repo),
         assumptions=AssumptionService(repo, store),
-        verifier=VerifierService(repo, store, changes, rules),
+        verifier=VerifierService(repo, store, changes, gates),
         framing=FramingService(scanner, repo),
         placement=PlacementService(repo),
     )

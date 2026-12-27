@@ -76,7 +76,10 @@ def test_hashing_that_git_did_not_carry_out_is_an_error(
 
 
 def test_present_flagged_files_are_hashed_by_one_git_process(tmp_path: Path) -> None:
-    """500 flagged files that exist cost one hash-object call, and none of them is a change."""
+    """500 flagged files that exist cost one hash-object call, and none of them is a change.
+
+    They are hashed last, after the listings that every query makes.
+    """
     names = [f"module_{number:03}.py" for number in range(500)]
     for name in names:
         (tmp_path / name).write_text("x = 1\n", encoding="utf-8")
@@ -88,4 +91,5 @@ def test_present_flagged_files_are_hashed_by_one_git_process(tmp_path: Path) -> 
     runner = fake_git(tmp_path, results)
     assert GitChangeSet(runner, tmp_path).changes_since("HEAD") == ()
     subcommands = [argv[len(git_argv())] for argv, _ in runner.calls]
-    assert subcommands == ["rev-parse", "rev-parse", "diff", "ls-files", "ls-files", "hash-object"]
+    assert subcommands[-2:] == ["ls-files", "hash-object"]
+    assert "hash-object" not in subcommands[:-1]

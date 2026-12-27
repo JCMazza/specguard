@@ -1,6 +1,10 @@
 """In-memory verification rules with a scripted outcome. No unittest.mock."""
 
+from specguard.domain.ports import VerificationRulePort
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
+from specguard.domain.system_ports import LockedFilesPort
+from specguard.services.gate_set import GateSet
+from tests.fakes import FakeLockedFiles
 
 
 class StaticRule:
@@ -29,3 +33,16 @@ class ExplodingRule(StaticRule):
     def evaluate(self, ctx: VerificationContext) -> RuleResult:
         """Always raise."""
         raise RuntimeError("boom")
+
+
+def gate_set(
+    *judges: VerificationRulePort,
+    commands: VerificationRulePort | None = None,
+    locked: LockedFilesPort | None = None,
+) -> GateSet:
+    """Group judges with a check command that passes and a project that locks no file."""
+    return GateSet(
+        locked=locked or FakeLockedFiles(),
+        commands=commands or StaticRule("commands"),
+        judges=judges,
+    )

@@ -12,6 +12,7 @@ from specguard.domain.exceptions import DirtyTreeError, SpecValidationError
 from specguard.domain.models import AtomicSpec
 from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.system_ports import ChangeSetPort
+from specguard.services.comparable_tree import uncommitted
 from specguard.services.spec_draft import SpecDraft
 from specguard.services.spec_template import render_spec_yaml
 
@@ -55,9 +56,10 @@ def _require_clean_tree(changes: ChangeSetPort) -> None:
 
     Raises:
         DirtyTreeError: Names the first leftover paths and says how to clear them.
+        SpecValidationError: Changes cannot be told from what a filter does.
         CommandExecutionError: The version control cannot list the changes.
     """
-    changed = (change.path for change in changes.changes_since("HEAD"))
+    changed = (change.path for change in uncommitted(changes))
     leftovers = [
         path for path in changed if not (is_filed_contract(path) or path == ASSUMPTION_LOG)
     ]

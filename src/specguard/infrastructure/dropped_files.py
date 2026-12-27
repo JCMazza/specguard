@@ -4,11 +4,11 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
-from specguard.infrastructure.git_cli import GitCli
+from specguard.infrastructure.git_cli import BUILT_IN_DIFF, GitCli
 from specguard.infrastructure.git_objects import files_matching, lstat_mode
 
 # One header per changed path, carrying its mode and full blob id at the base commit.
-RAW = ("diff", "--raw", "-z", "--no-renames", "--relative", "--no-abbrev")
+RAW = ("diff", *BUILT_IN_DIFF, "--raw", "-z", "--no-renames", "--relative", "--no-abbrev")
 _FILE, _EXECUTABLE = "100644", "100755"
 
 

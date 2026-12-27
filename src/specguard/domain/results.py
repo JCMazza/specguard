@@ -5,7 +5,7 @@ from enum import StrEnum
 from pydantic import Field
 
 from specguard.domain.base import FrozenModel
-from specguard.domain.models import ApprovalRecord, LoadedSpec, Mode
+from specguard.domain.models import ApprovalRecord, LoadedSpec, LockedFile, Mode
 
 
 class RuleStatus(StrEnum):
@@ -49,6 +49,10 @@ class FileChange(FrozenModel):
             measured from disk because git reports no line counts for them.
         binary: True for a tracked file git gave no line counts for: binary content, or
             text under a `-diff` or `binary` attribute. Also measured from disk.
+        hidden_by: What keeps a new file out of git's listing although no .gitignore of
+            the project does, such as '.git/info/exclude'; '' for every other change.
+        unrun_filter: The filter git applies to the file and specguard does not run (see
+            repository_filter), which alone may be why it looks changed; '' if none.
     """
 
     path: str = Field(min_length=1)
@@ -56,6 +60,8 @@ class FileChange(FrozenModel):
     deleted: int = Field(default=0, ge=0)
     untracked: bool = False
     binary: bool = False
+    hidden_by: str = ""
+    unrun_filter: str = ""
 
 
 class VerificationContext(FrozenModel):
@@ -69,6 +75,8 @@ class VerificationContext(FrozenModel):
         earlier_approval: What a human last approved for this spec, when that approves
             nothing now: the text was another, or the approval was revoked. None when
             nothing is recorded or the record is `approval`.
+        locked_before: The locked files as they were before any check command ran; None
+            when no snapshot was taken then.
     """
 
     loaded: LoadedSpec
@@ -76,6 +84,7 @@ class VerificationContext(FrozenModel):
     mode: Mode
     approval: ApprovalRecord | None
     earlier_approval: ApprovalRecord | None = None
+    locked_before: tuple[LockedFile, ...] | None = None
 
     @property
     def approved(self) -> bool:

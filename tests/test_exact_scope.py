@@ -16,6 +16,7 @@ from tests.fake_state import FakeApprovalStore
 from tests.fakes import FakeRepository
 
 LOG = ".specguard/assumptions.jsonl"
+OUTSIDE = "{} (outside the declared scope)"
 
 
 @pytest.mark.parametrize("decoy", ["src/app.py ", " src/app.py", "src\\app.py"])
@@ -23,8 +24,11 @@ def test_a_look_alike_file_does_not_stand_in_for_a_declared_one(decoy: str) -> N
     """A name with an edge space or a backslash is another file: untouched stays untouched."""
     alone = TouchedFilesRule(UNCOMPARED).evaluate(make_ctx(changed=(decoy,)))
     beside = TouchedFilesRule(UNCOMPARED).evaluate(make_ctx(changed=("src/app.py", decoy)))
-    assert (alone.status, alone.findings) == (RuleStatus.FAIL, ("src/app.py",))
-    assert (beside.status, beside.findings) == (RuleStatus.WARN, (decoy,))
+    assert (alone.status, alone.findings) == (
+        RuleStatus.FAIL,
+        ("src/app.py (not modified)", OUTSIDE.format(decoy)),
+    )
+    assert (beside.status, beside.findings) == (RuleStatus.WARN, (OUTSIDE.format(decoy),))
 
 
 @pytest.mark.parametrize(
@@ -37,7 +41,7 @@ def test_a_file_parked_under_the_state_directory_is_in_scope_and_in_the_budget(p
     scope = TouchedFilesRule(UNCOMPARED).evaluate(make_ctx(changed=changed))
     one_file = make_spec().model_copy(update={"policy": Policy(max_changed_files=1)})
     budget = DiffBudgetRule(FakeRepository()).evaluate(make_ctx(one_file, changed=changed))
-    assert (scope.status, scope.findings) == (RuleStatus.WARN, (parked,))
+    assert (scope.status, scope.findings) == (RuleStatus.WARN, (OUTSIDE.format(parked),))
     assert budget.findings == ("changed files: 2 > 1",)
 
 
@@ -48,7 +52,7 @@ def test_a_spec_cannot_declare_its_own_file_as_work(own: str) -> None:
     result = TouchedFilesRule(UNCOMPARED).evaluate(
         make_ctx(spec, changed=("src/app.py", SPEC_PATH))
     )
-    assert (result.status, result.findings) == (RuleStatus.FAIL, (own,))
+    assert (result.status, result.findings) == (RuleStatus.FAIL, (f"{own} (the spec's own file)",))
     assert result.message == (
         "The spec declares its own file, which changes with every edit and proves nothing. "
         "Remove it from touches."
@@ -67,15 +71,16 @@ def test_a_path_declared_in_another_spelling_fails_and_names_what_git_reports(
     result = TouchedFilesRule(UNCOMPARED).evaluate(ctx)
     assert result.status is RuleStatus.FAIL
     assert result.findings == (
-        "b.py",
+        "b.py (not modified)",
         f"{declared} (git reports {reported}: check the spelling in touches)",
+        *(OUTSIDE.format(path) for path in (reported, "c.py")),
     )
 
 
 def test_a_changed_file_that_is_declared_itself_is_not_offered_as_a_spelling() -> None:
     """With both spellings declared, the changed one cannot explain the missing one."""
     ctx = make_ctx(make_spec(touches=("a.py", "A.py")), changed=("a.py",))
-    assert TouchedFilesRule(UNCOMPARED).evaluate(ctx).findings == ("A.py",)
+    assert TouchedFilesRule(UNCOMPARED).evaluate(ctx).findings == ("A.py (not modified)",)
 
 
 @pytest.mark.parametrize("path", [" ", ".", "tests/ ", "tests\\test_app.py", "src\\tests\\x.py"])
