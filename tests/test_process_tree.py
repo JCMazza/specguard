@@ -7,19 +7,30 @@ import time
 from pathlib import Path
 
 import psutil
-import pytest
 
+from specguard.infrastructure.process_kill import kill_all
 from specguard.infrastructure.process_tree import (
     FIRST_POLL_S,
     MAX_POLL_S,
     descendants,
-    kill_all,
-    next_interval,
     wait_and_reap,
 )
 from specguard.infrastructure.run_marker import RUN_ID_VAR, marked_environment, new_run_id
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from tests.process_helpers import KEEP_ENVIRONMENT, LAUNCHER, eventually_dead, read_pid
+
+
+class Impatient(subprocess.Popen[bytes]):
+    """A command whose first five waits run out at once, noting how long each was allowed."""
+
+    allowed: tuple[float | None, ...] = ()
+
+    def wait(self, timeout: float | None = None) -> int:
+        """Note timeout; report it as run out five times, then wait as usual."""
+        self.allowed += (timeout,)
+        if len(self.allowed) <= 5:
+            raise subprocess.TimeoutExpired(self.args, timeout or 0.0)
+        return super().wait(timeout)
 
 
 def _launcher(pid_file: Path, linger_s: int, withheld: str) -> list[str]:
@@ -63,14 +74,16 @@ def test_descendant_without_the_marker_is_killed_once_a_scan_saw_it(tmp_path: Pa
     assert eventually_dead(child)
 
 
-@pytest.mark.parametrize(
-    ("interval", "following"),
-    [(FIRST_POLL_S, 0.1), (0.4, 0.8), (0.8, MAX_POLL_S), (MAX_POLL_S, MAX_POLL_S)],
-)
-def test_scans_back_off_to_once_a_second(interval: float, following: float) -> None:
-    """The wait between descendant scans doubles from 50 ms and never exceeds one second."""
-    assert next_interval(interval) == following
-    assert (FIRST_POLL_S, MAX_POLL_S) == (0.05, 1.0)
+def test_scans_start_after_50_ms_and_back_off_to_four_a_second() -> None:
+    """The waits between descendant scans double from 50 ms and stay at 250 ms.
+
+    That bound is how long a child without the run marker has to overlap its parent to
+    be recorded, so the timeouts the wait loop really uses are pinned here.
+    """
+    proc = Impatient([sys.executable, "-c", "pass"])
+    assert wait_and_reap(proc, 60, "no-such-run") is False
+    assert proc.allowed[:6] == (0.05, 0.1, 0.2, 0.25, 0.25, 0.25)
+    assert (FIRST_POLL_S, MAX_POLL_S) == (0.05, 0.25)
 
 
 def test_helpers_tolerate_processes_that_already_exited() -> None:

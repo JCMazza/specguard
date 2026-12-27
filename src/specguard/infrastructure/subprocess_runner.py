@@ -26,9 +26,10 @@ logger = logging.getLogger(__name__)
 EXIT_TIMEOUT = 124
 EXIT_NOT_FOUND = 127
 MAX_OUTPUT_BYTES = 1_000_000
+# States where the program was sought and nothing else: the text is quoted for invariant
+# commands and for git alike, so advice that fits one would mislead for the other.
 NOT_FOUND = (
-    "{}: command not found on the PATH of the specguard process, whose relative entries "
-    "are skipped; a tool from a project environment needs a launcher such as 'uv run'"
+    "{}: command not found on the PATH of the specguard process, whose relative entries are skipped"
 )
 
 

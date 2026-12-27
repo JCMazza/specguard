@@ -2,25 +2,25 @@
 
 Descendants are recorded while the command runs. When it is over they are killed, and so
 is every process that carries the command's run marker (see run_marker), which finds the
-ones no scan saw. A process that was started without the marker and outlived its parent
-before a scan saw it is not found.
+ones no scan saw. A process that was started without the marker is found only if a scan
+saw it below the command: its parent has to stay for the time between two scans, which
+is MAX_POLL_S at most.
 """
 
 import contextlib
-import logging
 import subprocess
 import time
 from collections.abc import Iterable
 
 import psutil
 
-from specguard.infrastructure.run_marker import marked
-
-logger = logging.getLogger(__name__)
+from specguard.infrastructure.process_kill import kill_all, kill_marked
 
 # A descendant scan reads the whole process table, so scans start sparse and get sparser.
+# The longest wait is also how long a child without the run marker must overlap its parent
+# to be recorded, at any point of the command.
 FIRST_POLL_S = 0.05
-MAX_POLL_S = 1.0
+MAX_POLL_S = 0.25
 
 
 def descendants(pid: int) -> tuple[psutil.Process, ...]:
@@ -29,14 +29,6 @@ def descendants(pid: int) -> tuple[psutil.Process, ...]:
         return tuple(psutil.Process(pid).children(recursive=True))
     except psutil.Error:
         return ()
-
-
-def kill_all(processes: Iterable[psutil.Process]) -> None:
-    """Kill each process; ones that already exited (or whose pid was reused) are skipped."""
-    for process in processes:
-        # psutil checks the process identity, so a recycled pid is never killed by mistake.
-        with contextlib.suppress(psutil.Error):
-            process.kill()
 
 
 def next_interval(interval: float) -> float:
@@ -66,12 +58,7 @@ def _reap(proc: subprocess.Popen[bytes], seen: Iterable[psutil.Process], run_id:
     proc.kill()
     proc.wait()
     kill_all(seen)
-    strays = marked(run_id)
-    kill_all(strays)
-    if strays:
-        logger.debug("Killed %d process(es) left behind by run %s", len(strays), run_id)
-        # A stray may have started another process after the table was listed.
-        kill_all(marked(run_id))
+    kill_marked(run_id)
 
 
 def wait_and_reap(proc: subprocess.Popen[bytes], timeout_s: float, run_id: str) -> bool:

@@ -1,0 +1,32 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "cleanup-second-look"
+title: "Cleanup looks at the process table again until no marked process turns up, and kills parents first"
+intent: "After a command, the process table is read for the run marker at least twice, and again while a look finds a marked process or cannot read a process that appeared since the look before; after 8 looks the sweep stops with a warning. One look missed a process that was being created (a shell double fork survived 13 of 600 runs), and a look that found nothing proved nothing while processes came and went unread (a chain of six scripts that each start the next and exit survived 26 of 30 checks). New processes are opened and read first, because a short-lived one is gone before all the others are opened. What is found is killed oldest first, and so are the recorded descendants, so that no waiting shell starts its next command. Descendant scans back off to four a second, so a child without the marker is recorded if its parent stays for a quarter of a second. The not-found text says where a program was sought and gives no launcher advice, because git's error quotes it too. The table is an argument of the cleanup, so these cases are tested without timing."
+touches:
+  - "src/specguard/infrastructure/process_kill.py"
+  - "src/specguard/infrastructure/process_tree.py"
+  - "src/specguard/infrastructure/run_marker.py"
+  - "src/specguard/infrastructure/subprocess_runner.py"
+  - "tests/process_helpers.py"
+  - "tests/test_marker_looks.py"
+  - "tests/test_process_cleanup.py"
+  - "tests/test_process_kill.py"
+  - "tests/test_process_tree.py"
+  - "tests/test_subprocess_runner.py"
+  - "tests/test_unread_newcomers.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "96ae3a631eae245af4515bfe475eedba68439090"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

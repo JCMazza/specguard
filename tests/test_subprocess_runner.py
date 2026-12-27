@@ -74,13 +74,16 @@ def test_run_id_source_is_injected_and_marks_a_given_environment(tmp_path: Path)
 
 
 def test_missing_executable_is_reported_not_raised(runner: SubprocessRunner) -> None:
-    """An unknown program yields exit 127 and one line saying whose PATH was searched."""
+    """An unknown program yields exit 127 and one line saying whose PATH was searched.
+
+    The line states where the program was sought and gives no advice, because it is
+    quoted for invariant commands and for git alike.
+    """
     result = runner.run(["definitely-not-a-real-binary-xyz"], timeout_s=5)
     assert result.exit_code == EXIT_NOT_FOUND
     assert result.stderr == (
         "definitely-not-a-real-binary-xyz: command not found on the PATH of the specguard "
-        "process, whose relative entries are skipped; a tool from a project environment "
-        "needs a launcher such as 'uv run'"
+        "process, whose relative entries are skipped"
     )
 
 
