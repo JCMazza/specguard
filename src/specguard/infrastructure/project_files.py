@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from pathlib import Path, PurePath
 
 from specguard.domain.exceptions import SpecGuardError, SpecValidationError
-from specguard.infrastructure.stand_in_digest import stand_in_digest
+from specguard.infrastructure.stand_in_digest import UNREAD, stand_in_digest
 
 logger = logging.getLogger(__name__)
 
@@ -92,10 +92,11 @@ class ProjectFiles:
 
         Nothing outside the root is read: a link leading out of it, like a directory or a
         link to nothing, is digested as what it is (see FileDigestPort). A path anchored
-        outside the root is no project file: it has no digest, and nothing is asked about it.
+        outside the root is not looked up at all: it gets the stand-in whether or not
+        anything is there, so a snapshot that lists it cannot lose it.
         """
         if is_foreign(self._spellings, rel_path):
-            return None
+            return UNREAD
         try:
             with self.resolve(rel_path).open("rb") as handle:
                 return hashlib.file_digest(handle, "sha256").hexdigest()

@@ -39,6 +39,7 @@ def is_state(path: str) -> bool:
     """Return True for files inside specguard's own state directory.
 
     The directory is reserved: nothing in it is offered or accepted as a file to work on.
-    Of its files only ASSUMPTION_LOG is specguard's own bookkeeping.
+    Of its files, ASSUMPTION_LOG and any file named like a spec (see is_contract) are
+    bookkeeping to init and check; every other one counts as work.
     """
     return path.startswith(f"{STATE_DIR}/")

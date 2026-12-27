@@ -24,6 +24,8 @@ EARLIER = "specs/earlier.spec.yaml"
         (EARLIER, True),
         ("specs\\earlier.spec.yml", True),
         ("./DRAFT.SPEC.TOML", True),
+        ("src/payload.spec.toml", True),
+        (".specguard/x.spec.yaml", True),
         (".specguard/assumptions.jsonl", True),
         ("specs/notes.md", False),
         ("src/spec_service.py", False),
@@ -31,7 +33,7 @@ EARLIER = "specs/earlier.spec.yaml"
     ],
 )
 def test_every_spec_file_is_bookkeeping_not_only_the_active_one(path: str, expected: bool) -> None:
-    """Spec files are recognised by name, as init does; other files in specs/ still count."""
+    """Spec files are recognised by name wherever they lie, as init does; others still count."""
     assert is_bookkeeping(path, SPEC_PATH) is expected
 
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from specguard.infrastructure.fs_repository import FsSpecRepository
+from specguard.infrastructure.stand_in_digest import UNREAD
 
 
 def _sha(data: bytes) -> str:
@@ -80,9 +81,14 @@ def test_a_link_inside_the_root_is_digested_by_the_file_it_names(tmp_path: Path)
     assert repo.digest("dangling.py") not in {None, repo.digest("gone.py")}
 
 
-def test_a_path_anchored_outside_the_root_has_no_digest_whatever_is_there(tmp_path: Path) -> None:
-    """Nothing is asked about such a path: on Windows a lookup alone contacts a UNC host."""
+def test_a_path_anchored_outside_the_root_gets_a_stand_in_unseen(tmp_path: Path) -> None:
+    """Nothing is asked about such a path (on Windows a lookup alone contacts a UNC host).
+
+    It still has a digest, so a snapshot cannot lose a listed path of this kind.
+    """
     root = tmp_path / "project"
     root.mkdir()
     (tmp_path / "outside.py").write_bytes(b"x = 1\n")
-    assert FsSpecRepository(root).digest(str(tmp_path / "outside.py")) is None
+    repo = FsSpecRepository(root)
+    assert repo.digest(str(tmp_path / "outside.py")) == UNREAD
+    assert repo.digest(str(tmp_path / "missing.py")) == UNREAD

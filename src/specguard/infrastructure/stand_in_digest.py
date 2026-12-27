@@ -3,9 +3,10 @@
 import hashlib
 from pathlib import Path
 
-# Digest of a path that exists but holds no bytes to read: a directory (git lists a
-# submodule as one path) or a file the OS will not open.
-_UNREAD = hashlib.sha256(b"specguard: exists, not read").hexdigest()
+# Digest of a path that is taken to exist and whose bytes are not read: a directory (git
+# lists a submodule as one path), a file the OS will not open, or a path anchored outside
+# the project, which is not even looked up.
+UNREAD = hashlib.sha256(b"specguard: exists, not read").hexdigest()
 
 
 def stand_in_digest(path: Path) -> str | None:
@@ -15,4 +16,4 @@ def stand_in_digest(path: Path) -> str | None:
     """
     if path.is_symlink():
         return hashlib.sha256(b"symlink:" + bytes(path.readlink())).hexdigest()
-    return _UNREAD if path.exists(follow_symlinks=False) else None
+    return UNREAD if path.exists(follow_symlinks=False) else None
