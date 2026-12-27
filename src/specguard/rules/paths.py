@@ -1,13 +1,15 @@
 """Which changed files are specguard's own bookkeeping rather than the work under review."""
 
-from specguard.domain.conventions import ASSUMPTION_LOG
+from specguard.domain.conventions import ASSUMPTION_LOG, is_contract
 
 
 def is_bookkeeping(path: str, spec_path: str) -> bool:
-    """Return True for the active spec file and the assumption log, and for nothing else.
+    """Return True for the active spec, every other spec file and the assumption log.
 
-    Editing these two is part of the workflow, so they never count as scope creep or
-    against a diff budget. Both arguments are compared character for character: path is
-    what git reports, and a file whose name only resembles a bookkeeping path is not one.
+    Editing these is part of the workflow, so they never count as scope creep or against
+    a diff budget. `init` starts a spec while another spec's file is still uncommitted;
+    counted here, that file would be judged as the new spec's work. The active spec and
+    the log are compared character for character: path is what git reports, and a file
+    whose name only resembles one of them is not bookkeeping.
     """
-    return path in {spec_path, ASSUMPTION_LOG}
+    return path in {spec_path, ASSUMPTION_LOG} or is_contract(path)

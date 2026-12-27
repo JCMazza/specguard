@@ -9,7 +9,7 @@ from specguard.domain.report import VerificationReport
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
-from specguard.services.active_spec import approval_of, load_active_spec
+from specguard.services.active_spec import approval_of, earlier_approval, load_active_spec
 from specguard.services.spec_assumptions import assumptions_of
 
 logger = logging.getLogger(__name__)
@@ -53,7 +53,10 @@ class VerifierService:
         loaded = load_active_spec(self._repo, self._store)
         diff = self._changes.changes_since(loaded.spec.base_ref)
         approval = approval_of(self._store, loaded)
-        ctx = VerificationContext(loaded=loaded, diff=diff, mode=mode, approval=approval)
+        earlier = earlier_approval(self._store, loaded)
+        ctx = VerificationContext(
+            loaded=loaded, diff=diff, mode=mode, approval=approval, earlier_approval=earlier
+        )
         results = tuple(self._evaluate(rule, ctx) for rule in self._rules)
         logged = assumptions_of(self._repo, loaded.spec.id)
         report = VerificationReport(

@@ -1,9 +1,14 @@
 """The locked-tests gate: the locked files must be exactly the ones a human approved."""
 
-from specguard.domain.models import LockedFile, Mode
+from specguard.domain.models import ApprovalRecord, LockedFile, Mode
 from specguard.domain.policy import Policy
 from specguard.domain.results import RuleResult, RuleStatus
-from specguard.rules.locked_test_rule import DIFFERS, NO_SNAPSHOT, LockedTestRule
+from specguard.rules.locked_test_rule import (
+    DIFFERS,
+    NO_SNAPSHOT,
+    UNAPPROVED_DIFFERS,
+    LockedTestRule,
+)
 from tests.builders import make_ctx, make_spec
 from tests.fakes import FakeLockedFiles
 
@@ -61,6 +66,32 @@ def test_an_unapproved_spec_fails_without_looking_at_any_file() -> None:
         "The user runs `specguard approve`."
     )
     assert locked.asked == []
+
+
+def _after_a_spec_edit(
+    earlier: tuple[LockedFile, ...], current: tuple[LockedFile, ...]
+) -> RuleResult:
+    """Run the gate for a spec whose text changed after an approval that pinned earlier."""
+    record = ApprovalRecord(fingerprint="the-text-before-the-edit", locked=earlier)
+    ctx = make_ctx(approved=False).model_copy(update={"earlier_approval": record})
+    return LockedTestRule(FakeLockedFiles(current)).evaluate(ctx)
+
+
+def test_editing_the_spec_does_not_hide_a_change_to_a_locked_file() -> None:
+    """Unapproved, the gate still names what differs from the last approval's snapshot."""
+    result = _after_a_spec_edit(_pinned(b="2", a="1"), _pinned(c="3", a="edited"))
+    assert (result.status, result.message) == (RuleStatus.FAIL, UNAPPROVED_DIFFERS)
+    assert UNAPPROVED_DIFFERS == (
+        "The spec is not approved, and locked tests differ from its last approved snapshot. "
+        "The user reviews them, then runs `specguard approve`."
+    )
+    assert result.findings == (f"modified: {A}", f"no longer locked: {B}", f"newly locked: {C}")
+
+
+def test_an_edited_spec_whose_locked_files_are_untouched_only_lacks_approval() -> None:
+    """With nothing to name, the message is the plain one for an unapproved spec."""
+    result = _after_a_spec_edit(_pinned(a="1"), _pinned(a="1"))
+    assert (result.status, result.message, result.findings) == (RuleStatus.FAIL, NO_SNAPSHOT, ())
 
 
 def test_authoring_mode_passes_whatever_changed() -> None:

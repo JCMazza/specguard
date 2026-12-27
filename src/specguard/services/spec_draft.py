@@ -44,7 +44,8 @@ class SpecDraft:
             SpecValidationError: Names the first invalid field, a blank intent included.
         """
         try:
-            check = Invariant(id="checks-pass", description="Checks pass.", command=self.check_cmd)
+            proves = f"`{self.check_cmd}` exits 0"
+            check = Invariant(id="checks-pass", description=proves, command=self.check_cmd)
             return AtomicSpec(
                 id=self.spec_id,
                 title=self.title or self.spec_id,

@@ -5,8 +5,9 @@ from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 import pytest
 
 from specguard.domain.exceptions import SpecValidationError
+from specguard.infrastructure.foreign_paths import is_foreign
 from specguard.infrastructure.fs_repository import FsSpecRepository
-from specguard.infrastructure.project_files import ProjectFiles, is_foreign
+from specguard.infrastructure.project_files import ProjectFiles
 
 YAML = "id: demo\ntitle: T\nintent: I\ntouches: [a.py]\n"
 WINDOWS_ROOTS = [PureWindowsPath("C:/Users/me/proj")]

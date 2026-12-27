@@ -25,6 +25,11 @@ def prose(text: str) -> str:
     return exact(" ".join(text.split()))
 
 
+def prose_lines(text: str) -> list[str]:
+    """Return descriptive text line by line, each as prose(); blank lines are left out."""
+    return [prose(line) for line in text.splitlines() if line.strip()]
+
+
 def _word(argument: str) -> str:
     """Quote one argument only if it needs it, so split_command reads the same word back.
 

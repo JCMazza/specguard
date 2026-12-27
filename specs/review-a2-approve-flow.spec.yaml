@@ -1,0 +1,42 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "review-a2-approve-flow"
+title: "Approval holds up without a person, and the panel reads well at 80 columns"
+intent: |-
+  On Windows a standard input that is not a console (NUL included) is not a terminal, decided by a pure function.
+  With no standard input at all, approve declines (exit 3) instead of crashing.
+  The suite passes with SPECGUARD_ALLOW_HEADLESS_APPROVAL exported in the shell that runs it.
+  The panel keeps a value on the row of its bullet or label and folds it there at any width.
+  A multi-line intent is shown line by line, indented under Intent.
+  The invariant that init writes is described by what it proves: its command exits 0.
+touches:
+  - "src/specguard/adapters/terminal.py"
+  - "src/specguard/adapters/hanging_rows.py"
+  - "src/specguard/adapters/cli_support.py"
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/adapters/spec_panel.py"
+  - "src/specguard/adapters/one_line.py"
+  - "src/specguard/services/spec_draft.py"
+  - "tests/conftest.py"
+  - "tests/test_human_presence.py"
+  - "tests/test_no_person.py"
+  - "tests/test_hanging_rows.py"
+  - "tests/test_panel_layout.py"
+  - "tests/test_spec_panel.py"
+  - "tests/test_one_line.py"
+  - "tests/test_spec_draft.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "9f4443c16da7c320220e6bcb48470532718337f4"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

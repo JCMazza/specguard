@@ -11,6 +11,7 @@ from specguard.adapters.cli import app
 from specguard.adapters.consoles import (
     PIPED_WIDTH,
     output_width,
+    shown_on_terminal,
     stdout_console,
     tolerate_unencodable,
 )
@@ -55,6 +56,22 @@ def test_only_output_nobody_sized_gets_the_wide_default(
 ) -> None:
     """A terminal and a COLUMNS the reader set are measured by Rich; a bare pipe is wide."""
     assert output_width(is_terminal, env) == width
+
+
+class Terminal(io.StringIO):
+    """A text stream that reports itself as an interactive terminal."""
+
+    def isatty(self) -> bool:
+        """Claim to be a terminal."""
+        return True
+
+
+def test_only_an_open_terminal_is_shown_on_one() -> None:
+    """A pipe, a process started without stdout and a closed stdout have no width to measure."""
+    closed = io.StringIO()
+    closed.close()
+    assert shown_on_terminal(Terminal())
+    assert [shown_on_terminal(stream) for stream in (io.StringIO(), None, closed)] == [False] * 3
 
 
 @pytest.mark.usefixtures("capsys")

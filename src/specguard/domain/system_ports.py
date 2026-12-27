@@ -1,4 +1,4 @@
-"""Ports to the outside world: process execution and version control.
+"""Ports to the outside world: process execution, version control and file content.
 
 Methods are abstract so pyright accepts docstring-only bodies (see domain/ports.py).
 """
@@ -52,3 +52,16 @@ class RepoScannerPort(Protocol):
     @abstractmethod
     def list_files(self) -> tuple[str, ...]:
         """Return sorted project-relative paths: tracked and untracked, never ignored ones."""
+
+
+class FileDigestPort(Protocol):
+    """Fingerprints what a project path holds, so that any change to it shows."""
+
+    @abstractmethod
+    def digest(self, rel_path: str) -> str | None:
+        """Return a SHA-256 for what is at rel_path, or None only when nothing is there.
+
+        A file is hashed by its bytes, whatever they encode. A path that exists but has
+        no content to read inside the project (a directory, a link leading out of it)
+        still gets a digest, so it can never be missing from a snapshot.
+        """

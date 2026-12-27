@@ -47,6 +47,16 @@ def approval_of(store: ApprovalStorePort, loaded: LoadedSpec) -> ApprovalRecord 
     return record if record is not None and record.fingerprint == loaded.fingerprint else None
 
 
+def earlier_approval(store: ApprovalStorePort, loaded: LoadedSpec) -> ApprovalRecord | None:
+    """Return the approval recorded for this spec's path if it pins another text.
+
+    It approves nothing, but the files it locked are the last ones a person saw, so a
+    change to them can still be named while the spec waits for its next approval.
+    """
+    record = store.approval(loaded.path)
+    return record if record is not None and record.fingerprint != loaded.fingerprint else None
+
+
 def is_approved(store: ApprovalStorePort, loaded: LoadedSpec) -> bool:
     """Return True when the approval recorded for this spec's path pins exactly this text."""
     return approval_of(store, loaded) is not None

@@ -9,6 +9,7 @@ from typing import IO
 
 import typer
 
+from specguard.adapters.terminal import is_terminal
 from specguard.adapters.wiring import Services, build_services, project_root
 from specguard.domain.exceptions import SpecGuardError
 
@@ -45,21 +46,9 @@ def human_present(stdin_is_tty: bool, env: Mapping[str, str]) -> bool:
     return stdin_is_tty or env.get(HEADLESS_APPROVAL_ENV) == "1"
 
 
-def is_terminal(stream: IO[str] | None) -> bool:
-    """Return True when stream is an open interactive terminal.
-
-    A process started without standard input has None there, and a closed stream
-    raises when asked; in both cases nobody is at the other end.
-    """
-    try:
-        return stream is not None and stream.isatty()
-    except ValueError:
-        return False
-
-
 def person_at_terminal() -> bool:
     """Apply human_present to this process's standard input and environment."""
-    return human_present(is_terminal(sys.stdin), os.environ)
+    return human_present(is_terminal(sys.stdin, sys.platform), os.environ)
 
 
 def require_person(present: bool) -> None:
@@ -75,8 +64,16 @@ def require_person(present: bool) -> None:
         raise HeadlessApprovalError(msg)
 
 
-def confirmed(question: str) -> bool:
-    """Ask a yes/no question; Ctrl-C or a closed stdin is a no, not a crash."""
+def confirmed(question: str, answers: IO[str] | None) -> bool:
+    """Ask a yes/no question; Ctrl-C or an input that has ended is a no, not a crash.
+
+    Args:
+        question: What to ask.
+        answers: This process's standard input. With none, or a closed one, nobody can
+            answer: nothing is asked and the answer is no.
+    """
+    if answers is None or answers.closed:
+        return False
     try:
         return typer.confirm(question)
     except typer.Abort:

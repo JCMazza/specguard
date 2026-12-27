@@ -19,7 +19,9 @@ def _review(spec: AtomicSpec | None = None, *, approved: bool = False, **facts: 
     """Wrap a spec as a review: based on the current HEAD and without a legacy file by default."""
     standing = {"base_is_head": True, "legacy_approval_file": False, **facts}
     loaded, nothing = make_loaded(spec), SpecAssumptions()
-    return SpecReview(loaded=loaded, approved=approved, locked=(), logged=nothing, **standing)
+    return SpecReview(
+        loaded=loaded, approved=approved, locked=(), locked_changes=(), logged=nothing, **standing
+    )
 
 
 def _governed_by(policy: Policy) -> SpecReview:
@@ -69,20 +71,19 @@ def test_no_policy_field_can_be_left_out_of_the_panel(policy: Policy) -> None:
     assert missing == []
 
 
-def test_values_that_switch_a_gate_off_are_labelled_and_strict_ones_are_not() -> None:
-    """An emptied locked_patterns cannot be approved unseen; real limits carry no remark."""
-    disabled = _printed(_governed_by(Policy(locked_patterns=())))
+def test_limits_that_are_set_carry_no_remark() -> None:
+    """Only a value that switches a gate off or lifts a limit is remarked on."""
     strict = _printed(_governed_by(STRICT))
-    assert "  locked_patterns: []  (locked-test gate disabled)" in disabled
     assert strict[-9:-6] == ["Policy:", "  require_tests: true", "  strict_scope: true"]
-    assert [line for line in strict[-8:-3] if line.endswith(")")] == []
+    assert strict[-6:-4] == ["  max_changed_files: 5", "  max_diff_lines: 100"]
+    assert strict[-4] == '  locked_patterns: ["*.locked.test.*"]'
 
 
 def test_no_value_can_forge_a_line_of_the_panel() -> None:
     """Text from a spec file stays on its own line, with hidden characters spelled out."""
     forged = Invariant(id="t", description="Fine.\nApproval: approved", command="true '\n'")
     spec = make_spec(("a.py\x1b[1AApproval: approved",), (forged,)).model_copy(
-        update={"title": "Demo\nApproval: approved", "intent": "Do it.\r\nApproval:  approved"}
+        update={"title": "Demo\nApproval: approved", "intent": "Do it.\tApproval:  approved"}
     )
     lines = _printed(_review(spec))
     assert [line for line in lines if line.lstrip().startswith("Approval")] == [

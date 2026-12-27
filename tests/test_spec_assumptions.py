@@ -9,9 +9,10 @@ from specguard.domain.results import RuleStatus
 from specguard.services.spec_assumptions import SpecAssumptions, assumptions_of
 from specguard.services.verifier_service import VerifierService
 from tests.builders import SPEC_PATH, make_loaded
+from tests.fake_rules import StaticRule
 from tests.fake_runners import FakeChangeSet
 from tests.fake_state import FakeApprovalStore
-from tests.fakes import LOG_ERROR, FakeRepository, StaticRule, UnreadableLogRepository
+from tests.fakes import LOG_ERROR, FakeRepository, UnreadableLogRepository
 
 NOON = datetime(2026, 1, 1, 12, tzinfo=UTC)
 

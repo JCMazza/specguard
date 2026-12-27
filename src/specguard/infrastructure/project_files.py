@@ -1,29 +1,15 @@
 """Confined, size-aware access to files inside the project root."""
 
+import hashlib
 import logging
 import os
-from collections.abc import Iterable
-from pathlib import Path, PurePath
+from pathlib import Path
 
 from specguard.domain.exceptions import SpecGuardError, SpecValidationError
+from specguard.infrastructure.foreign_paths import is_foreign
+from specguard.infrastructure.stand_in_digest import UNREAD, stand_in_digest
 
 logger = logging.getLogger(__name__)
-
-
-def is_foreign(roots: Iterable[PurePath], rel_path: str) -> bool:
-    """Return True when rel_path, by its text alone, is anchored outside every root.
-
-    Joining a root with an absolute path, a path on another drive or a UNC path gives
-    that path back, no longer under the root. Asking the filesystem about it would
-    already be too much: on Windows, looking up a UNC path contacts the host it names.
-    A relative path stays under the root it is joined to, wherever its '..' segments
-    lead; only the filesystem can tell.
-
-    Args:
-        roots: Every spelling of the project root an absolute path may use.
-        rel_path: The path as it was written.
-    """
-    return not any((root / rel_path).is_relative_to(root) for root in roots)
 
 
 def _real(path: Path) -> Path:
@@ -96,6 +82,23 @@ class ProjectFiles:
             # ValueError: bytes that are not UTF-8, or a path with a NUL in it.
             logger.debug("Unreadable project file %s", rel_path, exc_info=True)
             return None
+
+    def digest(self, rel_path: str) -> str | None:
+        """Return the SHA-256 of the file's bytes, or a stand-in when they cannot be read.
+
+        Nothing outside the root is read: a link leading out of it, like a directory or a
+        link to nothing, is digested as what it is (see FileDigestPort). A path anchored
+        outside the root is not looked up at all: it gets the stand-in whether or not
+        anything is there, so a snapshot that lists it cannot lose it.
+        """
+        if is_foreign(self._spellings, rel_path):
+            return UNREAD
+        try:
+            with self.resolve(rel_path).open("rb") as handle:
+                return hashlib.file_digest(handle, "sha256").hexdigest()
+        except (OSError, SpecGuardError):
+            logger.debug("No readable bytes at %s", rel_path, exc_info=True)
+            return stand_in_digest(self.root / rel_path)
 
     def _resolve_dir(self, directory: Path) -> Path:
         """Resolve a directory once per instance."""

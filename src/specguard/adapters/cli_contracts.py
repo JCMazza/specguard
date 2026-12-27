@@ -3,6 +3,7 @@
 `approve` is the only command that records an approval, and only with a person present.
 """
 
+import sys
 from typing import Annotated
 
 import typer
@@ -77,7 +78,7 @@ def approve(
     review = services.approval.review(services.spec.active_spec())
     render_review(stdout_console(), review, approval=IN_PROGRESS[yes] if present else None)
     require_person(present)
-    if not (yes or confirmed("Approve this contract, including its commands?")):
+    if not (yes or confirmed("Approve this contract, including its commands?", sys.stdin)):
         typer.echo("Not approved. Nothing was recorded.")
         raise typer.Exit(EXIT_DECLINED)
     services.approval.approve(review)

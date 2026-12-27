@@ -8,8 +8,6 @@ from typing import TextIO
 
 from rich.console import Console
 
-from specguard.adapters.cli_support import is_terminal
-
 # Columns for output that no terminal wraps: enough to keep a deep path on one line.
 PIPED_WIDTH = 200
 
@@ -41,9 +39,22 @@ def output_width(stream_is_terminal: bool, env: Mapping[str, str]) -> int | None
     return PIPED_WIDTH
 
 
+def shown_on_terminal(stream: TextIO | None) -> bool:
+    """Return True when stream is an open terminal, one whose width Rich can measure.
+
+    Unlike standard input, where a person must be able to type, output only has to be
+    displayed, so isatty() settles it on every OS. A process started without the stream
+    has None there, and a closed stream raises when asked; neither has a width.
+    """
+    try:
+        return stream is not None and stream.isatty()
+    except ValueError:
+        return False
+
+
 def stdout_console() -> Console:
     """Return the console for a command's results."""
-    return Console(width=output_width(is_terminal(sys.stdout), os.environ))
+    return Console(width=output_width(shown_on_terminal(sys.stdout), os.environ))
 
 
 def stderr_console() -> Console:
