@@ -74,6 +74,7 @@ def _policy_lines(spec: AtomicSpec) -> list[str]:
     return [
         "policy:",
         f"  require_tests: {_q(policy.require_tests)}",
+        f"  strict_scope: {_q(policy.strict_scope)}  # true = a change outside touches fails",
         f"  max_changed_files: {_q(policy.max_changed_files)}  # null = no limit",
         f"  max_diff_lines: {_q(policy.max_diff_lines)}  # null = no limit",
         f"  locked_patterns: {_q(list(policy.locked_patterns))}",

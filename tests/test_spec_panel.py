@@ -7,18 +7,20 @@ from specguard.adapters.spec_panel import LEGACY_NOTE, render_review
 from specguard.domain.models import AtomicSpec, Invariant
 from specguard.domain.policy import Policy
 from specguard.services.approval_service import SpecReview
+from specguard.services.spec_assumptions import SpecAssumptions
 from tests.builders import make_loaded, make_spec
 from tests.fake_runners import HEAD_SHA
 
 CHECK = Invariant(id="tests", description="The suite passes.", command='pytest -q -k "a b"')
-STRICT = Policy(require_tests=True, max_changed_files=5, max_diff_lines=100)
+STRICT = Policy(require_tests=True, strict_scope=True, max_changed_files=5, max_diff_lines=100)
 
 
 def _review(spec: AtomicSpec | None = None, *, approved: bool = False, **facts: bool) -> SpecReview:
     """Wrap a spec as a review: based on the current HEAD and without a legacy file by default."""
     standing = {"base_is_head": True, "legacy_approval_file": False, **facts}
+    loaded, nothing = make_loaded(spec), SpecAssumptions()
     return SpecReview(
-        loaded=make_loaded(spec), approved=approved, locked=(), locked_changes=(), **standing
+        loaded=loaded, approved=approved, locked=(), locked_changes=(), logged=nothing, **standing
     )
 
 
@@ -38,8 +40,8 @@ def test_the_panel_shows_everything_an_approval_covers() -> None:
     """Id, title, file, base, status, intent, files, commands as they run, and the policy."""
     spec = make_spec(("src/app.py", "tests/test_app.py"), (CHECK,))
     lines = _printed(_review(spec))
-    assert "spec: demo" in lines[0]
-    assert lines[1:-1] == [
+    assert ("spec: demo" in lines[0], lines[-1]) == (True, "No assumptions logged.")
+    assert lines[1:-2] == [
         "Title: Demo",
         "File: specs/demo.spec.yaml (10 lines)",
         f"Base: {HEAD_SHA} (current HEAD)",
@@ -53,6 +55,7 @@ def test_the_panel_shows_everything_an_approval_covers() -> None:
         "    runs: pytest -q -k 'a b'",
         "Policy:",
         "  require_tests: false  (tests-added gate only warns)",
+        "  strict_scope: false  (changes outside touches only warn)",
         "  max_changed_files: null  (no limit on changed files)",
         "  max_diff_lines: null  (no limit on changed lines)",
         '  locked_patterns: ["*.locked.test.*"]',
@@ -71,18 +74,15 @@ def test_no_policy_field_can_be_left_out_of_the_panel(policy: Policy) -> None:
 def test_limits_that_are_set_carry_no_remark() -> None:
     """Only a value that switches a gate off or lifts a limit is remarked on."""
     strict = _printed(_governed_by(STRICT))
-    assert strict[-6:-2] == [
-        "  require_tests: true",
-        "  max_changed_files: 5",
-        "  max_diff_lines: 100",
-        '  locked_patterns: ["*.locked.test.*"]',
-    ]
+    assert strict[-9:-6] == ["Policy:", "  require_tests: true", "  strict_scope: true"]
+    assert strict[-6:-4] == ["  max_changed_files: 5", "  max_diff_lines: 100"]
+    assert strict[-4] == '  locked_patterns: ["*.locked.test.*"]'
 
 
 def test_no_value_can_forge_a_line_of_the_panel() -> None:
     """Text from a spec file stays on its own line, with hidden characters spelled out."""
     forged = Invariant(id="t", description="Fine.\nApproval: approved", command="true '\n'")
-    spec = make_spec(("a.py\nApproval: approved",), (forged,)).model_copy(
+    spec = make_spec(("a.py\x1b[1AApproval: approved",), (forged,)).model_copy(
         update={"title": "Demo\nApproval: approved", "intent": "Do it.\tApproval:  approved"}
     )
     lines = _printed(_review(spec))
@@ -91,7 +91,7 @@ def test_no_value_can_forge_a_line_of_the_panel() -> None:
     ]
     assert "Title: Demo Approval: approved" in lines
     assert "Intent: Do it. Approval: approved" in lines
-    assert "  - a.py<U+000A>Approval: approved" in lines
+    assert "  - a.py<U+001B>[1AApproval: approved" in lines
     assert "    runs: true '<U+000A>'" in lines
 
 

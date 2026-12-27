@@ -2,6 +2,7 @@
 
 import pytest
 
+from specguard.domain.logged_text import MAX_ASSUMPTION_CHARS
 from tests.mcp_helpers import ToolDoc, read_manual
 
 TRIAGE_ANSWERS = (("1", "touches"), ("2", "intent"), ("3", "check_cmd"))
@@ -65,6 +66,29 @@ def test_log_assumption_says_when_it_can_be_used(tools: dict[str, ToolDoc]) -> N
     for tool in ("log_assumption", "frame_task"):
         assert "your message to the user" in tools[tool].description
     assert "only after init_spec" in tools["log_assumption"].description
+
+
+def test_log_assumption_says_how_long_a_guess_may_be(tools: dict[str, ToolDoc]) -> None:
+    """The agent learns the limit from the parameter, not from a refusal."""
+    limit = f"At most {MAX_ASSUMPTION_CHARS} characters."
+    assert tools["log_assumption"].parameters["text"].endswith(limit)
+
+
+def test_agents_are_told_where_to_read_what_they_logged(tools: dict[str, ToolDoc]) -> None:
+    """The answers list the guesses, so no agent has to open the log file to find them."""
+    assert "no need to read the log file" in tools["get_active_spec"].description
+    assert "`logged_for_spec`, how many guesses this spec has now" in (
+        tools["log_assumption"].description
+    )
+    verify = tools["verify_implementation"].description
+    assert "`assumptions` lists the guesses logged against this spec; no gate reads them" in verify
+
+
+def test_log_assumption_says_whose_problem_a_corrupt_log_is(tools: dict[str, ToolDoc]) -> None:
+    """The refusal is relayed, not retried: only a person should repair the log."""
+    assert "relay it, and neither retry nor edit the log yourself" in (
+        tools["log_assumption"].description
+    )
 
 
 def test_verify_implementation_says_what_to_relay(tools: dict[str, ToolDoc]) -> None:

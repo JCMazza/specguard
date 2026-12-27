@@ -1,0 +1,30 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "strict-scope"
+title: "policy.strict_scope makes a change outside touches fail"
+intent: "A spec can set policy.strict_scope: true. The touched-files gate then fails, instead of warning, when a file outside touches changed, so a new conftest.py or config edit cannot switch a locked test off under a passing verdict. The default is false and keeps the warning. The spec file and the assumption log stay exempt. init writes the field into every new spec, and the review panel shows it, remarking when it is off."
+touches:
+  - "src/specguard/domain/policy.py"
+  - "src/specguard/rules/touched_files_rule.py"
+  - "src/specguard/services/spec_template.py"
+  - "src/specguard/adapters/spec_panel.py"
+  - "tests/test_rules_scope.py"
+  - "tests/test_strict_scope.py"
+  - "tests/test_spec_template.py"
+  - "tests/test_spec_panel.py"
+  - "tests/test_models.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "632fb94d8c431498e9fc19296fbbd1451a10de69"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

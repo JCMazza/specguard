@@ -1,0 +1,26 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "touch-paths"
+title: "touches entries are project-relative file paths, stored in one spelling"
+intent: "Every touches entry is validated when a spec is created or loaded. An entry that is blank or '.', absolute (a leading slash, a drive, a UNC prefix), leaves the project with '..', ends in a slash, spans several lines or lies under .specguard/ is refused with a one-line error that says 'project-relative file path' and quotes the entry, so init and init_spec fail at once instead of producing a spec that can never pass. Accepted entries are stored normalised (slashes, no './', no inner '..', no edge spaces), so every gate reads the same path."
+touches:
+  - "src/specguard/domain/touch_path.py"
+  - "src/specguard/domain/models.py"
+  - "tests/test_touch_path.py"
+  - "tests/test_spec_panel.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "94f2da2173daf3333693a538ec0964df4a90e36f"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

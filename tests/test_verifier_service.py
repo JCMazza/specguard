@@ -8,9 +8,10 @@ from specguard.domain.ports import VerificationRulePort
 from specguard.domain.results import RuleStatus
 from specguard.services.verifier_service import VerifierService
 from tests.builders import FINGERPRINT, SPEC_PATH, edits, make_loaded, make_spec
+from tests.fake_rules import ExplodingRule, StaticRule
 from tests.fake_runners import FakeChangeSet
 from tests.fake_state import FakeApprovalStore, active_fakes
-from tests.fakes import ExplodingRule, FakeRepository, StaticRule
+from tests.fakes import FakeRepository
 
 
 def _verifier(*rules: VerificationRulePort, changed: tuple[str, ...] = ()) -> VerifierService:

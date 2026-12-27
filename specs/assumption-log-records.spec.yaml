@@ -1,0 +1,31 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "assumption-log-records"
+title: "The assumption log reads back what it wrote and refuses a bad record before writing"
+intent: "Every record the assumption log accepts reads back intact: records are separated by LF only, so a text containing U+2028, U+2029 or U+0085 no longer breaks the log; an append validates the lines already there first and starts on a line of its own, so nothing is written to a corrupt log and a missing final newline cannot fuse two records; a corrupt line (bad JSON, bytes that are not UTF-8, a missing or unknown field) is one error that names the line, the reason and the repair; an Assumption requires a slug spec id, a timezone-aware timestamp and a non-blank text of at most 2000 characters, which the service and the MCP parameter both state, and a text that is not valid UTF-8 is refused in one line; listings are ordered by timestamp, so they stay oldest-first after a union merge."
+touches:
+  - "src/specguard/domain/logged_text.py"
+  - "src/specguard/domain/models.py"
+  - "src/specguard/infrastructure/assumption_log.py"
+  - "src/specguard/services/assumption_service.py"
+  - "src/specguard/adapters/mcp_manual.py"
+  - "tests/test_assumption_records.py"
+  - "tests/test_models.py"
+  - "tests/test_assumption_service.py"
+  - "tests/test_mcp_manual.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "0937fd24d484a480d7d8c7fe7a99b1f46f17efaa"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

@@ -26,8 +26,8 @@ def _changes_since(fingerprint: str | None) -> tuple[LockedChange, ...]:
     if fingerprint is not None:
         pinned = (LockedFile(path=LOCKED, sha256="approved"),)
         store.approve(loaded.path, ApprovalRecord(fingerprint=fingerprint, locked=pinned))
-    now = FakeLockedFiles((LockedFile(path=LOCKED, sha256="edited"),))
-    service = ApprovalService(FakeRepository(), store, FakeChangeSet(), now)
+    now, repo = FakeLockedFiles((LockedFile(path=LOCKED, sha256="edited"),)), FakeRepository()
+    service = ApprovalService(repo, store, FakeChangeSet(), now, log=repo)
     return service.review(loaded).locked_changes
 
 

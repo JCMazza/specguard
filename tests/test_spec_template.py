@@ -5,6 +5,7 @@ import itertools
 import pytest
 
 from specguard.domain.models import AtomicSpec
+from specguard.domain.policy import Policy
 from specguard.infrastructure.spec_parser import parse_spec
 from specguard.services.spec_template import render_spec_yaml
 from tests.builders import make_spec
@@ -69,4 +70,13 @@ def test_a_spec_without_invariants_renders_an_empty_list_and_loads_back() -> Non
     """No invariants is written as `invariants: []`, never as a null the parser rejects."""
     spec = make_spec()
     assert "invariants: []" in render_spec_yaml(spec, 50).splitlines()
+    assert _reloaded(spec) == spec
+
+
+@pytest.mark.parametrize(("strict", "shown"), [(False, "false"), (True, "true")])
+def test_strict_scope_is_written_where_an_author_will_find_it(strict: bool, shown: str) -> None:
+    """Every new spec shows the knob with its value and what `true` means, and loads back."""
+    spec = make_spec().model_copy(update={"policy": Policy(strict_scope=strict)})
+    line = f"  strict_scope: {shown}  # true = a change outside touches fails"
+    assert line in render_spec_yaml(spec, 50).splitlines()
     assert _reloaded(spec) == spec

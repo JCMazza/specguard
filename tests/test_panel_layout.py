@@ -8,6 +8,7 @@ from rich.console import Console
 from specguard.adapters.spec_panel import render_review
 from specguard.domain.models import AtomicSpec
 from specguard.services.approval_service import SpecReview
+from specguard.services.spec_assumptions import SpecAssumptions
 from tests.builders import make_loaded, make_spec
 from tests.cli_helpers import run_cli
 
@@ -23,10 +24,11 @@ def _rows(spec: AtomicSpec, width: int = 80) -> list[str]:
         base_is_head=True,
         legacy_approval_file=False,
         locked=(),
+        logged=SpecAssumptions(),
     )
     console = Console(record=True, width=width)
     render_review(console, review)
-    printed = console.export_text().splitlines()[1:-1]
+    printed = console.export_text().splitlines()[1:-2]
     assert {len(row) for row in printed} == {width}
     return [row.removeprefix("│ ").rstrip(" │") for row in printed]
 

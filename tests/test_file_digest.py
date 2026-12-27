@@ -78,3 +78,11 @@ def test_a_link_inside_the_root_is_digested_by_the_file_it_names(tmp_path: Path)
     repo = FsSpecRepository(tmp_path)
     assert repo.digest("alias.py") == _sha(b"x = 1\n")
     assert repo.digest("dangling.py") not in {None, repo.digest("gone.py")}
+
+
+def test_a_path_anchored_outside_the_root_has_no_digest_whatever_is_there(tmp_path: Path) -> None:
+    """Nothing is asked about such a path: on Windows a lookup alone contacts a UNC host."""
+    root = tmp_path / "project"
+    root.mkdir()
+    (tmp_path / "outside.py").write_bytes(b"x = 1\n")
+    assert FsSpecRepository(root).digest(str(tmp_path / "outside.py")) is None

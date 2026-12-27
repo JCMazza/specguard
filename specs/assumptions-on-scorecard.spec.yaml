@@ -1,0 +1,34 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "assumptions-on-scorecard"
+title: "Every scorecard shows the assumptions logged against its spec"
+intent: "A verification report carries the assumptions logged against the active spec, oldest first: the text scorecard prints them between the gate table and the verdict as 'Assumptions logged (N):' with the latest five, one line each, or 'No assumptions logged.', and check --json and the MCP verify_implementation result include every one in full. They are information, not a gate: they never change a gate, the verdict or the exit code, and when the log cannot be read (a corrupt line, a link, a directory in its place) the report says why in one line instead of failing."
+touches:
+  - "src/specguard/domain/ports.py"
+  - "src/specguard/domain/report.py"
+  - "src/specguard/services/spec_assumptions.py"
+  - "src/specguard/services/verifier_service.py"
+  - "src/specguard/infrastructure/assumption_log.py"
+  - "src/specguard/infrastructure/assumption_records.py"
+  - "src/specguard/adapters/assumption_summary.py"
+  - "src/specguard/adapters/formatters.py"
+  - "tests/fakes.py"
+  - "tests/test_spec_assumptions.py"
+  - "tests/test_assumption_summary.py"
+  - "tests/test_assumptions_visible.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "30f518a04ba03acb65a516dbc02f7864302c673b"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

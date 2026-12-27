@@ -7,6 +7,7 @@ from specguard.adapters.one_line import command_line, exact, prose, prose_lines
 from specguard.adapters.spec_panel import render_review
 from specguard.domain.invariant import split_command
 from specguard.services.approval_service import SpecReview
+from specguard.services.spec_assumptions import SpecAssumptions
 from tests.builders import make_loaded, make_spec
 
 
@@ -64,10 +65,11 @@ def test_a_long_value_wraps_below_the_margin_where_only_real_fields_start(width:
         base_is_head=True,
         legacy_approval_file=False,
         locked=(),
+        logged=SpecAssumptions(),
     )
     console = Console(record=True, width=width)
     render_review(console, review)
-    printed = console.export_text().splitlines()[1:-1]
+    printed = console.export_text().splitlines()[1:-2]
     rows = [row.removeprefix("│ ").rstrip(" │") for row in printed]
     at_margin = [row.split(":")[0] for row in rows if not row.startswith("  ")]
     fields = ["Title", "File", "Base", "Approval", "Intent", "Touches", "Invariants", "Policy"]

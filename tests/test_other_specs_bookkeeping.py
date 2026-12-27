@@ -37,7 +37,7 @@ def test_every_spec_file_is_bookkeeping_not_only_the_active_one(path: str, expec
 
 def test_an_active_spec_without_the_spec_suffix_is_still_bookkeeping() -> None:
     """`use plan.yaml` activates a file the name test does not know; its own path exempts it."""
-    assert is_bookkeeping("./plan.yaml", "plan.yaml")
+    assert is_bookkeeping("plan.yaml", "plan.yaml")
     assert not is_bookkeeping("other.yaml", "plan.yaml")
 
 

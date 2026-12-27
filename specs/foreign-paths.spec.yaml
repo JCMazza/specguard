@@ -1,0 +1,24 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "foreign-paths"
+title: "A path anchored outside the project is refused before the filesystem is asked"
+intent: "ProjectFiles.resolve refuses, by the text of the path alone and before any filesystem call, a path that is anchored outside the project: a UNC or device path, another drive, or an absolute path that lies under neither the project root as it was given nor as it resolves. On Windows, resolving such a path made specguard contact the named host before the confinement check ran. The decision is a pure function over PurePath, tested with Windows paths on every OS. Relative paths, and absolute paths inside the project, resolve as before."
+touches:
+  - "src/specguard/infrastructure/project_files.py"
+  - "tests/test_project_files.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "11a3bbaa798f3692a426427541166bd1ca775c78"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

@@ -16,6 +16,7 @@ class Policy(FrozenModel):
 
     Attributes:
         require_tests: Fail (rather than warn) when no test file gained lines.
+        strict_scope: Fail (rather than warn) when a file outside `touches` changed.
         max_changed_files: Most files the change may touch, or None for no limit.
         max_diff_lines: Most added + deleted lines allowed, or None for no limit.
         locked_patterns: Case-sensitive fnmatch patterns of the files an approval locks.
@@ -24,6 +25,7 @@ class Policy(FrozenModel):
     """
 
     require_tests: bool = False
+    strict_scope: bool = False
     max_changed_files: int | None = Field(default=None, ge=1)
     max_diff_lines: int | None = Field(default=None, ge=1)
     locked_patterns: tuple[Pattern, ...] = DEFAULT_LOCKED_PATTERNS

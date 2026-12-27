@@ -6,11 +6,12 @@ from specguard.domain.conventions import STATE_DIR
 from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.locked_changes import LockedChange, locked_changes
 from specguard.domain.models import ApprovalRecord, LoadedSpec, LockedFile
-from specguard.domain.ports import LockedFilesPort, SourceReaderPort
+from specguard.domain.ports import AssumptionReaderPort, LockedFilesPort, SourceReaderPort
 from specguard.domain.spec_status import SpecStatus
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
 from specguard.services.active_spec import is_approved
+from specguard.services.spec_assumptions import SpecAssumptions, assumptions_of
 from specguard.services.spec_status import spec_status
 
 # Where specguard 0.3 kept the approved fingerprint, inside the repository.
@@ -32,6 +33,8 @@ class SpecReview:
             this review pins exactly these.
         locked_changes: How `locked` differs from what the user's last approval for
             this spec path pinned, whichever text it approved; empty without one.
+        logged: What the agent has logged against the spec. An approval does not cover
+            it; it is shown so that the person reads the guesses before deciding.
     """
 
     loaded: LoadedSpec
@@ -40,6 +43,7 @@ class SpecReview:
     legacy_approval_file: bool
     locked: tuple[LockedFile, ...]
     locked_changes: tuple[LockedChange, ...] = ()
+    logged: SpecAssumptions
 
 
 class ApprovalService:
@@ -54,6 +58,7 @@ class ApprovalService:
         store: ApprovalStorePort,
         changes: ChangeSetPort,
         locked: LockedFilesPort,
+        log: AssumptionReaderPort,
     ) -> None:
         """Create the service.
 
@@ -62,11 +67,13 @@ class ApprovalService:
             store: The user's approvals.
             changes: Resolves the spec's base and HEAD to commits.
             locked: Takes the snapshot of the files a spec locks.
+            log: The assumption log, read for what a review and a status show of it.
         """
         self._files = files
         self._store = store
         self._changes = changes
         self._locked = locked
+        self._log = log
 
     def review(self, loaded: LoadedSpec) -> SpecReview:
         """Return what a person must see to judge loaded: its text and its standing."""
@@ -79,11 +86,13 @@ class ApprovalService:
             legacy_approval_file=self._files.read_file(LEGACY_APPROVAL_FILE) is not None,
             locked=locked,
             locked_changes=locked_changes(last.locked, locked) if last is not None else (),
+            logged=assumptions_of(self._log, loaded.spec.id),
         )
 
     def status(self, loaded: LoadedSpec) -> SpecStatus:
-        """Return what an agent may know about loaded: the contract, its standing, the next step."""
-        return spec_status(loaded, approved=is_approved(self._store, loaded))
+        """Return what an agent may know about loaded: contract, standing, next step, its log."""
+        logged = assumptions_of(self._log, loaded.spec.id)
+        return spec_status(loaded, approved=is_approved(self._store, loaded), logged=logged)
 
     def approve(self, review: SpecReview) -> None:
         """Record that the user approved exactly the text and locked files that were reviewed.

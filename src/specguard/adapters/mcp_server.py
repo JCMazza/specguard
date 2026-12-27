@@ -12,32 +12,23 @@ import fastmcp
 from fastmcp import FastMCP
 
 from specguard import __version__
+from specguard.adapters import mcp_manual as manual
 from specguard.adapters.logging_setup import configure_logging, level_from_name
-from specguard.adapters.mcp_manual import (
-    INSTRUCTIONS,
-    AssumptionText,
-    CheckCmd,
-    Intent,
-    RoughIdea,
-    SpecId,
-    Title,
-    Touches,
-)
 from specguard.adapters.mcp_support import guarded
 from specguard.adapters.wiring import build_services, project_root
 from specguard.domain.framing import TaskFrame
-from specguard.domain.models import Assumption, Mode
+from specguard.domain.models import Mode
 from specguard.domain.report import VerificationReport
-from specguard.domain.spec_status import SpecStatus
+from specguard.domain.spec_status import AssumptionReceipt, SpecStatus
 from specguard.services.spec_draft import SpecDraft
 
 LOG_LEVEL_ENV = "SPECGUARD_LOG_LEVEL"
 
 # Without a version FastMCP reports its own, and a client would log the wrong product.
-mcp = FastMCP(name="specguard", version=__version__, instructions=INSTRUCTIONS)
+mcp = FastMCP(name="specguard", version=__version__, instructions=manual.INSTRUCTIONS)
 
 
-def frame_task(rough_idea: RoughIdea) -> TaskFrame:
+def frame_task(rough_idea: manual.RoughIdea) -> TaskFrame:
     """Start every task here: ground the user's request in the codebase before coding.
 
     Returns a suggested spec id (`slug`), the files that best match, and three triage
@@ -49,7 +40,11 @@ def frame_task(rough_idea: RoughIdea) -> TaskFrame:
 
 
 def init_spec(
-    spec_id: SpecId, touches: Touches, intent: Intent, check_cmd: CheckCmd, title: Title = None
+    spec_id: manual.SpecId,
+    touches: manual.Touches,
+    intent: manual.Intent,
+    check_cmd: manual.CheckCmd,
+    title: manual.Title = None,
 ) -> SpecStatus:
     """Propose this task's contract from the user's triage answers.
 
@@ -73,16 +68,19 @@ def get_active_spec() -> SpecStatus:
 
     Call it before you write code. Only an approved spec may be implemented, and any edit
     to the spec file makes it unapproved again until the user approves the new text.
+    `assumptions` lists the guesses logged against this spec so far; no need to read the log file.
     """
     services = build_services(project_root())
     return services.approval.status(services.spec.active_spec())
 
 
-def log_assumption(text: AssumptionText) -> Assumption:
+def log_assumption(text: manual.AssumptionText) -> AssumptionReceipt:
     """Record one guess you made while implementing, so the user can review it later.
 
     It is stored against the active spec, so it works only after init_spec. A guess made
-    before that belongs in your message to the user.
+    before that belongs in your message to the user. The answer is the stored record and
+    `logged_for_spec`, how many guesses this spec has now. A refusal that names a corrupt
+    log line is for the user: relay it, and neither retry nor edit the log yourself.
     """
     return build_services(project_root()).assumptions.log(text)
 
@@ -93,7 +91,8 @@ def verify_implementation() -> VerificationReport:
     Call it before you say the task is done. `results` has one entry per gate, `passed` is false
     when any gate failed, `warnings` counts the gates that warned. Relay every warning and every
     failure to the user as written: a warning does not fail the verdict, but the user decides if it
-    matters. No gate can be switched off here; only humans edit locked tests, via the CLI.
+    matters. `assumptions` lists the guesses logged against this spec; no gate reads them.
+    No gate can be switched off here; only humans edit locked tests, via the CLI.
     """
     return build_services(project_root()).verifier.verify(Mode.IMPLEMENTATION)
 

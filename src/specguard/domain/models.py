@@ -5,17 +5,18 @@ mutated after validation. This module is pure data: no I/O, no framework imports
 """
 
 from collections.abc import Mapping
-from datetime import datetime
 from enum import StrEnum
 from typing import cast
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from specguard.domain.base import FrozenModel
 from specguard.domain.commit_id import CommitId
 from specguard.domain.conventions import SLUG_PATTERN
 from specguard.domain.invariant import Invariant
+from specguard.domain.logged_text import LoggedText
 from specguard.domain.policy import Policy
+from specguard.domain.touch_path import TouchPath
 
 MAX_SPEC_LINES = 50
 
@@ -37,7 +38,7 @@ class AtomicSpec(FrozenModel):
         id: Slug identifier (lowercase letters, digits, '-' and '_').
         title: Short human title.
         intent: The single observable behaviour the change must deliver.
-        touches: Files the implementation is required to modify.
+        touches: Files the implementation is required to modify, as git lists them.
         invariants: Commands that must succeed once the work is done.
         base_ref: Full id of the commit the working tree is compared against. Required,
             and never a ref: a branch or HEAD would move once the work is committed.
@@ -47,7 +48,7 @@ class AtomicSpec(FrozenModel):
     id: str = Field(min_length=1, pattern=SLUG_PATTERN)
     title: str = Field(min_length=1)
     intent: str = Field(min_length=1)
-    touches: tuple[str, ...] = Field(min_length=1)
+    touches: tuple[TouchPath, ...] = Field(min_length=1)
     invariants: tuple[Invariant, ...] = ()
     base_ref: CommitId
     policy: Policy = Policy()
@@ -82,14 +83,14 @@ class Assumption(FrozenModel):
     """An explicit guess an agent made while implementing a spec.
 
     Attributes:
-        spec_id: Spec that was active when the assumption was logged.
-        text: The assumption itself.
+        spec_id: Id of the spec that was active when the assumption was logged.
+        text: The assumption itself: not blank, at most MAX_ASSUMPTION_CHARS characters.
         logged_at: Timezone-aware timestamp of when it was recorded.
     """
 
-    spec_id: str
-    text: str = Field(min_length=1)
-    logged_at: datetime
+    spec_id: str = Field(min_length=1, pattern=SLUG_PATTERN)
+    text: LoggedText
+    logged_at: AwareDatetime
 
 
 class LockedFile(FrozenModel):

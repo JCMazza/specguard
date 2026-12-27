@@ -7,6 +7,7 @@ from specguard.domain.locked_changes import ChangeKind, LockedChange
 from specguard.domain.models import LockedFile
 from specguard.domain.policy import Policy
 from specguard.services.approval_service import SpecReview
+from specguard.services.spec_assumptions import SpecAssumptions
 from tests.builders import make_loaded, make_spec
 
 
@@ -21,10 +22,11 @@ def _panel(
         legacy_approval_file=False,
         locked=tuple(LockedFile(path=path, sha256="0") for path in paths),
         locked_changes=changes,
+        logged=SpecAssumptions(),
     )
     console = Console(record=True, width=200)
     render_review(console, review)
-    printed = console.export_text().splitlines()[1:-1]
+    printed = console.export_text().splitlines()[1:-2]
     return [line.removeprefix("│ ").rstrip(" │") for line in printed]
 
 
