@@ -25,13 +25,13 @@ def test_an_agent_cannot_revive_an_approval_by_recreating_the_spec(
     for proposal in (INIT_LENIENT, INIT_STRICT):
         assert (run_cli(git_repo, *proposal)[0], run_as_person(git_repo, *APPROVE)[0]) == (0, 0)
     approved_text = (git_repo / LENIENT).read_bytes()
-    (git_repo / "a.py").write_text("x = 2\n", encoding="utf-8")
     assert run_cli(git_repo, "check")[0] == 1
     (git_repo / LENIENT).unlink()
     mcp_server.init_spec(
         spec_id="lenient", touches=["a.py"], intent=INTENT[1], check_cmd="git --version"
     )
     assert (git_repo / LENIENT).read_bytes() == approved_text
+    (git_repo / "a.py").write_text("x = 2\n", encoding="utf-8")
     report = mcp_server.verify_implementation()
     statuses = {result.rule_id: result.status for result in report.results}
     gates = (statuses["spec-integrity"], statuses["invariants"])

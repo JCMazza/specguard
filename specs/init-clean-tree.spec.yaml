@@ -1,0 +1,29 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "init-clean-tree"
+title: "init refuses to start a spec on a tree with uncommitted changes"
+intent: "init and the MCP init_spec tool refuse to create a spec while any file other than a spec file or specguard's own state differs from HEAD, because every gate would count those leftovers as the new spec's work. The one-line error names up to five paths ('and N more' beyond that) and says to commit or stash them; nothing is written. Only a person can override it, with init --allow-dirty on the CLI; init_spec has no such argument. An unresolvable base is still reported first, with its existing message."
+touches:
+  - "src/specguard/services/spec_writer.py"
+  - "src/specguard/services/spec_service.py"
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/adapters/mcp_server.py"
+  - "tests/test_init_clean_tree.py"
+  - "tests/test_approval.py"
+  - "tests/test_recreated_spec.py"
+  - "tests/test_assumption_log.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "f844b33d893e78284b31799a8a9cb934ac1e4b54"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

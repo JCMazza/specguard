@@ -98,6 +98,8 @@ def test_this_repository_merges_two_branches_of_the_log(git_repo: Path) -> None:
     """Under the .gitattributes shipped here, assumptions logged on two branches both survive."""
     shipped = Path(__file__).resolve().parents[1] / ".gitattributes"
     (git_repo / ".gitattributes").write_bytes(shipped.read_bytes())
+    git(git_repo, "add", "-A")
+    git(git_repo, "commit", "-q", "-m", "attributes")
     init_committed_spec(git_repo)
     for branch in ("left", "right"):
         git(git_repo, "checkout", "-q", "-b", branch, "main")

@@ -20,6 +20,8 @@ from specguard.adapters.one_line import exact
 from specguard.adapters.spec_panel import IN_PROGRESS, render_review
 from specguard.services.spec_draft import SpecDraft
 
+ALLOW_DIRTY_HELP = "Start although files have uncommitted changes; they count as this spec's work."
+
 
 @guarded
 def init(
@@ -30,13 +32,15 @@ def init(
     title: Annotated[str | None, typer.Option(help="Human title (defaults to the id).")] = None,
     check_cmd: Annotated[str, typer.Option(help="Invariant command.")] = "pytest -q",
     base: Annotated[str, typer.Option(help="Ref whose commit is the diff base.")] = "HEAD",
+    allow_dirty: Annotated[bool, typer.Option("--allow-dirty", help=ALLOW_DIRTY_HELP)] = False,
 ) -> None:
     """Create an atomic spec (<= 50 lines) pinned to a base commit and activate it, unapproved."""
     draft = SpecDraft(
         spec_id=spec_id, touches=touch, intent=intent, check_cmd=check_cmd, title=title, base=base
     )
     services = services_for(ctx)
-    render_review(Console(), services.approval.review(services.spec.init_spec(draft)))
+    loaded = services.spec.init_spec(draft, allow_dirty=allow_dirty)
+    render_review(Console(), services.approval.review(loaded))
     typer.echo("Review it, then run `specguard approve`.")
 
 

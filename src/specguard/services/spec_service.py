@@ -9,7 +9,7 @@ from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
 from specguard.services.active_spec import load_active_spec, no_active_spec
 from specguard.services.spec_draft import SpecDraft
-from specguard.services.spec_writer import check_line_budget, write_spec
+from specguard.services.spec_writer import check_line_budget, pin_draft, write_spec
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ class SpecService:
         Args:
             repo: Spec files in the project.
             store: The user's active-spec pointer, and approvals to forget.
-            changes: Resolves the starting commit recorded as base_ref.
+            changes: Resolves the commit recorded as base_ref; lists uncommitted changes.
             max_lines: Line budget enforced when a spec is created or activated.
         """
         self._repo = repo
@@ -40,19 +40,21 @@ class SpecService:
         self._changes = changes
         self._max_lines = max_lines
 
-    def init_spec(self, draft: SpecDraft) -> LoadedSpec:
+    def init_spec(self, draft: SpecDraft, *, allow_dirty: bool = False) -> LoadedSpec:
         """Write a starter spec from draft, pinned to its base commit, and activate it.
 
         The spec is a proposal: nothing here approves it. The file is written only once
-        the draft is known to be valid (see write_spec), and is removed again if it
-        cannot be activated, so a failed init can be repeated as it is.
+        the draft is known to be valid (see spec_writer), and is removed again if it
+        cannot be activated, so a failed init can be repeated as it is. Pass allow_dirty
+        only when a person chose to let uncommitted changes count as this spec's work.
 
         Raises:
-            SpecValidationError: Invalid draft, over budget, or the spec already exists.
+            SpecValidationError: Invalid draft, over budget, a dirty tree or an existing spec.
             CommandExecutionError: draft.base does not resolve to a commit.
             StateError: The user's state cannot be read or written.
         """
-        path = write_spec(self._repo, self._changes, draft, self._max_lines)
+        spec = pin_draft(self._changes, draft, allow_dirty=allow_dirty)
+        path = write_spec(self._repo, spec, self._max_lines)
         try:
             # The file is new, so an approval stored for its path belongs to a file that
             # is gone. Kept, it would approve a proposal that repeats the old text.

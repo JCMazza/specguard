@@ -12,7 +12,7 @@ from specguard.domain.results import RuleStatus
 from specguard.rules.spec_integrity_rule import SpecIntegrityRule
 from tests.builders import make_ctx, make_draft
 from tests.cli_helpers import INTENT, run_as_person, run_cli
-from tests.conftest import disk_approvals, disk_spec_service
+from tests.conftest import disk_approvals, disk_spec_service, git
 from tests.mcp_helpers import call
 
 PROPOSAL: dict[str, object] = {
@@ -92,22 +92,23 @@ def _statuses(report: dict[str, object]) -> dict[str, object]:
 def test_agent_proposal_needs_human_approval_end_to_end(
     git_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """frame_task -> init_spec proposes; its commands don't run until `specguard approve`."""
-    (git_repo / "cart.py").write_text("def update_cart(): return 1\n", encoding="utf-8")
+    """frame_task -> init_spec proposes; only approval and then real work make it pass."""
+    cart = git_repo / "cart.py"
+    cart.write_text("def update_cart(): return 1\n", encoding="utf-8")
+    git(git_repo, "add", "-A")
+    git(git_repo, "commit", "-q", "-m", "the code the task starts from")
     monkeypatch.setenv(ROOT_ENV, str(git_repo))
     instruction = str(
         call("frame_task", {"rough_idea": "race in cart update"})["agent_instruction"]
     )
     assert instruction.endswith("run `specguard approve` before you implement.")
     assert call("init_spec", PROPOSAL)["approved"] is False
-    report = call("verify_implementation")
-    statuses = _statuses(report)
-    assert (report["passed"], statuses["spec-integrity"], statuses["invariants"]) == (
-        False,
-        "fail",
-        "fail",
-    )
+    unapproved = _statuses(call("verify_implementation"))
+    assert (unapproved["spec-integrity"], unapproved["invariants"]) == ("fail", "fail")
     assert run_cli(git_repo, "approve", "--yes")[0] == EXIT_ERROR
     assert call("verify_implementation")["passed"] is False
     assert run_as_person(git_repo, "approve", "--yes")[0] == 0
+    untouched = call("verify_implementation")
+    assert (untouched["passed"], _statuses(untouched)["touched-files"]) == (False, "fail")
+    cart.write_text("def update_cart(): return 2\n", encoding="utf-8")
     assert call("verify_implementation")["passed"] is True

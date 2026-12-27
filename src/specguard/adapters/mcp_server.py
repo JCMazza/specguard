@@ -58,6 +58,8 @@ def init_spec(
     it: its command will not run and verification fails. Follow the returned `next_step`:
     ask the user to review the file and run `specguard approve` in their own terminal.
     Never run `specguard approve` yourself, and write no code until the spec is approved.
+    A refusal that names uncommitted changes is for the user: relay it and let them decide
+    whether to commit or stash those files; do neither yourself.
     """
     draft = SpecDraft(
         spec_id=spec_id, touches=touches, intent=intent, check_cmd=check_cmd, title=title
