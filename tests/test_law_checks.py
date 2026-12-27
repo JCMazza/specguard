@@ -1,10 +1,11 @@
 """Each dependency-law detector catches a violating snippet and accepts a compliant one."""
 
 import ast
+from pathlib import Path
 
 import pytest
 
-from tests.law_checks import domain_violations, layer_violations
+from tests.law_checks import LAYERS, domain_violations, layer_violations, unplaced_modules
 
 DOMAIN_CASES = [
     ("pathlib", "import pathlib", "import posixpath"),
@@ -43,6 +44,11 @@ def test_domain_detector_catches_bad_and_accepts_good(bad: str, good: str) -> No
         ("domain", "from specguard import adapters", ["specguard.adapters"]),
         ("rules", "from specguard import domain, services", ["specguard.services"]),
         ("services", "from specguard import __version__", []),
+        ("domain", "from specguard.util import run", ["specguard.util"]),
+        ("domain", "import specguard.util", ["specguard.util"]),
+        ("rules", "import specguard.plugins.shell", ["specguard.plugins.shell"]),
+        ("services", "from specguard import util", ["specguard.util"]),
+        ("domain", "from specguard import installed_version", ["specguard.installed_version"]),
         ("domain", "from ..infrastructure.git_cli import x", ["..infrastructure.git_cli"]),
         ("domain", "from .. import infrastructure", ["..infrastructure"]),
         ("services", "from . import ranking", [".ranking"]),
@@ -51,10 +57,12 @@ def test_domain_detector_catches_bad_and_accepts_good(bad: str, good: str) -> No
     ],
 )
 def test_layer_direction(layer: str, source: str, violations: list[str]) -> None:
-    """Inner layers may not depend on outer ones, however the import is spelled.
+    """A constrained layer imports from specguard only the layers in its row of the table.
 
-    A relative import is refused even inside its own layer, because its target cannot be
-    read from the statement alone. Adapters and the package root may import every layer.
+    A module that is no layer is refused like a forbidden one, in each form an import
+    statement takes; only `__version__` may come from the package root. A relative import
+    is refused even inside its own layer, because its target cannot be read from the
+    statement alone. Adapters and the package root may import every layer.
     """
     assert layer_violations(layer, ast.parse(source)) == violations
 
@@ -66,6 +74,10 @@ def test_layer_direction(layer: str, source: str, violations: list[str]) -> None
         ("from specguard.rules import paths", ["specguard.rules"]),
         ("from specguard import infrastructure", ["specguard.infrastructure"]),
         ("from ..rules.paths import normalize", ["..rules.paths"]),
+        ("from specguard.util import run", ["specguard.util"]),
+        ("import specguard.util", ["specguard.util"]),
+        ("import specguard.plugins.shell", ["specguard.plugins.shell"]),
+        ("from specguard import __version__", []),
         ("from specguard.adapters.wiring import build_services", []),
         ("from specguard.services.spec_draft import SpecDraft", []),
         ("from specguard.domain.models import Mode", []),
@@ -74,5 +86,18 @@ def test_layer_direction(layer: str, source: str, violations: list[str]) -> None
 def test_entry_adapters_reach_only_adapters_services_and_domain(
     source: str, violations: list[str]
 ) -> None:
-    """The CLI and MCP modules get rules and infrastructure through the composition root."""
+    """Of specguard, the CLI and MCP modules import those three layers and the version only.
+
+    Rules and infrastructure reach them through the composition root.
+    """
     assert layer_violations("entry-adapters", ast.parse(source)) == violations
+
+
+def test_whatever_sits_beside_the_layers_has_to_be_in_the_layer_table(tmp_path: Path) -> None:
+    """A module and a directory without an __init__.py count; a layer missing on disk does too."""
+    layers = [f"{layer}/__init__.py" for layer in LAYERS - {"rules"}]
+    for name in ("__init__.py", "py.typed", "util.py", "plugins/shell.py", *layers):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text("", encoding="utf-8")
+    (tmp_path / "__pycache__").mkdir()
+    assert unplaced_modules(tmp_path) == ["plugins", "rules", "util"]

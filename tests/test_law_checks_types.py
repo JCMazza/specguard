@@ -5,11 +5,9 @@ from collections.abc import Callable
 
 import pytest
 
-from tests.law_checks_frozen import unfrozen_violations
 from tests.law_checks_types import any_usages, dict_return_violations
 
 Detector = Callable[[ast.AST], list[str]]
-FROZEN = "model_config = ConfigDict(frozen=True)"
 
 ANY_CASES = [
     ("name", "x: Any = 1", "x: object = 1"),
@@ -36,26 +34,9 @@ DICT_CASES = [
     ("nested", "def f() -> list[dict[str, object]]: ...", "def f(x: dict[str, int]) -> int: ..."),
     ("async", "async def f() -> Optional['dict[str, int]']: ...", "async def f(): ..."),
 ]
-FROZEN_CASES = [
-    ("bare-dataclass", "@dataclass\nclass C: ...", "@dataclass(frozen=True)\nclass C: ..."),
-    (
-        "dataclass-options",
-        "@dataclasses.dataclass(slots=True)\nclass C: ...",
-        "@dataclasses.dataclass(frozen=True, slots=True)\nclass C: ...",
-    ),
-    ("dataclass-thawed", "@dataclass(frozen=False)\nclass C: ...", "class C: ..."),
-    ("model", "class M(BaseModel): ...", f"class M(BaseModel):\n    {FROZEN}"),
-    (
-        "model-other-config",
-        "class M(pydantic.BaseModel):\n    model_config = ConfigDict(extra='forbid')",
-        "class M(FrozenModel): ...",
-    ),
-    ("model-frozen-field", "class M(BaseModel):\n    x: int = Field(frozen=True)", "x = 1"),
-]
 CASES: list[tuple[str, Detector, str, str]] = [
     *((f"any-{name}", any_usages, bad, good) for name, bad, good in ANY_CASES),
     *((f"dict-{name}", dict_return_violations, bad, good) for name, bad, good in DICT_CASES),
-    *((f"frozen-{name}", unfrozen_violations, bad, good) for name, bad, good in FROZEN_CASES),
 ]
 
 

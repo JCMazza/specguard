@@ -1,0 +1,52 @@
+# The check job of ci.yml on macOS, in a workflow of its own. Hosted macOS runners are
+# scarce: a job that is never given one is cancelled in the end and fails its workflow.
+# Here that shows as a failed "CI (macOS)" run and leaves the CI badge alone.
+name: CI (macOS)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Actions are pinned to commit SHAs (tags can be moved); the comment names the release.
+permissions:
+  contents: read
+
+# A new commit on a pull request replaces the run of the previous one. A push to main has
+# no pull request number, so each one keeps its own run and none is cancelled.
+concurrency:
+  group: ci-macos-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: macos-latest / py${{ matrix.python }}
+    runs-on: macos-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        # One version only: every further macOS job is another runner to wait for.
+        python: ["3.14"]
+    # The same steps as ci.yml's check job; tests/test_workflows.py compares the two.
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Format
+        run: uv run ruff format --check .
+
+      - name: Type-check
+        run: uv run pyright
+
+      - name: Test (100% branch coverage gate)
+        run: uv run pytest

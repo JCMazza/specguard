@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from specguard.rules.slop_detectors import python_comment_markers, python_stubs
-from tests.law_checks import LAYERS, domain_violations, imported_modules, layer_violations
+from tests.law_checks import domain_violations, imported_modules, layer_violations, unplaced_modules
 from tests.law_checks_frozen import unfrozen_violations
 from tests.law_checks_style import elif_chain_violations, patch_violations, placeholder_violations
 from tests.law_checks_types import any_usages, dict_return_violations
@@ -66,16 +66,16 @@ def test_dependency_laws(path: Path) -> None:
     assert (domain_violations(tree) if _layer(path) == "domain" else []) == []
 
 
-def test_every_package_is_a_layer_the_dependency_law_knows() -> None:
-    """A new package under src/specguard needs a place in the layer table first."""
-    assert {init.parent.name for init in SRC.glob("*/__init__.py")} == LAYERS
+def test_whatever_sits_under_src_is_a_layer_the_dependency_law_knows() -> None:
+    """A new module or directory under src/specguard needs a place in the layer table first."""
+    assert unplaced_modules(SRC) == []
 
 
 @pytest.mark.parametrize("path", ENTRY_ADAPTERS, ids=_rel)
 def test_entry_adapters_stay_thin(path: Path) -> None:
-    """Law 2: entry adapters import no parsing module and reach only services and domain.
+    """Law 2: entry adapters import no parsing module and no rule or infrastructure module.
 
-    Rules and infrastructure arrive through the composition root (adapters/wiring.py).
+    Of specguard they reach adapters, services and domain; the rest arrives through wiring.py.
     """
     tree = _tree(path)
     assert {m.split(".")[0] for m in imported_modules(tree)} & PARSING_MODULES == set()

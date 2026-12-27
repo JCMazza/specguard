@@ -83,8 +83,8 @@ def _names_any(node: ast.AST) -> bool:
 def any_usages(tree: ast.AST) -> list[str]:
     """Find `Any` in code and imports, and in quoted types wherever a type is expected.
 
-    Types are expected in annotations, type aliases, class bases and the first argument
-    of cast().
+    Types are expected in annotations, `type` statements, class bases and the first
+    argument of cast(). An alias written as a plain assignment is not read.
     """
     found = [f"line {getattr(n, 'lineno', 0)}: Any" for n in ast.walk(tree) if _names_any(n)]
     types = [t for node in ast.walk(tree) for t in _type_positions(node) if t is not None]

@@ -1,6 +1,7 @@
-"""AST detectors for the dependency laws: layer direction and a pure domain."""
+"""Detectors for the dependency laws: layer direction and a pure domain."""
 
 import ast
+from pathlib import Path
 
 # Import roots the pure domain may use: itself, its model library, and standard-library
 # modules that do no I/O. Anything else has to be argued onto this list.
@@ -12,9 +13,11 @@ DOMAIN_ALLOWED = frozenset(_ALLOWED_IN_DOMAIN.split())
 # so they ignore case on Windows only.
 HOST_DEPENDENT = frozenset({"fnmatch.fnmatch", "fnmatch.filter"})
 LAYERS = frozenset({"domain", "rules", "services", "infrastructure", "adapters"})
-# Which layers each layer may import. Adapters as a whole may import every layer (wiring.py
-# is the composition root), but the entry adapters only translate a command line or an MCP
-# call into a service call, so they reach rules and infrastructure through it.
+# What a constrained layer may import from the package root itself: the version, a string.
+ROOT_NAMES = frozenset({"__version__"})
+# All of specguard that each layer may import. Adapters as a whole may import every layer
+# (wiring.py is the composition root), but the entry adapters only translate a command line
+# or an MCP call into a service call, so they reach rules and infrastructure through it.
 LAYER_DEPENDENCIES = {
     "domain": frozenset({"domain"}),
     "rules": frozenset({"domain", "rules"}),
@@ -81,15 +84,16 @@ def domain_violations(tree: ast.AST) -> list[str]:
 
 
 def _crosses(module: str, allowed: frozenset[str]) -> bool:
-    """Return True for a relative import, or a specguard layer that is not allowed."""
+    """Return True for a relative import, or for anything in specguard that is not allowed."""
     parts = module.split(".")
     inside = parts[0] == "specguard" and len(parts) > 1
-    return parts[0] == "" or (inside and parts[1] in LAYERS - allowed)
+    return parts[0] == "" or (inside and parts[1] not in allowed | ROOT_NAMES)
 
 
 def layer_violations(layer: str, tree: ast.AST) -> list[str]:
-    """Find imports that point against the dependency direction for layer.
+    """Find the imports that reach outside what layer may depend on.
 
+    The table is an allowlist, so a specguard module that is no layer at all counts too.
     A relative import always counts: the layer it reaches cannot be read from the
     statement, so constrained layers spell their imports in full.
     """
@@ -97,3 +101,14 @@ def layer_violations(layer: str, tree: ast.AST) -> list[str]:
     if allowed is None:
         return []
     return [module for module in imported_modules(tree) if _crosses(module, allowed)]
+
+
+def unplaced_modules(package: Path) -> list[str]:
+    """Return the names on which a package directory and the layer table disagree.
+
+    Every module and every directory can be imported, a directory even without an
+    `__init__.py` (as a namespace package), so each needs a place in the table.
+    """
+    modules = {path.stem for path in package.glob("*.py")} - {"__init__"}
+    directories = {path.name for path in package.iterdir() if path.is_dir()} - {"__pycache__"}
+    return sorted((modules | directories) ^ LAYERS)

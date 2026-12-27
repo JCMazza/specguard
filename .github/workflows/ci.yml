@@ -1,31 +1,44 @@
-# Lint, type-check and test on every supported OS and Python version.
+# Lint, type-check and test on Ubuntu and Windows, then build the package and run it.
+# macOS runs the same steps in ci-macos.yml: hosted macOS runners are scarce, and a job
+# that is never given one fails its workflow. Kept apart, it cannot turn this workflow's
+# badge red while every test passed.
 name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
-# Actions are pinned to commit SHAs (tags can be moved); the comment names the tag.
+# Actions are pinned to commit SHAs (tags can be moved); the comment names the release.
 permissions:
   contents: read
 
+# A new commit on a pull request replaces the run of the previous one. A push to main has
+# no pull request number, so each one keeps its own run and none is cancelled.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
   check:
     name: ${{ matrix.os }} / py${{ matrix.python }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ["3.12", "3.13"]
+        os: [ubuntu-latest]
+        python: ["3.12", "3.13", "3.14"]
+        include:
+          # Windows runs the oldest and the newest supported Python.
+          - os: windows-latest
+            python: "3.12"
+          - os: windows-latest
+            python: "3.14"
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: ${{ matrix.python }}
           enable-cache: true
@@ -33,13 +46,19 @@ jobs:
       - name: Install
         run: uv sync --locked
 
+      # One command per step: PowerShell, the default shell on Windows, reports only the
+      # exit code of a step's last command.
       - name: Lint
-        run: |
-          uv run ruff check .
-          uv run ruff format --check .
+        run: uv run ruff check .
+
+      - name: Format
+        run: uv run ruff format --check .
 
       - name: Type-check
         run: uv run pyright
 
       - name: Test (100% branch coverage gate)
         run: uv run pytest
+
+  package:
+    uses: ./.github/workflows/package.yml
