@@ -79,3 +79,29 @@ def test_anti_slop_treats_stub_files_as_declarations() -> None:
     assert flagged.findings == ("src/app.pyi: line 1: # TODO",)
     broken = _slop({"src/app.pyi": 'x = """\n'}).evaluate(ctx)
     assert "unparseable Python" in broken.findings[0]
+
+
+def test_anti_slop_reads_python_docstrings_for_markers() -> None:
+    """A marker written in a docstring fails the gate; .pyi declarations are read the same way."""
+    ctx = make_ctx(make_spec(touches=("src/app.py", "src/app.pyi")))
+    source = 'def charge() -> bool:\n    """TODO: call the gateway."""\n    return True\n'
+    result = _slop({"src/app.py": source, "src/app.pyi": source}).evaluate(ctx)
+    assert result.findings == (
+        "src/app.py: line 2: TODO: call the gateway.",
+        "src/app.pyi: line 2: TODO: call the gateway.",
+    )
+
+
+def test_anti_slop_flags_placeholder_idioms_outside_python() -> None:
+    """Rust macros and a Go panic that only say 'not done' fail a declared file."""
+    ctx = make_ctx(make_spec(touches=("src/line.rs", "pkg/store.go")))
+    files = {
+        "src/line.rs": "fn strip(line: &str) -> String {\n    todo!()\n}\nfn main() {\n"
+        '    unimplemented!("not yet")\n}\n',
+        "pkg/store.go": 'func Save() error {\n\tpanic("not implemented")\n}\n',
+    }
+    assert _slop(files).evaluate(ctx).findings == (
+        "src/line.rs: line 2: todo!()",
+        'src/line.rs: line 5: unimplemented!("not yet")',
+        'pkg/store.go: line 2: panic("not implemented")',
+    )

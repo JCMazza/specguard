@@ -1,9 +1,13 @@
-"""Edge cases for the pure stub and marker detectors."""
+"""Edge cases for the pure Python detectors: stub bodies, comment and docstring markers."""
 
 import pytest
 
-from specguard.rules.markdown_markers import markdown_markers
-from specguard.rules.slop_detectors import python_comment_markers, python_stubs, text_markers
+from specguard.rules.slop_detectors import (
+    python_comment_markers,
+    python_docstring_markers,
+    python_markers,
+    python_stubs,
+)
 
 STUBS = {
     "pass": "def f():\n    pass\n",
@@ -16,6 +20,15 @@ STUBS = {
     "nested_in_interface": (
         "class P(Protocol):\n    def m(self) -> int:\n        def helper():\n            pass\n"
         "        return 1\n"
+    ),
+    "bare_return": "def f():\n    return\n",
+    "docstring_then_return_none": 'def charge(card, amount):\n    """Doc."""\n    return None\n',
+    "return_none_declared_none": "def f() -> None:\n    return None\n",
+    "abstract_on_plain_class": "class A:\n    @abstractmethod\n    def m(self): ...\n",
+    "abstract_at_module_level": "@abc.abstractmethod\ndef f():\n    pass\n",
+    "abstract_inside_a_function": (
+        "class A(ABC):\n    def m(self):\n        @abstractmethod\n        def inner(): ...\n"
+        "        return inner\n"
     ),
 }
 
@@ -30,26 +43,36 @@ def test_detects_stub_bodies(source: str) -> None:
 
 @pytest.mark.parametrize(
     "source",
-    ["raise NotImplementedError\n", "raise NotImplementedError('soon')\n"],
+    [
+        "raise NotImplementedError\n",
+        "raise NotImplementedError('soon')\n",
+        "class A:\n    @abstractmethod\n    def m(self):\n        raise NotImplementedError\n",
+    ],
 )
 def test_detects_not_implemented(source: str) -> None:
-    """NotImplementedError is flagged whether raised as a class or an instance."""
-    assert python_stubs(source) == ["line 1: raises NotImplementedError"]
+    """NotImplementedError is flagged as a class or an instance, also in a class with no base."""
+    assert python_stubs(source) == [f"line {len(source.splitlines())}: raises NotImplementedError"]
 
 
 EXEMPT = {
     "protocol": "class P(Protocol):\n    def m(self) -> int: ...\n",
     "typing_protocol": "class P(typing.Protocol):\n    def m(self): ...\n",
-    "abstract": "class A:\n    @abstractmethod\n    def m(self): ...\n",
-    "abc_abstract": "class A:\n    @abc.abstractmethod\n    def m(self):\n        pass\n",
+    "abstract": "class A(ABC):\n    @abstractmethod\n    def m(self): ...\n",
+    "abc_abstract": "class A(abc.ABC):\n    @abc.abstractmethod\n    def m(self):\n        pass\n",
+    "abstract_in_subclass": "class Polygon(Shape):\n    @abstractmethod\n    def area(self): ...\n",
+    "abstract_by_metaclass": (
+        "class A(metaclass=ABCMeta):\n    @abstractmethod\n    def m(self):\n        return None\n"
+    ),
     "overload": "@overload\ndef f(x: int) -> int: ...\n",
     "real_body": 'def f():\n    """Doc."""\n    return 1\n',
+    "return_zero": "def f():\n    return 0\n",
+    "none_is_a_declared_answer": "def parent(self) -> Node | None:\n    return None\n",
     "bare_reraise": "try:\n    x = 1\nexcept ValueError:\n    raise\n",
     "other_error": "raise ValueError('x')\n",
     "pass_outside_function": "for _ in range(3):\n    pass\n",
     "generic_protocol": "class P(Protocol[T]):\n    def m(self) -> T: ...\n",
     "abstract_raises": (
-        "class A:\n    @abstractmethod\n    def m(self):\n        raise NotImplementedError\n"
+        "class A(ABC):\n    @abstractmethod\n    def m(self):\n        raise NotImplementedError\n"
     ),
     "protocol_raises": "class P(Protocol):\n    def m(self):\n        raise NotImplementedError\n",
 }
@@ -57,7 +80,7 @@ EXEMPT = {
 
 @pytest.mark.parametrize("source", EXEMPT.values(), ids=EXEMPT.keys())
 def test_does_not_flag_legitimate_code(source: str) -> None:
-    """Protocols, abstract/overload signatures and non-function `pass` are not slop."""
+    """Protocols, abstract/overload signatures, real answers and non-function `pass` pass."""
     assert python_stubs(source) == []
 
 
@@ -67,43 +90,30 @@ def test_comment_markers_ignore_strings_and_substrings() -> None:
     assert python_comment_markers(source) == ["line 3: # FIXME: real"]
 
 
-@pytest.mark.parametrize("marker", ["TODO", "FIXME", "XXX", "HACK"])
-def test_text_markers_cover_all_marker_words(marker: str) -> None:
-    """Every marker word is detected in plain text, with the line trimmed."""
-    assert text_markers(f"ok\n  {marker}: later  \n") == [f"line 2: {marker}: later"]
+DOCUMENTED = (
+    '"""Reports TODO-style markers; a TODO item in prose is not one."""\n'
+    "def charge():\n"
+    '    """Charge the card.\n\n    TODO: call the payment gateway.\n    """\n'
+    "    return True  # XXX\n"
+    "class Cart:\n"
+    '    """FIXME(sam) split this class."""\n'
+    '    NOTE = "HACK: a plain string is not a docstring"\n'
+    "    def total(self): return 1\n"
+)
 
 
-def test_text_markers_empty_input() -> None:
-    """Empty files produce no findings."""
-    assert text_markers("") == []
-
-
-def test_markdown_ignores_code_spans_and_fences() -> None:
-    """Quoted markers in `code` or fenced blocks are documentation; prose markers are not."""
-    source = (
-        "Flags `TODO` and `FIXME` markers.\n"
-        "```python\n"
-        "# TODO inside a fence\n"
-        "```\n"
-        "~~~\n"
-        "HACK in a tilde fence\n"
-        "~~~\n"
-        "TODO: write the install section\n"
-        "Mixed `ok` then XXX here\n"
-    )
-    assert markdown_markers(source) == [
-        "line 8: TODO: write the install section",
-        "line 9: Mixed `ok` then XXX here",
+def test_docstring_markers_need_marker_syntax() -> None:
+    """In a docstring a marker word counts when a colon or an owner in brackets follows it."""
+    assert python_docstring_markers(DOCUMENTED) == [
+        "line 5: TODO: call the payment gateway.",
+        "line 9: FIXME(sam) split this class.",
     ]
 
 
-def test_markdown_unclosed_fence_does_not_hide_the_rest() -> None:
-    """An unclosed fence is a typo, so the text after it is still scanned."""
-    assert markdown_markers("```\nTODO later\n") == ["line 2: TODO later"]
-
-
-def test_markdown_fence_closes_only_on_matching_fence() -> None:
-    """A fence closes on the same character, at least as long, with nothing after it."""
-    source = "````\n```\nTODO inside\n````\n~~~\n```\n~~~\n```python\nFIXME code\n```\n"
-    assert markdown_markers(source) == []
-    assert markdown_markers("```\nx\n```python\nTODO\n```\nHACK\n") == ["line 6: HACK"]
+def test_python_markers_cover_comments_then_docstrings() -> None:
+    """The Python marker scan reports comment markers first, then docstring markers."""
+    assert [finding.split(":")[0] for finding in python_markers(DOCUMENTED)] == [
+        "line 7",
+        "line 5",
+        "line 9",
+    ]

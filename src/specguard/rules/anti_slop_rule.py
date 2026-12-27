@@ -8,7 +8,7 @@ from specguard.domain.ports import SourceReaderPort
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.rules.markdown_markers import markdown_markers
 from specguard.rules.result import result
-from specguard.rules.slop_detectors import python_comment_markers, python_stubs, text_markers
+from specguard.rules.slop_detectors import python_markers, python_stubs, text_markers
 
 Detector = Callable[[str], list[str]]
 
@@ -27,15 +27,15 @@ def _guarded(detector: Detector) -> Detector:
 
 
 def _python_findings(source: str) -> list[str]:
-    """Stub bodies and NotImplementedError raises, then marker comments."""
-    return python_stubs(source) + python_comment_markers(source)
+    """Stub bodies and NotImplementedError raises, then comment and docstring markers."""
+    return python_stubs(source) + python_markers(source)
 
 
 # Strategy table keyed by file suffix; anything unlisted gets the plain-text scan.
 # .pyi files are declarations only, so placeholder bodies are expected there.
 _DETECTORS: dict[str, Detector] = {
     ".py": _guarded(_python_findings),
-    ".pyi": _guarded(python_comment_markers),
+    ".pyi": _guarded(python_markers),
     ".md": markdown_markers,
     ".markdown": markdown_markers,
 }

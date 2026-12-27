@@ -1,0 +1,29 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "slop-detector-precision"
+title: "anti-slop detectors flag unfinished work in more shapes, and less finished work"
+intent: "The detectors behind anti-slop report what is unfinished and nothing else. Python: a body that is only return or return None is a stub unless the signature declares another return type; @abstractmethod excuses a stub only inside a class that has a base or a metaclass; TODO: and TODO(name) forms in docstrings count. Other text: Rust todo!( and unimplemented!(, Go panic and JS throw Error whose whole message says not implemented, and the @todo doc tag count beside the marker words. Markdown: fences nested in lists or block quotes and double-backtick spans are quotations."
+touches:
+  - "src/specguard/rules/slop_detectors.py"
+  - "src/specguard/rules/stub_visitor.py"
+  - "src/specguard/rules/markdown_markers.py"
+  - "src/specguard/rules/anti_slop_rule.py"
+  - "tests/test_slop_detectors.py"
+  - "tests/test_line_signals.py"
+  - "tests/test_markdown_markers.py"
+  - "tests/test_rules_quality.py"
+invariants:
+  - id: "checks-pass"
+    description: "Checks pass."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "4b5d174dce6e1a1b2ef73945ad7f6de7f355ba21"
+policy:
+  require_tests: false
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
