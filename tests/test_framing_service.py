@@ -25,7 +25,7 @@ def _service(files: dict[str, str]) -> tuple[FramingService, FakeRepoScanner]:
 
 
 def test_frame_grounds_idea_in_ranked_candidates() -> None:
-    """Path and symbol evidence rank the owning files; weak matches and specs are left out."""
+    """Path and symbol evidence rank the owning files; a weak match is last, a spec left out."""
     frame = _service(FILES)[0].frame(f"  {IDEA}  ")
     assert frame.raw_idea == IDEA
     assert frame.slug == "race-condition-user-interrupts-voice"
@@ -33,33 +33,36 @@ def test_frame_grounds_idea_in_ranked_candidates() -> None:
     assert [(c.path, c.score) for c in frame.candidates] == [
         ("src/voice/stream.py", 12),
         ("src/cart/update.py", 8),
+        ("docs/voice-guide.md", 3),
     ]
+    assert frame.unlisted_matches == 0
     assert frame.candidates[0].matched_terms == ("interrupts", "voice", "stream")
 
 
 def test_frame_builds_three_question_triage_and_stop_instruction() -> None:
-    """Scope, invariant and verification questions are numbered 1-3 with 3 options each."""
+    """Scope, behaviour and verification questions are numbered 1-3 with 3 options each."""
     frame = _service(FILES)[0].frame(IDEA)
     assert [q.index for q in frame.triage_template] == [1, 2, 3]
     assert [q.category for q in frame.triage_template] == [
         "Scope & owning seam",
-        "Edge case / failure invariant",
+        "Wanted behaviour",
         "Verification gate",
     ]
     assert all(len(q.options) == 3 for q in frame.triage_template)
-    assert frame.triage_template[0].options[1].startswith("All 2 candidates: src/voice")
-    assert (
-        "tests/test_race_condition_user_interrupts_voice.py" in frame.triage_template[2].options[0]
+    new_test = "tests/test_race_condition_user_interrupts_voice.py"
+    assert frame.triage_template[0].options[1] == (
+        f"src/voice/stream.py plus a new test file {new_test}"
     )
+    assert new_test in frame.triage_template[2].options[0]
     assert frame.agent_instruction == AGENT_INSTRUCTION
     assert AGENT_INSTRUCTION.startswith("STOP. Do NOT write code yet.")
 
 
-def test_frame_caps_candidates_and_offers_test_file_for_single_match() -> None:
-    """max_candidates caps the list; a lone candidate's wider option adds a test file."""
+def test_frame_lists_as_many_matches_as_asked_and_counts_the_rest() -> None:
+    """max_candidates is the length of the list, and a match beyond it is not dropped unsaid."""
     frame = _service(FILES)[0].frame(IDEA, max_candidates=1)
     assert [c.path for c in frame.candidates] == ["src/voice/stream.py"]
-    assert frame.triage_template[0].options[1] == "src/voice/stream.py plus a new focused test file"
+    assert frame.unlisted_matches == 2
 
 
 def test_frame_in_empty_repo_asks_where_the_change_lives() -> None:

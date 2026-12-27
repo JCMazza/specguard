@@ -9,9 +9,6 @@ from specguard.domain.framing import CandidateFile
 # A path hit names the owning module; a symbol hit only shows the concept is used there.
 PATH_WEIGHT = 3
 SYMBOL_WEIGHT = 2
-# A candidate must reach half the best score. Every file accepted into `touches` has to
-# be modified, so offering a weak match as scope costs the user more than omitting it.
-FLOOR_DIVISOR = 2
 
 
 def score_file(
@@ -41,10 +38,9 @@ def read_budget(path_hits: Mapping[str, Collection[str]], limit: int) -> set[str
 
 
 def top_candidates(scored: Iterable[CandidateFile], limit: int) -> tuple[CandidateFile, ...]:
-    """Return up to `limit` candidates that score at least half the best one.
+    """Return the `limit` best candidates: highest score first, ties broken by path.
 
-    Highest score first, ties broken by path. A heap keeps this O(n log limit) rather
-    than sorting every scored file.
+    A weak match is listed too, with its score. The owning file is often one, because an
+    idea names it by a symbol while another file has the same word in its path.
     """
-    ranked = heapq.nsmallest(limit, scored, key=lambda c: (-c.score, c.path))
-    return tuple(c for c in ranked if c.score * FLOOR_DIVISOR >= ranked[0].score)
+    return tuple(heapq.nsmallest(limit, scored, key=lambda c: (-c.score, c.path)))

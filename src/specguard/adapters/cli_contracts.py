@@ -26,6 +26,7 @@ from specguard.services.spec_draft import SpecDraft
 
 ALLOW_DIRTY_HELP = "Start although files have uncommitted changes; they count as this spec's work."
 TOUCH_HELP = "File the change must modify; repeat the option for each file."
+INTENT_HELP = "What must be true when the change is done, as behaviour you can check."
 SPEC_PATH_HELP = "Spec file to activate, as a path inside the project."
 CHECK_CMD_HELP = (
     'One command, run without a shell: no &&, |, > or NAME=value (use sh -c "..."). '
@@ -42,7 +43,7 @@ def init(
     ctx: typer.Context,
     spec_id: Annotated[str, typer.Argument(help="Slug id, e.g. login-rate-limit.")],
     touch: Annotated[list[str], typer.Option("--touch", "-t", help=TOUCH_HELP)],
-    intent: Annotated[str, typer.Option(help="The one behaviour this change must deliver.")],
+    intent: Annotated[str, typer.Option(help=INTENT_HELP)],
     title: Annotated[str | None, typer.Option(help="Human title (defaults to the id).")] = None,
     check_cmd: Annotated[str | None, typer.Option(help=CHECK_CMD_HELP)] = None,
     base: Annotated[str, typer.Option(help="Ref whose commit is the diff base.")] = "HEAD",

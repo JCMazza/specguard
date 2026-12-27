@@ -50,8 +50,9 @@ Intent = Annotated[
     str,
     Field(
         description=(
-            "Triage answer 2: the single observable behaviour the change must deliver, "
-            "in words the user can check."
+            "Triage answer 2: what must be true when the change is done, as behaviour the user "
+            "can check, with one example and what happens at the edges. Put each rule on a line "
+            "of its own when there are several."
         )
     ),
 ]

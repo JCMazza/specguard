@@ -1,0 +1,50 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "framing-asks-behaviour"
+title: "frame asks for the wanted behaviour and offers usable scopes"
+intent: |-
+  Question 2 of the triage asks what must be true when the user's own idea is done, with an example and the edges, because its answer becomes the intent; its options fit any request.
+  Question 1 offers the top source match with its existing test file, or with a new one, and says that every listed file must change.
+  frame shows as many matches as --top asks for and counts the ones it leaves out.
+  An idea about documentation also lists documentation files, and "change" and "able" stop hiding or garbling the subject.
+touches:
+  - "src/specguard/domain/framing.py"
+  - "src/specguard/domain/file_kinds.py"
+  - "src/specguard/rules/tests_added_rule.py"
+  - "src/specguard/services/behaviour_question.py"
+  - "src/specguard/services/documentation.py"
+  - "src/specguard/services/framing_service.py"
+  - "src/specguard/services/ranking.py"
+  - "src/specguard/services/rough_idea.py"
+  - "src/specguard/services/scope_question.py"
+  - "src/specguard/services/spec_draft.py"
+  - "src/specguard/services/stopwords.py"
+  - "src/specguard/services/triage.py"
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/adapters/frame_formatter.py"
+  - "src/specguard/adapters/mcp_manual.py"
+  - "src/specguard/adapters/mcp_server.py"
+  - "tests/test_cli_frame.py"
+  - "tests/test_docs.py"
+  - "tests/test_documentation_ideas.py"
+  - "tests/test_framing_scenarios.py"
+  - "tests/test_framing_service.py"
+  - "tests/test_ranking.py"
+  - "tests/test_scope_question.py"
+  - "tests/test_triage.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "8fb034bedcf3044fecb5980c69c515d18cd26b79"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

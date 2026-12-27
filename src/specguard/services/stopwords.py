@@ -1,9 +1,10 @@
 """Stopwords: words that say nothing about where code lives, in an idea or in a file."""
 
 # English function words, contractions typed without their apostrophe, and dev words so
-# generic that every module has them.
+# generic that every module has them. `change` is not one: in "plan changes" it is the subject,
+# and `change_plan` is the function to find.
 _STOPWORD_TEXT = """
-    about above across after again against all almost along already also although always
+    able about above across after again against all almost along already also although always
     among and any anyone anything are around because been before being below between beyond
     both but can cannot could currently did does doing done during each either else ever every
     everyone everything everywhere few for from get gets got had has have having her here hers
@@ -15,8 +16,8 @@ _STOPWORD_TEXT = """
     was were what when where whether which while who whose why will with within without would
     yet you your arent cant couldnt didnt doesnt dont hadnt hasnt havent isnt shouldnt wasnt
     werent wont wouldnt add adds added adding set sets fix fixes fixed fixing bug bugs issue issues
-    problem problems change changes changed changing implement implements implemented
-    implementing handle handles handled handling support supports supported supporting thing
-    things stuff work works worked working broken correct correctly properly
+    problem problems implement implements implemented implementing handle handles handled
+    handling support supports supported supporting thing things stuff work works worked
+    working broken correct correctly properly
     """
 STOPWORDS = frozenset(_STOPWORD_TEXT.split())

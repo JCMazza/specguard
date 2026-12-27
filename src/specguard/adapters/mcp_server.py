@@ -32,10 +32,10 @@ mcp = FastMCP(name="specguard", version=__version__, instructions=manual.INSTRUC
 def frame_task(rough_idea: manual.RoughIdea) -> TaskFrame:
     """Start every task here: ground the user's request in the codebase before coding.
 
-    Returns a suggested spec id (`slug`), the files that best match, and three triage
-    questions. Follow `agent_instruction`: show the questions, wait for the user's answers,
-    then call init_spec. A guess you make before a spec exists cannot be logged: put it in
-    your message to the user.
+    Returns a suggested spec id (`slug`), the files that match its words best, how many more
+    matched (`unlisted_matches`) and three triage questions. Follow `agent_instruction`: show
+    the questions, wait for the user's answers, then call init_spec. A guess you make before
+    a spec exists cannot be logged: put it in your message to the user.
     """
     return build_services(project_root()).framing.frame(rough_idea)
 

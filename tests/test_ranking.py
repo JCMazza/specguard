@@ -1,4 +1,4 @@
-"""Ranking: scoring, read budgets, candidate ordering and the relevance floor."""
+"""Ranking: scoring, read budgets and candidate ordering."""
 
 import pytest
 
@@ -48,10 +48,10 @@ def test_top_candidates_sort_by_score_then_path_and_cap() -> None:
     assert [c.path for c in top_candidates(files, 2)] == ["c", "a"]
 
 
-def test_top_candidates_leave_out_matches_below_half_the_best() -> None:
-    """A weak match is not offered as scope, even when fewer than `limit` files remain."""
-    files = _scored(("weak.py", 4), ("best.py", 10), ("half.py", 5), ("near.py", 9))
-    assert [c.path for c in top_candidates(files, 5)] == ["best.py", "near.py", "half.py"]
+def test_top_candidates_list_a_weak_match_while_there_is_room() -> None:
+    """The owning file may match by one symbol only; its score tells the user how weak that is."""
+    files = _scored(("weak.py", 2), ("best.py", 10), ("near.py", 9))
+    assert [c.path for c in top_candidates(files, 5)] == ["best.py", "near.py", "weak.py"]
 
 
 def test_code_and_exclusion_filters() -> None:

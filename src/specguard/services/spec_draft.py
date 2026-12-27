@@ -20,7 +20,7 @@ class SpecDraft:
     Attributes:
         spec_id: Slug id; also names the file.
         touches: Files the implementation must modify.
-        intent: The behaviour to deliver, e.g. the failure invariant chosen in triage.
+        intent: The behaviour to deliver: what must be true when the change is done.
             Required: a contract that states no behaviour proves nothing.
         check_cmd: Command for the starter invariant.
         title: Human title (defaults to the id).

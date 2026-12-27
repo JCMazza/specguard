@@ -29,7 +29,7 @@ class TriageQuestion(FrozenModel):
 
     Attributes:
         index: 1-based question number used in the shorthand reply.
-        category: What the question decides (scope, invariant, verification).
+        category: What the question decides (scope, behaviour, verification).
         prompt: The question text.
         options: Answer texts, presented as [a], [b], [c], ...
     """
@@ -48,7 +48,8 @@ class TaskFrame(FrozenModel):
         slug: Suggested spec id derived from the keywords.
         keywords: Meaningful terms extracted from the idea, in order of appearance.
         candidates: Best-matching files, most relevant first.
-        triage_template: The scope, invariant and verification questions.
+        unlisted_matches: How many more files matched and are not in `candidates`.
+        triage_template: The scope, behaviour and verification questions.
         agent_instruction: Directive telling an agent to stop and ask before coding.
     """
 
@@ -56,5 +57,6 @@ class TaskFrame(FrozenModel):
     slug: str = Field(pattern=SLUG_PATTERN)
     keywords: tuple[str, ...]
     candidates: tuple[CandidateFile, ...]
+    unlisted_matches: int = Field(default=0, ge=0)
     triage_template: tuple[TriageQuestion, ...]
     agent_instruction: str = Field(min_length=1)

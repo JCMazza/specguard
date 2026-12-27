@@ -10,6 +10,8 @@ from rich.text import Text
 from specguard.adapters.formatters import plain, render_json
 from specguard.domain.framing import TaskFrame
 
+UNLISTED = "{count} more file(s) match and are not listed; a higher --top shows them (at most 20)."
+
 
 def triage_prompt(frame: TaskFrame) -> str:
     """Return the triage as plain text a human can answer or paste into any agent."""
@@ -17,7 +19,7 @@ def triage_prompt(frame: TaskFrame) -> str:
         f"Task: {frame.raw_idea}",
         f"Proposed spec id: {frame.slug}",
         "",
-        "Answer in shorthand, e.g. '1a 2b 3a':",
+        "Answer in shorthand, e.g. '1a 2b 3a'. Where no option fits, answer in words:",
     ]
     for question in frame.triage_template:
         lines += ["", f"{question.index}. {question.category}: {question.prompt}"]
@@ -25,7 +27,7 @@ def triage_prompt(frame: TaskFrame) -> str:
     lines += [
         "",
         f"Then lock it: specguard init {frame.slug} -t <file> ... "
-        '--intent "<invariant>" --check-cmd "<command>"',
+        '--intent "<what must be true>" --check-cmd "<command>"',
     ]
     return "\n".join(lines)
 
@@ -52,4 +54,6 @@ def render_frame(console: Console, frame: TaskFrame, *, as_json: bool) -> None:
     header = plain(f"Slug: {frame.slug}\nKeywords: {keywords}")
     console.print(Panel(header, title="specguard frame"))
     console.print(_evidence(frame))
+    if frame.unlisted_matches:
+        console.print(UNLISTED.format(count=frame.unlisted_matches))
     console.print(Panel(plain(triage_prompt(frame)), title="Triage: answer, then init"))
