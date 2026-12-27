@@ -1,11 +1,33 @@
 """Confined, size-aware access to files inside the project root."""
 
 import logging
-from pathlib import Path
+from collections.abc import Iterable
+from pathlib import Path, PurePath
 
 from specguard.domain.exceptions import SpecGuardError, SpecValidationError
 
 logger = logging.getLogger(__name__)
+
+
+def is_foreign(roots: Iterable[PurePath], rel_path: str) -> bool:
+    """Return True when rel_path, by its text alone, is anchored outside every root.
+
+    Joining a root with an absolute path, a path on another drive or a UNC path gives
+    that path back, no longer under the root. Asking the filesystem about it would
+    already be too much: on Windows, looking up a UNC path contacts the host it names.
+    A relative path stays under the root it is joined to, wherever its '..' segments
+    lead; only the filesystem can tell.
+
+    Args:
+        roots: Every spelling of the project root an absolute path may use.
+        rel_path: The path as it was written.
+    """
+    return not any((root / rel_path).is_relative_to(root) for root in roots)
+
+
+def _escape(rel_path: str) -> SpecValidationError:
+    """Build the refusal for a path that leads out of the project."""
+    return SpecValidationError(f"Path '{rel_path}' escapes the project root.")
 
 
 class ProjectFiles:
@@ -18,6 +40,8 @@ class ProjectFiles:
             root: Project root; every path must resolve inside it.
         """
         self.root = root.resolve()
+        # A person may spell the root as they gave it, through a link or a mapped drive.
+        self._spellings = (self.root, root.absolute())
         # Many files share a directory, so each directory is resolved once (resolve()
         # costs one lstat per path component).
         self._dirs: dict[Path, Path] = {}
@@ -26,8 +50,11 @@ class ProjectFiles:
         """Resolve rel_path, following symlinks.
 
         Raises:
-            SpecValidationError: The path escapes the project root.
+            SpecValidationError: The path escapes the project root. A path anchored
+                outside it is refused before the filesystem is asked anything.
         """
+        if is_foreign(self._spellings, rel_path):
+            raise _escape(rel_path)
         candidate = self.root / rel_path
         if candidate.name in {"", ".", ".."}:
             target = candidate.resolve()
@@ -36,8 +63,7 @@ class ProjectFiles:
             if target.is_symlink():
                 target = target.resolve()
         if not target.is_relative_to(self.root):
-            msg = f"Path '{rel_path}' escapes the project root."
-            raise SpecValidationError(msg)
+            raise _escape(rel_path)
         return target
 
     def relative(self, rel_path: str) -> str:
