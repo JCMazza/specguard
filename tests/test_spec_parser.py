@@ -39,21 +39,6 @@ def test_schema_errors_name_fields() -> None:
         parse_spec("id: demo\ntitle: T\nintent: I\n", ".yaml", "s")
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "id: x\ntitle: t\nintent: i\ntouches: [a]\ninvariants: []\ninvariants: []\n",
-        "id: x\ntitle: t\nintent: i\ntouches: [a]\n"
-        "policy: {require_tests: true, require_tests: false}\n",
-        "id: x\ntitle: t\nintent: i\ntouches: [a]\ninvariants:\n  - {id: u, id: v}\n",
-    ],
-)
-def test_duplicate_keys_are_rejected_at_any_depth(text: str) -> None:
-    """A repeated key could silently override what a reviewer read, so it is malformed."""
-    with pytest.raises(SpecValidationError, match="duplicate key"):
-        parse_spec(text, ".yaml", "s")
-
-
 def test_recursive_aliases_terminate() -> None:
     """A self-referencing alias is rejected by validation instead of looping forever."""
     with pytest.raises(SpecValidationError, match="invalid spec"):

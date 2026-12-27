@@ -1,0 +1,25 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "plain-yaml"
+title: "A YAML spec holds plain data only"
+intent: "A .spec.yaml holds only text, numbers, booleans, null, lists and mappings, each read as its text shows. A tag that changes what a value is (!!binary, !!set, !mine, !!null 200) and a type YAML infers beyond those (an unquoted date, a << merge key) are rejected as malformed, on values and on keys, with the line number and the way out (remove the tag, or quote the value), so the contract that is parsed is the text a reviewer read."
+touches:
+  - "src/specguard/infrastructure/strict_yaml.py"
+  - "src/specguard/infrastructure/spec_parser.py"
+  - "tests/test_strict_yaml.py"
+  - "tests/test_spec_parser.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "9cc478735543876eb243765678a2648fb943e138"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
