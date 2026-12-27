@@ -5,12 +5,8 @@ from collections.abc import Sequence
 
 from specguard.domain.models import Mode
 from specguard.domain.ports import SpecRepositoryPort, VerificationRulePort
-from specguard.domain.results import (
-    RuleResult,
-    RuleStatus,
-    VerificationContext,
-    VerificationReport,
-)
+from specguard.domain.report import VerificationReport
+from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
 from specguard.services.active_spec import approval_of, load_active_spec

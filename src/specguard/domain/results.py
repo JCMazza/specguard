@@ -1,8 +1,8 @@
-"""Verification-side domain models: command outcomes, rule results and reports."""
+"""Verification-side domain models: command outcomes, changed files and rule results."""
 
 from enum import StrEnum
 
-from pydantic import Field, computed_field
+from pydantic import Field
 
 from specguard.domain.base import FrozenModel
 from specguard.domain.models import ApprovalRecord, LoadedSpec, Mode
@@ -94,23 +94,3 @@ class RuleResult(FrozenModel):
     status: RuleStatus
     message: str
     findings: tuple[str, ...] = ()
-
-
-class VerificationReport(FrozenModel):
-    """Aggregated scorecard for one verification run.
-
-    Attributes:
-        spec_id: Spec that was verified.
-        mode: Workflow phase the run used.
-        results: One result per rule, in rule order.
-    """
-
-    spec_id: str
-    mode: Mode
-    results: tuple[RuleResult, ...]
-
-    @computed_field
-    @property
-    def passed(self) -> bool:
-        """Return True when no rule failed; warnings do not block."""
-        return all(r.status is not RuleStatus.FAIL for r in self.results)

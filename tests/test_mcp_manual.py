@@ -71,6 +71,7 @@ def test_verify_implementation_says_what_to_relay(tools: dict[str, ToolDoc]) -> 
     """The scorecard has every gate, and warnings are the user's to judge."""
     verify = tools["verify_implementation"].description
     assert "one entry per gate" in verify
+    assert "`warnings` counts the gates that warned" in verify
     assert "Relay every warning" in verify
 
 

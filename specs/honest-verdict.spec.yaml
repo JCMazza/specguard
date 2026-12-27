@@ -1,0 +1,33 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "honest-verdict"
+title: "The verdict line counts warnings, and check --strict fails on them"
+intent: "A run in which no gate failed but some warned no longer claims the contract is satisfied. The report carries a computed warnings count (in --json and the MCP result too), and the verdict line is one of three: 'PASS - all N gates passed', 'PASS with K warning(s) - no gate failed; review them', 'FAIL - K gate(s) failed'. check --strict exits 1 when any gate warned; without it warnings still exit 0."
+touches:
+  - "src/specguard/domain/results.py"
+  - "src/specguard/domain/report.py"
+  - "src/specguard/services/verifier_service.py"
+  - "src/specguard/adapters/formatters.py"
+  - "src/specguard/adapters/cli.py"
+  - "src/specguard/adapters/mcp_server.py"
+  - "tests/test_verdict.py"
+  - "tests/test_cli.py"
+  - "tests/test_mcp_manual.py"
+  - "tests/test_models.py"
+  - "tests/test_robustness.py"
+  - "tests/test_adapter_support.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "24d69a904594f01dc99622dcfc45d588ff9ab3f1"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

@@ -12,7 +12,8 @@ from specguard.adapters.formatters import render_assumptions, render_error, rend
 from specguard.adapters.logging_setup import PACKAGE_LOGGER, configure_logging, level_from_name
 from specguard.adapters.wiring import ROOT_ENV, build_services, project_root, state_dir
 from specguard.domain.models import Assumption, Mode
-from specguard.domain.results import RuleResult, RuleStatus, VerificationReport
+from specguard.domain.report import VerificationReport
+from specguard.domain.results import RuleResult, RuleStatus
 from tests.builders import TOML_BASE
 
 

@@ -5,9 +5,9 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from specguard.domain.models import Assumption, AtomicSpec, Invariant, Mode
+from specguard.domain.models import Assumption, AtomicSpec, Invariant
 from specguard.domain.policy import Policy
-from specguard.domain.results import CommandResult, RuleResult, RuleStatus, VerificationReport
+from specguard.domain.results import CommandResult
 from tests.builders import make_spec
 
 
@@ -87,31 +87,6 @@ def test_policy_rejects_invalid_settings(raw: dict[str, object]) -> None:
 def test_command_result_ok(result: CommandResult, ok: bool) -> None:
     """Only a zero exit that did not time out counts as success."""
     assert result.ok is ok
-
-
-def _report(*statuses: RuleStatus) -> VerificationReport:
-    """Build a report with one result per status."""
-    results = tuple(
-        RuleResult(rule_id=f"r{i}", status=s, message="m") for i, s in enumerate(statuses)
-    )
-    return VerificationReport(spec_id="demo", mode=Mode.IMPLEMENTATION, results=results)
-
-
-def test_report_passes_with_warnings_only() -> None:
-    """Warnings are advisory and never fail a report."""
-    assert _report(RuleStatus.PASS, RuleStatus.WARN).passed is True
-
-
-def test_report_fails_on_any_failure() -> None:
-    """A single FAIL fails the report, and `passed` is serialised for JSON consumers."""
-    report = _report(RuleStatus.PASS, RuleStatus.FAIL)
-    assert report.passed is False
-    assert report.model_dump()["passed"] is False
-
-
-def test_empty_report_passes_vacuously() -> None:
-    """A report with no results has nothing failing."""
-    assert _report().passed is True
 
 
 def test_assumption_requires_text() -> None:

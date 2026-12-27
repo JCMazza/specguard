@@ -38,7 +38,7 @@ def test_full_lifecycle_fail_then_pass(git_repo: Path) -> None:
     assert "stub body in add()" in out
     (git_repo / "calc.py").write_text(DONE, encoding="utf-8")
     code, out = run_cli(git_repo, "check")
-    assert (code, "VERDICT: PASS" in out) == (0, True)
+    assert (code, "VERDICT: PASS with 1 warning(s)" in out) == (0, True)
 
 
 def test_committed_work_stays_visible_after_init_pins_base(git_repo: Path) -> None:
@@ -52,13 +52,14 @@ def test_committed_work_stays_visible_after_init_pins_base(git_repo: Path) -> No
 
 
 def test_check_json_output_is_machine_readable(git_repo: Path) -> None:
-    """--json emits a parseable report including the computed `passed` field."""
+    """--json emits a parseable report including the computed `passed` and `warnings`."""
     init_committed_spec(git_repo)
     (git_repo / "calc.py").write_text(DONE, encoding="utf-8")
     code, out = run_cli(git_repo, "check", "--json", "--mode", "authoring")
     report = json.loads(out)
     assert code == 0
     assert (report["passed"], report["mode"], len(report["results"])) == (True, "authoring", 8)
+    assert report["warnings"] == 1
 
 
 def test_locked_test_tampering_fails_only_in_implementation_mode(git_repo: Path) -> None:

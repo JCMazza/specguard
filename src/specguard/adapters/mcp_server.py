@@ -27,7 +27,7 @@ from specguard.adapters.mcp_support import guarded
 from specguard.adapters.wiring import build_services, project_root
 from specguard.domain.framing import TaskFrame
 from specguard.domain.models import Assumption, Mode
-from specguard.domain.results import VerificationReport
+from specguard.domain.report import VerificationReport
 from specguard.domain.spec_status import SpecStatus
 from specguard.services.spec_draft import SpecDraft
 
@@ -90,10 +90,10 @@ def log_assumption(text: AssumptionText) -> Assumption:
 def verify_implementation() -> VerificationReport:
     """Run every gate on the working tree against the active spec; return the scorecard.
 
-    Call it before you say the task is done. `results` has one entry per gate, and `passed`
-    is false when any gate failed. Relay every warning and every failure to the user as
-    written: a warning does not fail the verdict, but the user decides whether it matters.
-    No gate can be switched off from here; editing locked tests is for humans, via the CLI.
+    Call it before you say the task is done. `results` has one entry per gate, `passed` is false
+    when any gate failed, `warnings` counts the gates that warned. Relay every warning and every
+    failure to the user as written: a warning does not fail the verdict, but the user decides if it
+    matters. No gate can be switched off here; only humans edit locked tests, via the CLI.
     """
     return build_services(project_root()).verifier.verify(Mode.IMPLEMENTATION)
 

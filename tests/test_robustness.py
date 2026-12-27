@@ -12,7 +12,8 @@ from specguard.adapters.spec_panel import render_review
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.invariant import Invariant
 from specguard.domain.models import Mode
-from specguard.domain.results import RuleResult, RuleStatus, VerificationReport
+from specguard.domain.report import VerificationReport
+from specguard.domain.results import RuleResult, RuleStatus
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.services.approval_service import SpecReview
 from specguard.services.framing_service import FramingService

@@ -1,6 +1,7 @@
 """Thin Typer CLI: parse arguments, call services, hand models to formatters.
 
-Exit codes: 0 success, 1 verification failed, 2 usage or spec error, 3 approval declined.
+Exit codes: 0 success, 1 verification failed (or warned, under `check --strict`), 2 usage or
+spec error, 3 approval declined.
 """
 
 import logging
@@ -57,11 +58,12 @@ def check(
     ctx: typer.Context,
     mode: Annotated[Mode, typer.Option("--mode", "-m")] = Mode.IMPLEMENTATION,
     as_json: Annotated[bool, typer.Option("--json", help="Emit the report as JSON.")] = False,
+    strict: Annotated[bool, typer.Option("--strict", help="Exit 1 on a warning too.")] = False,
 ) -> None:
-    """Run every verification gate. Exit 1 on failure, 2 on usage errors."""
+    """Run every verification gate. Exit 1 when a gate fails, 2 on usage errors."""
     report = services_for(ctx).verifier.verify(mode)
     formatters.render_report(Console(), report, as_json=as_json)
-    if not report.passed:
+    if not report.passed or (strict and report.warnings):
         raise typer.Exit(EXIT_FAILED)
 
 
