@@ -48,7 +48,7 @@ class BaseComparison:
             return _extent_of_new(change.path, now)
         if now == before and not change.added:
             return Extent.WORK
-        return extent(change.path, before, now)
+        return _extent_of_edit(change.path, before, now)
 
     def gained_code(self, change: FileChange, base_ref: str) -> bool:
         """Return True when the file has more lines of code than at the base commit.
@@ -70,6 +70,17 @@ class BaseComparison:
     def _before(self, change: FileChange, base_ref: str) -> str | None:
         """Return the file's text at base_ref, or None when it has none there."""
         return None if change.untracked else self._base.read_at(base_ref, change.path)
+
+
+def _extent_of_edit(path: str, before: str, now: str) -> Extent:
+    """Judge an edited file: in one that is all comments, an edit to them is the work.
+
+    Go's doc.go is such a file: a package comment above the one line that names the package.
+    """
+    found = extent(path, before, now)
+    if found is Extent.COMMENTS and len(code_lines(path, before)) <= 1:
+        return Extent.WORK
+    return found
 
 
 def _extent_of_new(path: str, text: str) -> Extent:

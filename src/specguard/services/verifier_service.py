@@ -1,29 +1,29 @@
-"""Runs every injected verification strategy and aggregates a VerificationReport."""
+"""Runs the check commands, then every gate that judges files, into one VerificationReport."""
 
 import logging
-from collections.abc import Sequence
 
-from specguard.domain.models import Mode
+from specguard.domain.models import ApprovalRecord, LoadedSpec, LockedFile, Mode
 from specguard.domain.ports import SpecRepositoryPort, VerificationRulePort
 from specguard.domain.report import VerificationReport
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
-from specguard.services.active_spec import approval_of, earlier_approval, load_active_spec
+from specguard.services.active_spec import approval_of, load_active_spec
+from specguard.services.gate_set import GateSet
 from specguard.services.spec_assumptions import assumptions_of
 
 logger = logging.getLogger(__name__)
 
 
 class VerifierService:
-    """Builds one VerificationContext and evaluates each rule against it, in order."""
+    """Lets the check commands run first and judges the project as they leave it."""
 
     def __init__(
         self,
         repo: SpecRepositoryPort,
         store: ApprovalStorePort,
         changes: ChangeSetPort,
-        rules: Sequence[VerificationRulePort],
+        gates: GateSet,
     ) -> None:
         """Create the service.
 
@@ -31,18 +31,18 @@ class VerifierService:
             repo: Spec files in the project, and its assumption log.
             store: Names the active spec and holds its approval.
             changes: Reports files changed since the spec's base ref, with line counts.
-            rules: Strategies to run, in report order.
+            gates: The strategies to run, by when they look at the project.
 
         Raises:
-            ValueError: rules is empty (a verifier that checks nothing always passes).
+            ValueError: No gate judges the files (such a verifier passes any of them).
         """
-        if not rules:
+        if not gates.judges:
             msg = "VerifierService requires at least one verification rule."
             raise ValueError(msg)
         self._repo = repo
         self._store = store
         self._changes = changes
-        self._rules = tuple(rules)
+        self._gates = gates
 
     def verify(self, mode: Mode, *, strict: bool = False) -> VerificationReport:
         """Verify the working tree against the active spec; a strict run fails on a warning too.
@@ -51,13 +51,7 @@ class VerifierService:
             SpecGuardError: The spec cannot be loaded or the change set cannot be read.
         """
         loaded = load_active_spec(self._repo, self._store)
-        diff = self._changes.changes_since(loaded.spec.base_ref)
-        approval = approval_of(self._store, loaded)
-        earlier = earlier_approval(self._store, loaded)
-        ctx = VerificationContext(
-            loaded=loaded, diff=diff, mode=mode, approval=approval, earlier_approval=earlier
-        )
-        results = tuple(self._evaluate(rule, ctx) for rule in self._rules)
+        results = self._results(loaded, mode)
         logged = assumptions_of(self._repo, loaded.spec.id)
         report = VerificationReport(
             spec_id=loaded.spec.id,
@@ -69,6 +63,36 @@ class VerifierService:
         )
         logger.info("Verified %s in %s mode: passed=%s", report.spec_id, mode, report.passed)
         return report
+
+    def _results(self, loaded: LoadedSpec, mode: Mode) -> tuple[RuleResult, ...]:
+        """Run the check commands, then judge everything, the spec included, as it is after them.
+
+        The locked files are hashed first of all, and the approval is read only once: code
+        under check could rewrite both.
+        """
+        locked = self._gates.locked.snapshot(loaded.spec.policy.locked_patterns)
+        record = self._store.approval(loaded.path)
+        ran = self._evaluate(self._gates.commands, self._context(loaded, mode, record, locked))
+        after = self._context(self._repo.load_spec(loaded.path), mode, record, locked)
+        return (*(self._evaluate(rule, after) for rule in self._gates.judges), ran)
+
+    def _context(
+        self,
+        loaded: LoadedSpec,
+        mode: Mode,
+        record: ApprovalRecord | None,
+        locked: tuple[LockedFile, ...],
+    ) -> VerificationContext:
+        """Describe the project as it is now, for loaded and what the store holds for its path."""
+        approval = approval_of(record, loaded)
+        return VerificationContext(
+            loaded=loaded,
+            diff=self._changes.changes_since(loaded.spec.base_ref),
+            mode=mode,
+            approval=approval,
+            earlier_approval=None if approval else record,
+            locked_before=locked,
+        )
 
     def _evaluate(self, rule: VerificationRulePort, ctx: VerificationContext) -> RuleResult:
         """Run one rule, converting any crash into a FAIL result."""

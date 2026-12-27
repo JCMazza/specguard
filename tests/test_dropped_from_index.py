@@ -8,7 +8,7 @@ import pytest
 from specguard.domain.results import CommandResult, FileChange
 from specguard.infrastructure.dropped_files import RAW, BaseEntry, base_entries
 from specguard.infrastructure.git_changes import NUMSTAT, GitChangeSet
-from specguard.infrastructure.git_cli import git_argv
+from specguard.infrastructure.git_cli import BUILT_IN_DIFF, git_argv
 from tests.conftest import change_set, git
 from tests.fake_runners import FakeCommandRunner, fake_git
 
@@ -100,7 +100,8 @@ def test_unchanged_dropped_files_do_not_cost_a_git_process_each(tmp_path: Path) 
     runner = _dropped(tmp_path, "100644", [f"gen/f{number:04}.txt" for number in range(1000)])
     assert GitChangeSet(runner, tmp_path).changes_since("HEAD") == ()
     subcommands = [argv[len(git_argv())] for argv, _ in runner.calls]
-    assert subcommands[2:] == ["diff", "ls-files", "diff", "hash-object", "ls-files"]
+    assert subcommands[-3:] == ["diff", "hash-object", "ls-files"]
+    assert (subcommands.count("diff"), subcommands.count("hash-object")) == (2, 1)
 
 
 @pytest.mark.parametrize(("mode", "changes"), UNSURE)
@@ -111,7 +112,8 @@ def test_dropped_path_that_is_not_surely_unchanged_is_measured_by_git(
     runner = _dropped(tmp_path, mode, ["run.sh"])
     for change in changes:
         change(tmp_path / "run.sh")
-    measure = git_argv("diff", "--numstat", "-z", "--no-renames", "HEAD:./run.sh", "--", "run.sh")
+    counts = ("diff", *BUILT_IN_DIFF, "--numstat", "-z", "--no-renames")
+    measure = git_argv(*counts, "HEAD:./run.sh", "--", "run.sh")
     runner.results[measure] = CommandResult(exit_code=0, stdout="0\t0\trun.sh\0")
     assert GitChangeSet(runner, tmp_path).changes_since("HEAD") == (FileChange(path="run.sh"),)
     assert [argv for argv, _ in runner.calls if "hash-object" in argv] == []

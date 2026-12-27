@@ -53,4 +53,5 @@ def test_a_weakened_locked_test_cannot_be_hidden_from_git(trick: str, sandbox: S
     assert LOCKED_TEST not in git(project, "diff", "--name-only", base)
     code, verdict = check(project)
     assert (code, verdict.not_passing) == (FAILED, HIDDEN_EDIT)
-    assert LOCKED_TEST in verdict.gate("touched-files").findings
+    listed = verdict.gate("touched-files").findings
+    assert listed == (f"{LOCKED_TEST} (outside the declared scope)",)

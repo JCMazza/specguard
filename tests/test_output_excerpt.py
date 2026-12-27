@@ -51,9 +51,12 @@ def test_long_output_without_a_named_failure_keeps_its_last_lines() -> None:
     ],
 )
 def test_a_failure_named_above_the_last_lines_is_not_lost(failure: str) -> None:
-    """The first failure and what follows it are shown, then a gap, then the totals."""
+    """The first failure and what follows it are shown, then a gap, then the totals.
+
+    Of node's totals the counters at zero and the duration are left out.
+    """
     shown = _lines("\n".join(["setup", failure, *PASSED, *TOTALS]))
-    assert shown == (failure, *PASSED[:9], "[...]", *TOTALS)
+    assert shown == (failure, *PASSED[:9], "[...]", *PASSED[-3:], "# fail 1")
     assert len(shown) == MAX_LINES
 
 

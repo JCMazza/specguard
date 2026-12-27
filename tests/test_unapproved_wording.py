@@ -44,9 +44,9 @@ def test_the_unapproved_message_says_the_user_approves(mode: Mode) -> None:
 def test_no_gate_tells_an_agent_to_approve_its_own_proposal(
     git_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Over MCP, every gate that mentions approval says it is the user who runs it."""
+    """Over MCP, one gate says how to approve, and that it is the user who does it."""
     monkeypatch.setenv(ROOT_ENV, str(git_repo))
     assert call("init_spec", PROPOSAL)["approved"] is False
     advice = _approval_advice(call("verify_implementation"))
-    assert set(advice) == {"spec-integrity", "invariants"}
-    assert [rule for rule, sentence in advice.items() if "user" not in sentence] == []
+    assert set(advice) == {"spec-integrity"}
+    assert "user" in advice["spec-integrity"]

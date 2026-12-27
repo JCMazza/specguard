@@ -103,10 +103,10 @@ def test_services_share_one_record_however_the_root_is_spelled(
 
 
 def test_build_services_wires_all_rules_in_report_order(tmp_path: Path) -> None:
-    """The composition root installs every rule, cheap static gates first."""
+    """The composition root installs every gate; the commands run first and are reported last."""
     services = build_services(tmp_path, invariant_timeout_s=1)
-    rule_ids = [r.rule_id for r in services.verifier._rules]  # pyright: ignore[reportPrivateUsage]
-    assert rule_ids == [
+    gates = services.verifier._gates  # pyright: ignore[reportPrivateUsage]
+    assert [gate.rule_id for gate in (*gates.judges, gates.commands)] == [
         "line-limit",
         "spec-integrity",
         "touched-files",

@@ -15,28 +15,22 @@ _UNAPPROVED = {
 }
 
 
-def _standing(patterns: Sequence[str], count: int, found: str) -> str:
-    """Say what was found for count files, plainly when none is locked.
+def unchanged(patterns: Sequence[str], count: int) -> str:
+    """Say that the count files a spec locks are as they were approved, or that none is locked.
 
     No message may imply a lock where there is none, and an empty pattern list is told
     apart from patterns that match no file.
     """
     if count:
-        return f"{count} {found}"
+        return f"{count} locked file(s) match the approved snapshot."
     return NOTHING_LOCKED if patterns else NO_PATTERNS
 
 
-def unchanged(patterns: Sequence[str], count: int) -> str:
-    """Say that the count files the approved spec locks are as they were approved."""
-    return _standing(patterns, count, "locked file(s) match the approved snapshot.")
-
-
-def unapproved(patterns: Sequence[str], count: int, *, compared: bool) -> str:
+def unapproved(count: int, *, compared: bool) -> str:
     """Say what holds for the count files of an unapproved spec, and why the gate cannot pass.
 
     Args:
-        patterns: The spec's locked patterns.
-        count: How many files match them now.
+        count: How many files match the spec's locked patterns now; at least one.
         compared: Whether an earlier approval's snapshot was there to compare them with.
     """
-    return f"{_standing(patterns, count, _UNAPPROVED[compared])} {NOT_APPROVED}"
+    return f"{count} {_UNAPPROVED[compared]} {NOT_APPROVED}"

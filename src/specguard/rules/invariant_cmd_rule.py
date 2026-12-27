@@ -6,7 +6,7 @@ from specguard.domain.models import Invariant
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.domain.system_ports import CommandRunnerPort
 from specguard.rules.invariant_report import MAX_REPORT_CHARS, describe
-from specguard.rules.result import result
+from specguard.rules.result import clipped, result
 
 DEFAULT_TIMEOUT_S = 300.0
 
@@ -34,11 +34,9 @@ class InvariantCommandRule:
         invariants = ctx.loaded.spec.invariants
         if invariants and not ctx.approved:
             # Commands written by an agent must never run until a human has seen them.
-            message = (
-                "Invariant commands not run: spec is not approved. "
-                "Ask the user to run `specguard approve`."
-            )
-            skipped = [f"not run: {invariant.command}" for invariant in invariants]
+            # Why it is unapproved decides what to do, and that is for spec-integrity to say.
+            message = "Invariant commands not run: the spec is not approved (see spec-integrity)."
+            skipped = [f"{inv.id}: `{clipped(inv.command)}` was not run" for inv in invariants]
             return result(self.rule_id, RuleStatus.FAIL, message, skipped)
         if not invariants:
             # A spec with nothing to prove is suspicious but not, by itself, a failure.

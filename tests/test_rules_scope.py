@@ -40,7 +40,7 @@ def test_touched_files_fail_lists_untouched_sorted() -> None:
     ctx = make_ctx(make_spec(touches=("z.py", "a.py", "m.py")), changed=("m.py",))
     result = TouchedFilesRule(UNCOMPARED).evaluate(ctx)
     assert result.status is RuleStatus.FAIL
-    assert result.findings == ("a.py", "z.py")
+    assert result.findings == ("a.py (not modified)", "z.py (not modified)")
 
 
 def test_touched_files_fail_when_nothing_changed() -> None:
@@ -67,9 +67,10 @@ def test_a_change_outside_scope_warns_or_fails_as_the_policy_says(
     strict: bool, status: RuleStatus
 ) -> None:
     """Scope creep warns by default and fails under strict_scope; both name the files."""
-    ctx = make_ctx(_scoped(strict=strict), changed=("src/app.py", "tests/conftest.py", "b.py"))
+    ctx = make_ctx(_scoped(strict=strict), changed=("src/app.py", "b.py", "tests/helper.py"))
     result = TouchedFilesRule(UNCOMPARED).evaluate(ctx)
-    assert (result.status, result.findings) == (status, ("b.py", "tests/conftest.py"))
+    listed = ("b.py (outside the declared scope)", "tests/helper.py (outside the declared scope)")
+    assert (result.status, result.findings) == (status, listed)
     assert result.message.startswith("Files changed outside spec scope")
     assert ("strict_scope" in result.message) is strict
 

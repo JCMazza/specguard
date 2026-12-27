@@ -3,6 +3,7 @@
 import re
 
 from specguard.domain.results import CommandResult
+from specguard.rules.failure_lines import first_failure, telling
 
 # Lines of an excerpt, and characters of one line. Together they bound what one failed
 # command adds to a report that an agent reads whole.
@@ -21,9 +22,6 @@ _ESCAPES = re.compile(
 )
 # What is left of them, and every other character that moves a cursor or rings a bell.
 _CONTROL = re.compile(r"[\x00-\x08\x0e-\x1b\x7f-\x9f]")
-# How test runners head a failure: TAP (node), go test, then pytest, jest and vitest, and a
-# Rust panic. A bare "error" is left out: passing tests log it too.
-_NAMES_FAILURE = re.compile(r"^\s*(?:not ok|--- FAIL|FAIL(?:ED)?)\b|\bpanicked at\b")
 
 
 def _readable(text: str) -> list[str]:
@@ -48,10 +46,9 @@ def excerpt(outcome: CommandResult) -> tuple[str, ...]:
     test and the totals follow it. Then the excerpt starts there and ends with the last
     few lines.
     """
-    lines = _readable(outcome.stdout) + _readable(outcome.stderr)
-    tail = len(lines) - MAX_LINES
-    failure = next((n for n, line in enumerate(lines) if _NAMES_FAILURE.search(line)), tail)
-    if failure < tail:
+    lines = list(telling(_readable(outcome.stdout) + _readable(outcome.stderr)))
+    failure = first_failure(lines)
+    if failure is not None and failure < len(lines) - MAX_LINES:
         chosen = [*lines[failure : failure + _FROM_FAILURE], _GAP, *lines[-_CLOSING:]]
     else:
         chosen = lines[-MAX_LINES:]

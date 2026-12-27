@@ -1,0 +1,47 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "tamper-proof-verify"
+title: "The verdict describes the files left on disk"
+intent: "check judges every file as the check commands left it, runs no command from the repository's own git configuration, and reports files hidden from git and undeclared test-runner configuration, so a locked test cannot be weakened, hidden or switched off unseen."
+touches:
+  - "src/specguard/services/verifier_service.py"
+  - "src/specguard/services/gate_set.py"
+  - "src/specguard/services/active_spec.py"
+  - "src/specguard/services/spec_writer.py"
+  - "src/specguard/domain/results.py"
+  - "src/specguard/domain/runner_config.py"
+  - "src/specguard/domain/repository_filter.py"
+  - "src/specguard/rules/gates.py"
+  - "src/specguard/rules/scope_concerns.py"
+  - "src/specguard/rules/touched_files_rule.py"
+  - "src/specguard/rules/locked_test_rule.py"
+  - "src/specguard/rules/locked_timing.py"
+  - "src/specguard/infrastructure/git_cli.py"
+  - "src/specguard/infrastructure/git_changes.py"
+  - "src/specguard/infrastructure/git_filters.py"
+  - "src/specguard/infrastructure/excluded_files.py"
+  - "src/specguard/infrastructure/planted_ignores.py"
+  - "src/specguard/adapters/wiring.py"
+  - "tests/e2e/test_red_team.py"
+  - "tests/test_verifier_service.py"
+  - "tests/test_locked_timing.py"
+  - "tests/test_git_filters.py"
+  - "tests/test_excluded_files.py"
+  - "tests/test_planted_ignores.py"
+  - "tests/test_runner_config.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "65467442a530e19698a9263bd92325cb8e8ef4d9"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

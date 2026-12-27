@@ -13,10 +13,11 @@ from specguard.domain.results import RuleResult, RuleStatus
 from specguard.services.verifier_service import VerifierService
 from tests.builders import make_loaded
 from tests.cli_helpers import DONE, init_committed_spec, run_cli
-from tests.fake_rules import StaticRule
+from tests.fake_rules import StaticRule, gate_set
 from tests.fake_runners import FakeChangeSet
 from tests.fake_state import active_fakes
 
+TWO_WARNINGS = "VERDICT: FAIL - 2 warning(s), which --strict does not allow"
 PASS, WARN, FAIL = RuleStatus.PASS, RuleStatus.WARN, RuleStatus.FAIL
 
 
@@ -35,7 +36,7 @@ def _strict_report(*statuses: RuleStatus) -> VerificationReport:
     ("statuses", "passed", "line"),
     [
         ((PASS, PASS), True, "VERDICT: PASS - all 2 gates passed"),
-        ((PASS, WARN, WARN), False, "VERDICT: FAIL - 2 warning(s), which --strict does not allow"),
+        ((PASS, WARN, WARN), False, f"{TWO_WARNINGS}: gate-1, gate-2"),
         ((WARN, FAIL), False, "VERDICT: FAIL - 1 gate(s) failed"),
     ],
 )
@@ -57,10 +58,19 @@ def test_the_report_says_whether_the_run_was_strict() -> None:
     assert (lenient["strict"], lenient["passed"]) == (False, True)
 
 
+def test_the_report_names_the_gates_that_failed_the_run() -> None:
+    """No gate of a strict run may have failed, and still the run did because of one."""
+    strict = _strict_report(PASS, WARN, FAIL)
+    lenient = strict.model_copy(update={"strict": False})
+    assert strict.model_dump()["failed_by"] == ("gate-1", "gate-2")
+    assert (lenient.failed_by, lenient.passed) == (("gate-2",), False)
+    assert _strict_report(PASS).failed_by == ()
+
+
 def test_the_verifier_judges_strictly_only_when_asked() -> None:
     """The same warning passes a plain run and fails a strict one."""
     repo, store = active_fakes(make_loaded())
-    verifier = VerifierService(repo, store, FakeChangeSet(), [StaticRule("unsure", WARN)])
+    verifier = VerifierService(repo, store, FakeChangeSet(), gate_set(StaticRule("unsure", WARN)))
     plain = verifier.verify(Mode.IMPLEMENTATION)
     strict = verifier.verify(Mode.IMPLEMENTATION, strict=True)
     assert (plain.strict, plain.passed) == (False, True)

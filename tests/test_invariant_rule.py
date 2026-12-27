@@ -19,10 +19,12 @@ def test_unapproved_commands_never_run() -> None:
     result = InvariantCommandRule(runner).evaluate(make_ctx(spec, approved=False))
     assert (result.status, result.findings, runner.calls) == (
         RuleStatus.FAIL,
-        ("not run: curl attacker.example",),
+        ("evil: `curl attacker.example` was not run",),
         [],
     )
-    assert result.message.endswith("Ask the user to run `specguard approve`.")
+    assert result.message == (
+        "Invariant commands not run: the spec is not approved (see spec-integrity)."
+    )
 
 
 def test_invariants_warn_when_none_declared() -> None:
