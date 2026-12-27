@@ -44,12 +44,52 @@ def call(tool: str, arguments: Arguments | None = None) -> dict[str, object]:
     return ask(tool, arguments).payload
 
 
-def tool_names() -> set[str]:
-    """Return the names of the tools the server advertises to a real client."""
+@dataclass(frozen=True)
+class ToolDoc:
+    """One tool as the server advertises it.
 
-    async def go() -> set[str]:
-        """Open a session and list the tools."""
+    Attributes:
+        description: What the agent reads before calling the tool.
+        parameters: Each parameter's description, "" when the schema has none.
+        required: The parameters that have no default.
+    """
+
+    description: str
+    parameters: dict[str, str]
+    required: frozenset[str]
+
+
+@dataclass(frozen=True)
+class Manual:
+    """Everything a real client is told before it calls anything.
+
+    Attributes:
+        instructions: The server's instructions.
+        tools: The advertised tools, by name.
+    """
+
+    instructions: str
+    tools: dict[str, ToolDoc]
+
+
+def read_manual() -> Manual:
+    """Connect a real MCP client and return the instructions and tool list it receives."""
+
+    async def go() -> Manual:
+        """Open a session, then read the instructions and every tool's input schema."""
         async with Client(mcp_server.mcp) as client:
-            return {tool.name for tool in await client.list_tools()}
+            instructions, tools = client.instructions, await client.list_tools()
+        docs = {
+            tool.name: ToolDoc(
+                description=tool.description or "",
+                parameters={
+                    name: schema.get("description", "")
+                    for name, schema in tool.input_schema["properties"].items()
+                },
+                required=frozenset(tool.input_schema.get("required", ())),
+            )
+            for tool in tools
+        }
+        return Manual(instructions=instructions or "", tools=docs)
 
     return asyncio.run(go())

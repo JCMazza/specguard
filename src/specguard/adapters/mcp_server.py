@@ -10,6 +10,16 @@ from collections.abc import Callable
 from fastmcp import FastMCP
 
 from specguard.adapters.logging_setup import configure_logging, level_from_name
+from specguard.adapters.mcp_manual import (
+    INSTRUCTIONS,
+    AssumptionText,
+    CheckCmd,
+    Intent,
+    RoughIdea,
+    SpecId,
+    Title,
+    Touches,
+)
 from specguard.adapters.wiring import build_services, project_root
 from specguard.domain.framing import TaskFrame
 from specguard.domain.models import Assumption, Mode
@@ -19,34 +29,30 @@ from specguard.services.spec_draft import SpecDraft
 
 LOG_LEVEL_ENV = "SPECGUARD_LOG_LEVEL"
 
-mcp = FastMCP(
-    name="specguard",
-    instructions=(
-        "For a vague request, call frame_task first and follow its agent_instruction. "
-        "Propose the user's answers with init_spec, then ask them to review and run "
-        "`specguard approve`. Call get_active_spec before coding, log_assumption for every "
-        "guess you make, and verify_implementation before declaring the task done."
-    ),
-)
+mcp = FastMCP(name="specguard", instructions=INSTRUCTIONS)
 
 
-def frame_task(rough_idea: str) -> TaskFrame:
-    """Ground a rough idea in the codebase: slug, candidate files and a 3-question triage."""
+def frame_task(rough_idea: RoughIdea) -> TaskFrame:
+    """Start every task here: ground the user's request in the codebase before coding.
+
+    Returns a suggested spec id (`slug`), the files that best match, and three triage
+    questions. Follow `agent_instruction`: show the questions, wait for the user's answers,
+    then call init_spec. A guess you make before a spec exists cannot be logged: put it in
+    your message to the user.
+    """
     return build_services(project_root()).framing.frame(rough_idea)
 
 
 def init_spec(
-    spec_id: str,
-    touches: list[str],
-    intent: str,
-    check_cmd: str,
-    title: str | None = None,
+    spec_id: SpecId, touches: Touches, intent: Intent, check_cmd: CheckCmd, title: Title = None
 ) -> SpecStatus:
-    """Propose a spec from triage answers: activated but NOT approved.
+    """Propose this task's contract from the user's triage answers.
 
-    Its invariant commands will not run, and verification fails, until a human reviews it
-    and runs `specguard approve`. Agents can propose contracts, never ratify them, and a
-    proposal always starts from the current commit: there is no way to pick an older base.
+    Answer 1 goes to `touches`, answer 2 goes to `intent`, answer 3 goes to `check_cmd`.
+    The proposal starts from the current commit and is unapproved until the user approves
+    it: its command will not run and verification fails. Follow the returned `next_step`:
+    ask the user to review the file and run `specguard approve` in their own terminal.
+    Never run `specguard approve` yourself, and write no code until the spec is approved.
     """
     draft = SpecDraft(
         spec_id=spec_id, touches=touches, intent=intent, check_cmd=check_cmd, title=title
@@ -56,21 +62,31 @@ def init_spec(
 
 
 def get_active_spec() -> SpecStatus:
-    """Return the active spec, its path, whether the user approved it, and the next step."""
+    """Return the active contract, its file, whether the user approved it, and your next step.
+
+    Call it before you write code. Only an approved spec may be implemented, and any edit
+    to the spec file makes it unapproved again until the user approves the new text.
+    """
     services = build_services(project_root())
     return services.approval.status(services.spec.active_spec())
 
 
-def log_assumption(text: str) -> Assumption:
-    """Record an explicit assumption made while implementing the active spec."""
+def log_assumption(text: AssumptionText) -> Assumption:
+    """Record one guess you made while implementing, so the user can review it later.
+
+    It is stored against the active spec, so it works only after init_spec. A guess made
+    before that belongs in your message to the user.
+    """
     return build_services(project_root()).assumptions.log(text)
 
 
 def verify_implementation() -> VerificationReport:
-    """Run every specguard gate on the working tree and return the scorecard.
+    """Run every gate on the working tree against the active spec; return the scorecard.
 
-    Always implementation mode: an agent must not be able to switch off the locked-test
-    and approval gates. Authoring mode is for humans, via the CLI.
+    Call it before you say the task is done. `results` has one entry per gate, and `passed`
+    is false when any gate failed. Relay every warning and every failure to the user as
+    written: a warning does not fail the verdict, but the user decides whether it matters.
+    No gate can be switched off from here; editing locked tests is for humans, via the CLI.
     """
     return build_services(project_root()).verifier.verify(Mode.IMPLEMENTATION)
 

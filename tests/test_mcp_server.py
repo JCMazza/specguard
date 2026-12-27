@@ -11,7 +11,7 @@ from specguard.adapters.wiring import ROOT_ENV
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from tests.cli_helpers import init_committed_spec
 from tests.conftest import git
-from tests.mcp_helpers import Arguments, ask, call, tool_names
+from tests.mcp_helpers import Arguments, ask, call, read_manual
 
 CALC, CART = "specs/calc.spec.yaml", "specs/cart.spec.yaml"
 PROPOSAL: Arguments = {
@@ -39,7 +39,7 @@ def project(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_lists_exactly_five_tools() -> None:
     """The server advertises exactly the five documented tools."""
-    assert tool_names() == {tool for tool, _ in EVERY_TOOL}
+    assert set(read_manual().tools) == {tool for tool, _ in EVERY_TOOL}
 
 
 def test_get_active_spec_says_whether_this_exact_text_is_approved(project: Path) -> None:

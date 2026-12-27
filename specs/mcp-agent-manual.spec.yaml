@@ -1,0 +1,26 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "mcp-agent-manual"
+title: "The MCP server's texts are the agent's manual"
+intent: "The server instructions, every tool description and a description on every tool parameter tell an agent the workflow: each task starts with frame_task then init_spec and never reuses a finished spec; triage answers 1, 2, 3 go to touches, intent, check_cmd; touches may name a file that does not exist yet but only files that will really change; check_cmd is one command run without a shell; a proposal stays unapproved until the user runs specguard approve, which the agent never runs; log_assumption works only after init_spec; verify_implementation reports every gate and every warning is relayed."
+touches:
+  - "src/specguard/adapters/mcp_manual.py"
+  - "src/specguard/adapters/mcp_server.py"
+  - "tests/mcp_helpers.py"
+  - "tests/test_mcp_manual.py"
+  - "tests/test_mcp_server.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "daa9d21764c6e51f30fda7cb8c60a168fe9072b1"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
