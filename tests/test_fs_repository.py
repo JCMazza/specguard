@@ -39,6 +39,16 @@ def test_save_refuses_overwrite(tmp_path: Path) -> None:
     assert (tmp_path / "specs/demo.spec.yaml").read_text(encoding="utf-8") == YAML
 
 
+def test_a_discarded_spec_is_deleted_and_its_id_is_free_again(tmp_path: Path) -> None:
+    """discard_spec removes exactly the saved file, so the same id can be saved afresh."""
+    repo = FsSpecRepository(tmp_path)
+    path = repo.save_spec("demo", YAML)
+    repo.save_spec("kept", YAML)
+    repo.discard_spec(path)
+    assert [entry.name for entry in (tmp_path / "specs").iterdir()] == ["kept.spec.yaml"]
+    assert repo.save_spec("demo", YAML) == path
+
+
 def test_saved_specs_use_lf_line_endings(tmp_path: Path) -> None:
     """Spec text reaches the disk byte for byte, so Windows does not commit CRLF."""
     path = FsSpecRepository(tmp_path).save_spec("demo", YAML)

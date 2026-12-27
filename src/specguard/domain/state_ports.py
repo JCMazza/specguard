@@ -37,3 +37,7 @@ class ApprovalStorePort(Protocol):
     @abstractmethod
     def approve(self, spec_path: str, record: ApprovalRecord) -> None:
         """Record an approval for spec_path, replacing an earlier one for the same path."""
+
+    @abstractmethod
+    def revoke(self, spec_path: str) -> None:
+        """Forget the approval recorded for spec_path; other approvals are kept."""

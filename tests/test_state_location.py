@@ -1,4 +1,4 @@
-"""Where per-user state lives: every platform branch is exercised on whatever OS runs the suite."""
+"""Where per-user state may live: every platform's branch runs on whatever OS runs the suite."""
 
 import ntpath
 import posixpath
@@ -7,7 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from specguard.infrastructure.state_location import STATE_DIR_ENV, project_key, state_home
+from specguard.domain.exceptions import StateError
+from specguard.infrastructure.state_location import (
+    STATE_DIR_ENV,
+    display_path,
+    project_key,
+    state_home,
+)
+from specguard.infrastructure.state_placement import outside_project
 
 HOME = Path("home") / "ada"
 XDG_DEFAULT = HOME / ".local" / "state" / "specguard"
@@ -66,3 +73,47 @@ def test_project_key_folds_case_only_where_the_platform_does() -> None:
     upper, lower = Path("C:/Work/App"), Path("c:/work/app")
     assert project_key(upper, ntpath.normcase) == project_key(lower, ntpath.normcase)
     assert project_key(upper, posixpath.normcase) != project_key(lower, posixpath.normcase)
+
+
+def test_display_path_escapes_only_what_cannot_be_encoded() -> None:
+    """Undecodable file-name bytes (lone surrogates) become escapes; other text is kept."""
+    assert display_path(Path("caf\udce9")) == "caf\\udce9"
+    assert display_path(Path("café")) == "café"
+
+
+@pytest.mark.parametrize("configured", ["state", "~/state", "project/state", "."])
+def test_a_relative_state_directory_is_refused(tmp_path: Path, configured: str) -> None:
+    """A relative directory would follow each command's working directory, so none is accepted."""
+    with pytest.raises(StateError) as caught:
+        outside_project(Path(configured), tmp_path.resolve())
+    message = str(caught.value)
+    assert message.startswith(f"State directory '{Path(configured)}' is a relative path. ")
+    assert (STATE_DIR_ENV in message, "\n" in message) == (True, False)
+
+
+@pytest.mark.parametrize(
+    "inside", ["project", "project/.sgstate", "project/a/../b", "x/../project"]
+)
+def test_a_state_directory_inside_the_project_is_refused(tmp_path: Path, inside: str) -> None:
+    """State under the root would arrive with a clone, however the path to it is spelled."""
+    with pytest.raises(StateError, match="is inside the project root"):
+        outside_project(tmp_path / inside, (tmp_path / "project").resolve())
+
+
+def test_a_state_directory_beside_or_above_the_project_is_accepted(tmp_path: Path) -> None:
+    """Only the project's own tree is off limits; the directory comes back as configured."""
+    root = (tmp_path / "project").resolve()
+    for outside in (tmp_path / "state", tmp_path / "project-state", tmp_path):
+        assert outside_project(outside, root) == outside
+
+
+def test_a_state_directory_linked_into_the_project_is_refused(tmp_path: Path) -> None:
+    """A link is judged by where it leads, so it cannot put state back inside the project."""
+    root = (tmp_path / "project").resolve()
+    (root / "kept").mkdir(parents=True)
+    try:
+        (tmp_path / "link").symlink_to(root / "kept", target_is_directory=True)
+    except OSError:  # Windows without the symlink privilege
+        pytest.skip("this OS account may not create symlinks")
+    with pytest.raises(StateError, match="is inside the project root"):
+        outside_project(tmp_path / "link", root)

@@ -56,6 +56,11 @@ class FsSpecRepository:
         logger.info("Wrote spec %s", rel)
         return rel
 
+    def discard_spec(self, spec_path: str) -> None:
+        """Delete a spec file that save_spec wrote (see SpecRepositoryPort)."""
+        self._files.resolve(spec_path).unlink(missing_ok=True)
+        logger.info("Removed spec %s", spec_path)
+
     def read_file(self, rel_path: str) -> str | None:
         """Read a project file as UTF-8, or None if unavailable (see SourceReaderPort)."""
         return self._files.read(rel_path)

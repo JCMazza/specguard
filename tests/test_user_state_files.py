@@ -54,7 +54,8 @@ def test_an_unusable_record_is_a_one_line_error_and_is_left_alone(
     with pytest.raises(StateError) as caught:
         store.active_path()
     message = str(caught.value)
-    assert (str(record) in message, "Delete it" in message, "\n" in message) == (True, True, False)
+    assert (str(record) in message, "\n" in message) == (True, False)
+    assert "Delete it, then run `specguard use <spec file>`" in message
     with pytest.raises(StateError):
         store.approve(A, ApprovalRecord(fingerprint="a1"))
     assert record.read_bytes() == content

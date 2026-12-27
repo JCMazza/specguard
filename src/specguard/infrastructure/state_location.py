@@ -1,4 +1,4 @@
-"""Where per-user state lives: path arithmetic only, no filesystem access.
+"""Where per-user state lives and what its record is called.
 
 The platform, environment and home directory are arguments, so every platform's branch
 is exercised on whichever OS runs the tests.
@@ -72,3 +72,12 @@ def project_key(root: Path, normcase: Callable[[str], str] = os.path.normcase) -
     """
     folded = normcase(str(root))
     return hashlib.sha256(os.fsencode(folded)).hexdigest()[:KEY_LENGTH]
+
+
+def display_path(path: Path) -> str:
+    """Return path as text that always encodes as UTF-8, for records people read.
+
+    POSIX file names are bytes; those that are not UTF-8 reach Python as lone surrogates,
+    which JSON cannot carry, so they are written as backslash escapes.
+    """
+    return str(path).encode("utf-8", "backslashreplace").decode("utf-8")

@@ -72,7 +72,7 @@ def test_the_project_receives_only_the_assumption_log(git_repo: Path, user_state
 def test_approval_never_writes_through_a_link_planted_in_the_project(
     git_repo: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
-    """A link where 0.3 kept its temp file leads nowhere: approval no longer writes there."""
+    """Approval writes nothing under .specguard, so a link planted there is never followed."""
     precious = tmp_path_factory.mktemp("outside") / "precious.txt"
     precious.write_text("precious\n", encoding="utf-8")
     (git_repo / ".specguard").mkdir()
@@ -86,12 +86,31 @@ def test_approval_never_writes_through_a_link_planted_in_the_project(
 
 
 def test_a_corrupt_state_record_is_a_clean_cli_error(git_repo: Path, user_state_dir: Path) -> None:
-    """An unusable record exits 2 with one line naming the file, for reads and for writes."""
+    """An unusable record exits 2 in one line naming the file; the advice it gives then works."""
     init_committed_spec(git_repo)
     record = user_state_dir / "projects" / f"{project_key(git_repo.resolve())}.json"
     record.write_text("<<<<<<< not a record\n", encoding="utf-8")
-    for command in (("show",), ("check",), ("use", "specs/calc.spec.yaml")):
+    spec = "specs/calc.spec.yaml"
+    for command in (("show",), ("check",), ("use", spec), ("init", "two", "-t", "a.py")):
         code, out = run_cli(git_repo, *command)
         message = " ".join(out.split())  # a long temp path makes the terminal wrap the line
         assert (code, "Delete it" in message, "Traceback" in message) == (2, True, False)
     assert record.read_text(encoding="utf-8") == "<<<<<<< not a record\n"
+    assert [path.name for path in (git_repo / "specs").iterdir()] == ["calc.spec.yaml"]
+    record.unlink()
+    assert "Approval: approved" in run_cli(git_repo, "use", spec)[1]
+
+
+def test_a_failed_init_leaves_no_spec_and_can_be_repeated(
+    git_repo: Path, user_state_dir: Path
+) -> None:
+    """When state cannot be written, init removes its spec file instead of stranding it."""
+    user_state_dir.rmdir()
+    user_state_dir.write_text("a file where the directory should be", encoding="utf-8")
+    command = ("init", "calc", "-t", "calc.py")
+    code, out = run_cli(git_repo, *command)
+    assert (code, "Cannot write specguard state" in " ".join(out.split())) == (2, True)
+    assert not (git_repo / "specs" / "calc.spec.yaml").exists()
+    user_state_dir.unlink()
+    assert run_cli(git_repo, *command)[0] == 0
+    assert "Approval: approved" in run_cli(git_repo, "show")[1]

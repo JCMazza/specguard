@@ -6,12 +6,13 @@ from specguard.domain.exceptions import (
     CommandExecutionError,
     NoActiveSpecError,
     SpecValidationError,
+    StateError,
 )
 from specguard.domain.models import MAX_SPEC_LINES
 from specguard.services.spec_draft import SpecDraft
 from specguard.services.spec_service import SpecService
 from tests.fake_runners import HEAD_SHA, FakeChangeSet
-from tests.fake_state import FakeApprovalStore
+from tests.fake_state import FakeApprovalStore, UnwritableStore
 from tests.fakes import FakeRepository
 
 
@@ -80,6 +81,14 @@ def test_init_spec_refuses_to_overwrite() -> None:
     service.init_spec(_draft(), approve=True)
     with pytest.raises(SpecValidationError, match="exists"):
         service.init_spec(_draft(), approve=True)
+
+
+def test_init_spec_leaves_no_file_when_state_cannot_be_saved() -> None:
+    """A spec that could not be activated is removed, so the same init can be repeated."""
+    repo = FakeRepository()
+    with pytest.raises(StateError):
+        SpecService(repo, UnwritableStore(), FakeChangeSet()).init_spec(_draft(), approve=True)
+    assert repo.files == {}
 
 
 def test_activate_rejects_hand_written_bloated_spec() -> None:

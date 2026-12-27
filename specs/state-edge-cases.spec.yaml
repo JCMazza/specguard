@@ -1,0 +1,43 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "state-edge-cases"
+title: "State edges: linked logs, misplaced state directories, failed init, stale approvals, odd roots"
+intent: "specguard's own state fails closed at its edges: the assumption log and its directory are refused when either is a symbolic link, even one that stays inside the project; a state directory that is relative or inside the project is refused before any record is read, in a message that names the project root because a command run from the wrong directory is the usual cause; init removes the spec file it wrote when the state record cannot be read or written, and the record error names the command that recovers; init forgets an approval left over for the path of the spec file it creates, so a spec proposed over MCP is never approved, even when it recreates an approved file byte for byte; a project root that is not valid UTF-8 still gets a record, with those bytes escaped; this repository's .gitattributes keeps the log and specs LF and merges the log by union."
+touches:
+  - ".gitattributes"
+  - "src/specguard/adapters/wiring.py"
+  - "src/specguard/domain/ports.py"
+  - "src/specguard/domain/state_ports.py"
+  - "src/specguard/infrastructure/assumption_log.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "src/specguard/infrastructure/state_location.py"
+  - "src/specguard/infrastructure/state_placement.py"
+  - "src/specguard/infrastructure/state_record.py"
+  - "src/specguard/infrastructure/user_state.py"
+  - "src/specguard/services/spec_service.py"
+  - "tests/fake_state.py"
+  - "tests/fakes.py"
+  - "tests/test_assumption_log.py"
+  - "tests/test_fs_repository.py"
+  - "tests/test_recreated_spec.py"
+  - "tests/test_spec_service.py"
+  - "tests/test_state_isolation.py"
+  - "tests/test_state_location.py"
+  - "tests/test_state_placement.py"
+  - "tests/test_user_state.py"
+  - "tests/test_user_state_files.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "e0abebae8d9de159c24e6f05109b57383a589986"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

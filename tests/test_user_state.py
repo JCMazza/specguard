@@ -55,6 +55,24 @@ def test_approving_another_spec_keeps_earlier_approvals(tmp_path: Path) -> None:
     assert reopened.approval(B) == pinned
 
 
+def test_revoking_forgets_one_approval_and_nothing_else(tmp_path: Path) -> None:
+    """Only the named path loses its approval; the pointer and the other approvals stay."""
+    store = open_store(tmp_path)
+    store.set_active(A)
+    store.approve(A, ApprovalRecord(fingerprint="a1"))
+    store.approve(B, ApprovalRecord(fingerprint="b1"))
+    store.revoke(A)
+    reopened = open_store(tmp_path)
+    assert (reopened.approval(A), reopened.approval(B)) == (None, ApprovalRecord(fingerprint="b1"))
+    assert reopened.active_path() == A
+
+
+def test_revoking_what_was_never_approved_writes_nothing(tmp_path: Path) -> None:
+    """With no approval to forget, no record is created for the project."""
+    open_store(tmp_path).revoke(A)
+    assert not (tmp_path / "state").exists()
+
+
 def test_two_project_roots_do_not_share_state(tmp_path: Path) -> None:
     """Each root has its own record file, and writes leave no temp files beside them."""
     one, two = open_store(tmp_path, "one"), open_store(tmp_path, "two")
@@ -80,3 +98,12 @@ def test_the_record_is_plain_json_that_names_its_project(tmp_path: Path) -> None
         "approvals": {A: {"fingerprint": "a1", "locked": []}},
     }
     assert (raw.endswith(b"}\n"), b"\r" in raw) == (True, False)
+
+
+def test_a_root_that_is_not_valid_utf8_still_has_a_record(tmp_path: Path) -> None:
+    """Undecodable bytes in the project path are escaped in the record instead of failing."""
+    odd = "caf\udce9"
+    open_store(tmp_path, odd).set_active(A)
+    assert open_store(tmp_path, odd).active_path() == A
+    stored = json.loads(record_file(tmp_path, odd).read_bytes())
+    assert stored["root"].endswith("caf\\udce9")

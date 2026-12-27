@@ -1,5 +1,6 @@
 """In-memory fake for the approval-store port. No unittest.mock."""
 
+from specguard.domain.exceptions import StateError
 from specguard.domain.models import ApprovalRecord, LoadedSpec
 from tests.fakes import FakeRepository
 
@@ -31,6 +32,18 @@ class FakeApprovalStore:
     def approve(self, spec_path: str, record: ApprovalRecord) -> None:
         """Remember record for spec_path."""
         self.approvals[spec_path] = record
+
+    def revoke(self, spec_path: str) -> None:
+        """Forget the approval for spec_path, if any."""
+        self.approvals.pop(spec_path, None)
+
+
+class UnwritableStore(FakeApprovalStore):
+    """A store that reads as empty and cannot be written, like a read-only state directory."""
+
+    def set_active(self, spec_path: str) -> None:
+        """Refuse the write."""
+        raise StateError(f"cannot record {spec_path}")
 
 
 def active_fakes(loaded: LoadedSpec) -> tuple[FakeRepository, FakeApprovalStore]:

@@ -40,6 +40,10 @@ class FakeRepository:
         self.files[path] = content
         return path
 
+    def discard_spec(self, spec_path: str) -> None:
+        """Forget a stored spec."""
+        self.files.pop(spec_path, None)
+
     def read_file(self, rel_path: str) -> str | None:
         """Return a stored file or None."""
         return self.files.get(rel_path)

@@ -60,6 +60,10 @@ class SpecRepositoryPort(SourceReaderPort, Protocol):
         """
 
     @abstractmethod
+    def discard_spec(self, spec_path: str) -> None:
+        """Delete the spec file a save_spec call created, when it could not be activated."""
+
+    @abstractmethod
     def append_assumption(self, assumption: Assumption) -> None:
         """Append an assumption to the durable log."""
 

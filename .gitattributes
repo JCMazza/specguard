@@ -1,0 +1,5 @@
+# specguard appends one JSON line per assumption, so two branches that each log one
+# collide at the end of the file. A union merge keeps both lines.
+.specguard/assumptions.jsonl text eol=lf merge=union
+# specguard writes specs with LF on every OS; check them out the same way.
+specs/*.spec.* text eol=lf

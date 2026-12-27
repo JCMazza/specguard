@@ -2,7 +2,7 @@
 
 import logging
 
-from specguard.domain.exceptions import SpecValidationError
+from specguard.domain.exceptions import SpecValidationError, StateError
 from specguard.domain.models import MAX_SPEC_LINES, ApprovalRecord, LoadedSpec
 from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.state_ports import ApprovalStorePort
@@ -48,6 +48,7 @@ class SpecService:
         Raises:
             SpecValidationError: Invalid draft, over budget, or the spec already exists.
             CommandExecutionError: draft.base does not resolve to a commit.
+            StateError: The user's state cannot be read or written; no spec file is left.
         """
         spec = draft.to_spec()
         # Pin the sha now: if the agent later commits its work, HEAD moves but the
@@ -57,7 +58,7 @@ class SpecService:
         # Check the budget before writing so a bloated spec never lands on disk.
         self._check_budget(len(content.splitlines()), spec.id)
         path = self._repo.save_spec(spec.id, content)
-        return self.activate(path, approve=approve)
+        return self._activate_new(path, approve=approve)
 
     def activate(self, spec_path: str, *, approve: bool) -> LoadedSpec:
         """Make an existing spec file active after validating schema and budget.
@@ -76,6 +77,18 @@ class SpecService:
             self.approve(loaded)
         logger.info("Activated spec %s (%d lines)", loaded.spec.id, loaded.line_count)
         return loaded
+
+    def _activate_new(self, path: str, *, approve: bool) -> LoadedSpec:
+        """Activate the file init just wrote, removing it again if state cannot be saved."""
+        try:
+            # The file is new, so an approval stored for its path belongs to a file that is
+            # gone. Kept, it would approve a proposal that repeats the old text.
+            self._store.revoke(path)
+            return self.activate(path, approve=approve)
+        except StateError:
+            # Left behind, the file would make the next init of this id fail as a duplicate.
+            self._repo.discard_spec(path)
+            raise
 
     def approve(self, loaded: LoadedSpec) -> None:
         """Approve exactly the spec version a human just reviewed.

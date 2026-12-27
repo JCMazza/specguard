@@ -10,6 +10,7 @@ from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.infrastructure.git_changes import GitChangeSet
 from specguard.infrastructure.repo_scanner import GitRepoScanner
 from specguard.infrastructure.state_location import state_home
+from specguard.infrastructure.state_placement import ROOT_ENV, outside_project
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from specguard.infrastructure.user_state import UserStateStore
 from specguard.rules.anti_slop_rule import AntiSlopRule
@@ -24,8 +25,6 @@ from specguard.services.assumption_service import AssumptionService
 from specguard.services.framing_service import FramingService
 from specguard.services.spec_service import SpecService
 from specguard.services.verifier_service import VerifierService
-
-ROOT_ENV = "SPECGUARD_ROOT"
 
 
 @dataclass(frozen=True)
@@ -77,11 +76,14 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     Args:
         root: Project root that specs, git and invariant commands operate in.
         invariant_timeout_s: Per-invariant command timeout.
+
+    Raises:
+        StateError: The state directory is relative or inside the project.
     """
     # Resolved once, so the state record is keyed by the very root every adapter works in.
     resolved = root.resolve()
     repo = FsSpecRepository(resolved)
-    store = UserStateStore(state_dir(), resolved)
+    store = UserStateStore(outside_project(state_dir(), resolved), resolved)
     runner = SubprocessRunner(resolved)
     changes = GitChangeSet(runner)
     return Services(

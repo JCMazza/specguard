@@ -4,37 +4,19 @@ import logging
 import os
 import tempfile
 from pathlib import Path
-from typing import Final, Literal
 
-from pydantic import Field, ValidationError
+from pydantic import ValidationError
 
-from specguard.domain.base import FrozenModel
 from specguard.domain.exceptions import StateError
 from specguard.domain.models import ApprovalRecord
-from specguard.infrastructure.state_location import STATE_DIR_ENV, project_key
+from specguard.infrastructure.state_location import STATE_DIR_ENV, display_path, project_key
+from specguard.infrastructure.state_record import ProjectState
 
 logger = logging.getLogger(__name__)
 
-FORMAT_VERSION: Final = 1
 PROJECTS_DIR = "projects"
 # Owner-only: the record lists which contracts, and so which commands, this user approved.
 PRIVATE_DIR_MODE = 0o700
-
-
-class ProjectState(FrozenModel):
-    """The record kept for one project.
-
-    Attributes:
-        version: Record format; a file in any other format is refused, never guessed at.
-        root: Project root the record belongs to; for people, as lookups go by file name.
-        active: Project-relative path of the active spec, or None.
-        approvals: What was approved, per project-relative spec path.
-    """
-
-    version: Literal[1] = FORMAT_VERSION
-    root: str
-    active: str | None = None
-    approvals: dict[str, ApprovalRecord] = Field(default_factory=dict)
 
 
 class UserStateStore:
@@ -47,9 +29,10 @@ class UserStateStore:
             state_dir: The per-user state directory (see state_location.state_home).
             root: Project root; the record is named after its resolved path.
         """
+        resolved = root.resolve()
         self._state_dir = state_dir
-        self._root = root.resolve()
-        self._file = state_dir / PROJECTS_DIR / f"{project_key(self._root)}.json"
+        self._root = display_path(resolved)
+        self._file = state_dir / PROJECTS_DIR / f"{project_key(resolved)}.json"
 
     def active_path(self) -> str | None:
         """Return the active spec's path, or None (see ApprovalStorePort)."""
@@ -75,16 +58,24 @@ class UserStateStore:
         self._save(state.model_copy(update={"approvals": approvals}))
         logger.info("Approved %s at fingerprint %s", spec_path, record.fingerprint[:12])
 
+    def revoke(self, spec_path: str) -> None:
+        """Forget the approval for spec_path, if there is one (see ApprovalStorePort)."""
+        state = self._load()
+        if spec_path in state.approvals:
+            kept = {path: record for path, record in state.approvals.items() if path != spec_path}
+            self._save(state.model_copy(update={"approvals": kept}))
+            logger.info("Revoked the approval of %s", spec_path)
+
     def _load(self) -> ProjectState:
         """Read the record; a missing file is a project without state, not an error."""
         try:
             return ProjectState.model_validate_json(self._file.read_bytes())
         except (FileNotFoundError, NotADirectoryError):
-            return ProjectState(root=str(self._root))
+            return ProjectState(root=self._root)
         except (OSError, ValidationError) as exc:
             msg = (
-                f"State file '{self._file}' is unreadable or was written by another "
-                "specguard version. Delete it, then approve your spec again."
+                f"State file '{self._file}' is unreadable or was written by another specguard "
+                "version. Delete it, then run `specguard use <spec file>` to approve your spec."
             )
             raise StateError(msg) from exc
 
