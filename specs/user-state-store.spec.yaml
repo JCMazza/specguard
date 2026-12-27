@@ -1,0 +1,28 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "user-state-store"
+title: "A per-user state store outside the repository"
+intent: "UserStateStore implements the new ApprovalStorePort over one JSON record per project (root, format version, active spec path, one approval per spec path) in a per-user state directory chosen by the pure state_home(platform, env, home); it writes atomically into owner-only directories, treats a missing record as no state, and reports an unreadable or wrong-version record in one line that names the file. Nothing is wired to it yet."
+touches:
+  - "src/specguard/domain/models.py"
+  - "src/specguard/domain/state_ports.py"
+  - "src/specguard/domain/exceptions.py"
+  - "src/specguard/infrastructure/state_location.py"
+  - "src/specguard/infrastructure/user_state.py"
+  - "tests/test_state_location.py"
+  - "tests/test_user_state.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "91a4a95ebcd3b9646f96f0866dddcba708876446"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

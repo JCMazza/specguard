@@ -1,4 +1,4 @@
-"""Spec-side domain models: the atomic contract and what agents record against it.
+"""Spec-side domain models: the contract, what agents record against it, and its approval.
 
 Every model is a frozen Pydantic model, so values handed across layers cannot be
 mutated after validation. This module is pure data: no I/O, no framework imports.
@@ -77,3 +77,27 @@ class Assumption(FrozenModel):
     spec_id: str
     text: str = Field(min_length=1)
     logged_at: datetime
+
+
+class LockedFile(FrozenModel):
+    """A file whose content was pinned when a spec was approved.
+
+    Attributes:
+        path: Project-relative posix path.
+        sha256: SHA-256 of the file's content at approval time.
+    """
+
+    path: str = Field(min_length=1)
+    sha256: str = Field(min_length=1)
+
+
+class ApprovalRecord(FrozenModel):
+    """What a human approved for one spec.
+
+    Attributes:
+        fingerprint: LoadedSpec.fingerprint of the approved text.
+        locked: Files pinned together with the spec; empty when none were.
+    """
+
+    fingerprint: str = Field(min_length=1)
+    locked: tuple[LockedFile, ...] = ()

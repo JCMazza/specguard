@@ -23,3 +23,7 @@ class NoActiveSpecError(SpecGuardError):
 
 class CommandExecutionError(SpecGuardError):
     """An external command (e.g. git) could not produce the data we need."""
+
+
+class StateError(SpecGuardError):
+    """The per-user state (active spec, approvals) could not be read or written."""
