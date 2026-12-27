@@ -1,33 +1,44 @@
-"""Checks that the change adds or extends tests, so new behaviour is proven, not just written."""
+"""Checks that a test file gained lines. Test files are recognised by path, never by content."""
 
-from fnmatch import fnmatch
-from pathlib import PurePosixPath
+import re
+from fnmatch import fnmatchcase
 
-from specguard.domain.conventions import is_code, is_contract
+from specguard.domain.conventions import is_code
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.results import FileChange, RuleResult, RuleStatus, VerificationContext
+from specguard.rules.limits import MAX_READ_BYTES
 from specguard.rules.paths import normalize
 from specguard.rules.result import result
 
+# Matched against the lower-cased path, so every platform classifies a file the same way.
 TEST_NAME_PATTERNS = ("test_*.py", "*_test.py", "*_test.go", "*.test.*", "*.spec.*", "*_spec.rb")
-TEST_DIRS = frozenset({"tests", "test", "__tests__", "spec"})
+# tests, test, MyApp.Tests, unit-tests, integration_tests; never contest or latest.
+TEST_DIR = re.compile(r"(?:^|[._-])tests?$|^__tests__$|^spec$")
+# Inputs and recorded outputs: code stored here is data for a test, not a test.
+DATA_DIRS = frozenset({"fixtures", "testdata", "snapshots", "__snapshots__"})
 # Package markers and fixture plumbing live in test folders but prove nothing.
 NOT_TESTS = frozenset({"__init__.py", "conftest.py"})
+_UNPROVEN = "No test file gained lines (test files are recognised by path, not by content)."
 
 
 def is_test_path(path: str) -> bool:
-    """Return True for test-named files, or source files inside a test directory."""
-    parts = PurePosixPath(normalize(path)).parts
-    name = parts[-1]
-    if is_contract(name) or name in NOT_TESTS:
+    """Return True for a code file that is named as a test or lives under a test directory."""
+    *dirs, name = normalize(path).lower().split("/")
+    if name in NOT_TESTS or not is_code(name) or not DATA_DIRS.isdisjoint(dirs):
         return False
-    if any(fnmatch(name, pattern) for pattern in TEST_NAME_PATTERNS):
-        return True
-    return is_code(name) and not TEST_DIRS.isdisjoint(parts[:-1])
+    named = any(fnmatchcase(name, pattern) for pattern in TEST_NAME_PATTERNS)
+    return named or any(TEST_DIR.search(part) for part in dirs)
+
+
+def _not_grown(change: FileChange) -> str:
+    """Describe a test file that changed without growing."""
+    if change.untracked:
+        return f"{change.path}: new, but blank or unreadable"
+    return f"{change.path}: +{change.added} -{change.deleted}"
 
 
 class TestsAddedRule:
-    """Passes when a test file gained lines; otherwise warns, or fails if the policy demands."""
+    """Passes when a test file grew; otherwise warns, or fails if the policy demands tests."""
 
     __test__ = False  # Not a pytest test class, despite the name.
 
@@ -45,16 +56,18 @@ class TestsAddedRule:
         return "tests-added"
 
     def evaluate(self, ctx: VerificationContext) -> RuleResult:
-        """Look for at least one test file that gained real content."""
-        grown = sorted(c.path for c in ctx.diff if is_test_path(c.path) and self._gained(c))
+        """Count the test files that grew; list the ones that changed without growing."""
+        changed = [change for change in ctx.diff if is_test_path(change.path)]
+        grown = sorted(change.path for change in changed if self._gained(change))
         if grown:
-            message = f"{len(grown)} test file(s) added or extended."
+            message = f"{len(grown)} test file(s) gained lines."
             return result(self.rule_id, RuleStatus.PASS, message, grown)
         status = RuleStatus.FAIL if ctx.loaded.spec.policy.require_tests else RuleStatus.WARN
-        return result(self.rule_id, status, "No test file gained lines; the change is unproven.")
+        return result(self.rule_id, status, _UNPROVEN, map(_not_grown, changed))
 
     def _gained(self, change: FileChange) -> bool:
-        """Tracked files need added lines; new files need non-blank content."""
+        """A tracked file must grow on balance; a new file needs non-blank text."""
         if not change.untracked:
-            return change.added > 0
-        return bool((self._reader.read_file(change.path) or "").strip())
+            return change.added > change.deleted
+        text = self._reader.read_source(change.path, MAX_READ_BYTES)
+        return bool((text or "").strip())

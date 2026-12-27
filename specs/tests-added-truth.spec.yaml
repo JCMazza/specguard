@@ -1,0 +1,27 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "tests-added-truth"
+title: "tests-added counts only test files that grew, recognised by path"
+intent: "tests-added passes only when a test file grew: a tracked one needs more lines added than deleted, a new one needs non-blank text read under a size cap. Test files that changed without growing are listed as 'path: +A -D' under the status the policy dictates, and the message says files are recognised by path. Only code files count, never snapshots, configs, docs or files under fixtures, testdata or snapshot folders; test directories match in any case and with a prefix (Tests, MyApp.Tests, unit-tests), and .mjs .cjs .mts .cts .cc .cxx .hh are code."
+touches:
+  - "src/specguard/rules/tests_added_rule.py"
+  - "src/specguard/rules/limits.py"
+  - "src/specguard/domain/conventions.py"
+  - "src/specguard/services/symbols.py"
+  - "tests/test_tests_added_rule.py"
+  - "tests/test_rules_policy.py"
+invariants:
+  - id: "checks-pass"
+    description: "Checks pass."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "8289d40927e34b8a6f2edff188a2732eeed4ab33"
+policy:
+  require_tests: false
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

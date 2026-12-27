@@ -92,13 +92,13 @@ _C_FAMILY = _declaration(
 )
 _FAMILIES: tuple[tuple[str, tuple[re.Pattern[str], ...]], ...] = (
     (".py .pyi", (_PYTHON,)),
-    (".js .jsx .ts .tsx", (_ECMASCRIPT, _JS_EXPORT, _JS_FUNCTION)),
+    (".js .jsx .mjs .cjs .ts .tsx .mts .cts", (_ECMASCRIPT, _JS_EXPORT, _JS_FUNCTION)),
     (".go", (_GO,)),
     (".rs", (_RUST,)),
     (".swift", (_SWIFT,)),
     (".kt", (_KOTLIN_TYPE, _KOTLIN_FUN)),
     (".rb", (_RUBY,)),
-    (".java .cs .php .c .h .cpp .hpp", (_C_FAMILY,)),
+    (".java .cs .php .c .h .cc .hh .cpp .hpp .cxx", (_C_FAMILY,)),
 )
 _PATTERNS = MappingProxyType(
     {suffix: patterns for suffixes, patterns in _FAMILIES for suffix in suffixes.split()}
