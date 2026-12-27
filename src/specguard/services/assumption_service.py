@@ -10,6 +10,7 @@ from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.spec_status import AssumptionReceipt
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.services.active_spec import load_active_spec
+from specguard.services.typed_text import require_utf8
 
 Clock = Callable[[], datetime]
 
@@ -48,10 +49,7 @@ def _cleaned(text: str) -> str:
             f"{MAX_ASSUMPTION_CHARS}. Shorten it, or log each guess on its own."
         )
         raise SpecValidationError(msg)
-    # A command-line argument that is not UTF-8 reaches Python as lone surrogates.
-    if any("\ud800" <= char <= "\udfff" for char in cleaned):
-        msg = "Assumption text is not valid UTF-8. Type it again as plain text."
-        raise SpecValidationError(msg)
+    require_utf8(cleaned, "Assumption text")
     return cleaned
 
 

@@ -21,7 +21,7 @@ from specguard.adapters.cli_options import (
     switch,
 )
 from specguard.adapters.cli_support import EXIT_FAILED, CliOptions, services_for
-from specguard.adapters.consoles import stdout_console, tolerate_unencodable
+from specguard.adapters.consoles import shown_on_terminal, stdout_console, tolerate_unencodable
 from specguard.adapters.error_boundary import guarded
 from specguard.adapters.frame_formatter import render_frame
 from specguard.adapters.logging_setup import configure_logging
@@ -53,7 +53,8 @@ def main(
 ) -> None:
     """Referee coding agents against atomic spec contracts."""
     tolerate_unencodable(sys.stdout)
-    configure_logging(logging.DEBUG if verbose else logging.WARNING, rich=True)
+    level = logging.DEBUG if verbose else logging.WARNING
+    configure_logging(level, rich=shown_on_terminal(sys.stderr))
     ctx.obj = CliOptions(root=root)
 
 
@@ -79,9 +80,9 @@ def check(
     strict: Annotated[bool, switch("--strict", help="Exit 1 on a warning too.")] = False,
 ) -> None:
     """Run every verification gate. Exit 1 when a gate fails, 2 on usage errors."""
-    report = services_for(ctx).verifier.verify(mode)
+    report = services_for(ctx).verifier.verify(mode, strict=strict)
     formatters.render_report(stdout_console(), report, as_json=as_json)
-    if not report.passed or (strict and report.warnings):
+    if not report.passed:
         raise typer.Exit(EXIT_FAILED)
 
 

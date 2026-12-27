@@ -44,8 +44,8 @@ class VerifierService:
         self._changes = changes
         self._rules = tuple(rules)
 
-    def verify(self, mode: Mode) -> VerificationReport:
-        """Verify the working tree against the active spec.
+    def verify(self, mode: Mode, *, strict: bool = False) -> VerificationReport:
+        """Verify the working tree against the active spec; a strict run fails on a warning too.
 
         Raises:
             SpecGuardError: The spec cannot be loaded or the change set cannot be read.
@@ -65,6 +65,7 @@ class VerifierService:
             results=results,
             assumptions=logged.entries,
             assumption_log_error=logged.log_error,
+            strict=strict,
         )
         logger.info("Verified %s in %s mode: passed=%s", report.spec_id, mode, report.passed)
         return report

@@ -6,11 +6,12 @@ from pathlib import Path
 import pytest
 from fastmcp.exceptions import ToolError
 
+from specguard.adapters.cli import app
 from specguard.adapters.cli_support import EXIT_ERROR
 from specguard.adapters.frame_formatter import triage_prompt
 from specguard.adapters.wiring import ROOT_ENV
 from specguard.domain.framing import TaskFrame
-from tests.cli_helpers import run_cli
+from tests.cli_helpers import RUNNER, WIDE, run_cli
 from tests.conftest import git
 from tests.mcp_helpers import call
 
@@ -59,6 +60,13 @@ def test_frame_rejects_blank_ideas_and_bad_limits(git_repo: Path) -> None:
     """A blank idea is a domain error; --top below 1 is a usage error. Both exit 2."""
     assert run_cli(git_repo, "frame", "   ")[0] == EXIT_ERROR
     assert run_cli(git_repo, "frame", IDEA, "--top", "0")[0] == EXIT_ERROR
+
+
+def test_frame_refuses_an_idea_that_is_not_utf8_in_one_line(git_repo: Path) -> None:
+    """Bytes that are not UTF-8 reach Python as lone surrogates, which no report can carry."""
+    result = RUNNER.invoke(app, ["-C", str(git_repo), "frame", "caf\udce9 menu"], env=WIDE)
+    assert (result.exit_code, result.stdout) == (EXIT_ERROR, "")
+    assert result.stderr == "error: The idea is not valid UTF-8. Type it again as plain text.\n"
 
 
 def test_init_intent_locks_the_triage_answer(git_repo: Path) -> None:

@@ -15,6 +15,7 @@ from specguard.services.ranking import read_budget, score_file, top_candidates
 from specguard.services.slugs import free_slug, slugify
 from specguard.services.symbols import symbol_tokens
 from specguard.services.triage import AGENT_INSTRUCTION, build_triage
+from specguard.services.typed_text import require_utf8
 
 logger = logging.getLogger(__name__)
 
@@ -49,12 +50,13 @@ class FramingService:
         """Frame raw_idea: keywords, slug, top candidate files and the 3-question triage.
 
         Raises:
-            SpecValidationError: The idea is blank or max_candidates is below 1.
+            SpecValidationError: The idea is blank or not UTF-8, or max_candidates is below 1.
         """
         idea = raw_idea.strip()
         if not idea or max_candidates < 1:
             msg = "Describe the idea in a few words, and ask for at least one candidate."
             raise SpecValidationError(msg)
+        require_utf8(idea, "The idea")
         index = KeywordIndex.of(extract_keywords(idea))
         topic = slugify(index.words)
         slug = free_slug(topic, self._spec_exists)
