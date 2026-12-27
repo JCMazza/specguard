@@ -1,0 +1,29 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "program-resolution"
+title: "Programs resolve the same way from any directory, and a missing one says where specguard looked"
+intent: "A command's program is resolved by one pure function of the program, the project root and the environment. A program with a directory part resolves against the project root on every OS, so on Windows it no longer depends on the directory specguard was started from; a relative runner directory is made absolute first. With a Windows root, an unset or empty PATHEXT falls back to .COM;.EXE;.BAT;.CMD. A program that is not found is reported by name, with the fact that the PATH of the specguard process was searched and what to do; the resolved executable is logged at debug level. Decoding of captured output moves to its own module to keep the runner within 120 lines."
+touches:
+  - "src/specguard/infrastructure/executables.py"
+  - "src/specguard/infrastructure/subprocess_runner.py"
+  - "src/specguard/infrastructure/captured_output.py"
+  - "tests/test_executables.py"
+  - "tests/test_program_resolution.py"
+  - "tests/test_subprocess_runner.py"
+  - "tests/test_command_output.py"
+  - "tests/test_git_changes_errors.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "5d6b396b7c1da93869c6682f5f609e1f9ddc7ced"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

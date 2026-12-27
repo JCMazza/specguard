@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from specguard.infrastructure.subprocess_runner import SubprocessRunner, read_all, read_tail
+from specguard.infrastructure.captured_output import read_all, read_tail
+from specguard.infrastructure.subprocess_runner import SubprocessRunner
 
 
 def test_output_is_capped_to_the_last_bytes(tmp_path: Path) -> None:

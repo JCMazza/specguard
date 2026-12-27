@@ -59,8 +59,8 @@ def test_plain_directory_is_rejected(tmp_path_factory: pytest.TempPathFactory) -
     ("failure", "message"),
     [
         (
-            CommandResult(exit_code=127, stderr="command not found on PATH: git"),
-            r"git could not be started \(command not found on PATH: git\)\. Install git",
+            CommandResult(exit_code=127, stderr="git: command not found on the PATH"),
+            r"git could not be started \(git: command not found on the PATH\)\. Install git",
         ),
         (CommandResult(exit_code=124, timed_out=True), "git rev-parse failed: timed out"),
         (
