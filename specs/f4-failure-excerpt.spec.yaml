@@ -1,0 +1,32 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "f4-failure-excerpt"
+title: "Gate messages say what broke, what was not run and what was looked for"
+intent: "A failed or timed-out invariant shows at most 15 non-empty lines of its output, each at most 160 characters and without colour codes, indented under the finding; when the last lines would miss the first line that names a failure, the excerpt starts there and keeps the closing lines. A command that was not run is listed as 'not run: <command>'. The anti-slop PASS message names what was looked for in the kinds of file it read."
+touches:
+  - "src/specguard/rules/output_excerpt.py"
+  - "src/specguard/rules/invariant_cmd_rule.py"
+  - "src/specguard/rules/result.py"
+  - "src/specguard/rules/anti_slop_rule.py"
+  - "src/specguard/rules/file_detectors.py"
+  - "src/specguard/domain/results.py"
+  - "tests/test_output_excerpt.py"
+  - "tests/test_invariant_rule.py"
+  - "tests/test_rules_quality.py"
+  - "tests/test_touch_path.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "913579120be3989d67acb85ce64b635f4fe2ed0c"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

@@ -4,7 +4,7 @@ import posixpath
 
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
-from specguard.rules.file_detectors import findings_in
+from specguard.rules.file_detectors import findings_in, looked_for
 from specguard.rules.limits import MAX_READ_BYTES
 from specguard.rules.result import result
 
@@ -15,7 +15,6 @@ _UNREADABLE = (
     f"cannot be read (binary, not UTF-8, over {MAX_READ_BYTES // 1_000_000} MB"
     " or a link out of the project)"
 )
-_LOOKED_FOR = "marker words and placeholder idioms in any text, stub bodies in Python only"
 
 
 class AntiSlopRule:
@@ -42,8 +41,8 @@ class AntiSlopRule:
         if findings:
             message = f"{len(findings)} finding(s) in declared files."
             return result(self.rule_id, RuleStatus.FAIL, message, findings)
-        read = sum(found is not None for found in scans.values())
-        message = f"No slop detected in {read} file(s): {_LOOKED_FOR}."
+        read = [path for path, found in scans.items() if found is not None]
+        message = f"No slop detected in {len(read)} file(s): looked for {looked_for(read)}."
         return result(self.rule_id, RuleStatus.PASS, message)
 
     def _scan(self, path: str) -> list[str] | None:

@@ -5,18 +5,19 @@ from collections.abc import Sequence
 from specguard.domain.models import Invariant
 from specguard.domain.results import CommandResult, RuleResult, RuleStatus, VerificationContext
 from specguard.domain.system_ports import CommandRunnerPort
-from specguard.rules.result import result
+from specguard.rules.output_excerpt import excerpt
+from specguard.rules.result import clipped, result
 
 DEFAULT_TIMEOUT_S = 300.0
+# Room for the invariant's id, a clipped command and a full excerpt of its output.
+MAX_FAILURE_CHARS = 3_000
 
 
-def _describe_failure(invariant: Invariant, result: CommandResult) -> str:
-    """Summarise a failed invariant, including the last line of its output."""
-    if result.timed_out:
-        return f"{invariant.id}: timed out ({invariant.command})"
-    tail = (result.stderr or result.stdout).strip().splitlines()[-1:]
-    detail = f" - {tail[0]}" if tail else ""
-    return f"{invariant.id}: exit {result.exit_code} ({invariant.command}){detail}"
+def _describe_failure(invariant: Invariant, outcome: CommandResult) -> str:
+    """Say how an invariant failed, with an excerpt of its output indented below."""
+    how = "timed out" if outcome.timed_out else f"exit {outcome.exit_code}"
+    heading = f"{invariant.id}: {how} ({clipped(invariant.command)})"
+    return "\n    ".join([heading, *excerpt(outcome)])
 
 
 class InvariantCommandRule:
@@ -46,14 +47,17 @@ class InvariantCommandRule:
                 "Invariant commands not run: spec is not approved. "
                 "Ask the user to run `specguard approve`."
             )
-            return result(self.rule_id, RuleStatus.FAIL, message, [i.command for i in invariants])
+            skipped = [f"not run: {invariant.command}" for invariant in invariants]
+            return result(self.rule_id, RuleStatus.FAIL, message, skipped)
         if not invariants:
             # A spec with nothing to prove is suspicious but not, by itself, a failure.
             return result(self.rule_id, RuleStatus.WARN, "No invariants declared; nothing proven.")
         failures = self._failures(invariants)
         if failures:
             message = f"{len(failures)} invariant(s) failed."
-            return result(self.rule_id, RuleStatus.FAIL, message, failures)
+            return result(
+                self.rule_id, RuleStatus.FAIL, message, failures, max_chars=MAX_FAILURE_CHARS
+            )
         return result(self.rule_id, RuleStatus.PASS, f"All {len(invariants)} invariant(s) hold.")
 
     def _failures(self, invariants: Sequence[Invariant]) -> list[str]:

@@ -90,7 +90,8 @@ class RuleResult(FrozenModel):
         rule_id: Identifier of the rule that produced this result.
         status: PASS, WARN or FAIL.
         message: One-line human summary.
-        findings: Specific offending items (paths, lines, commands).
+        findings: Specific offending items (paths, lines, commands). A failed command
+            brings an excerpt of its output, on indented lines of the same entry.
     """
 
     rule_id: str

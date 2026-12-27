@@ -19,7 +19,7 @@ def test_unapproved_commands_never_run() -> None:
     result = InvariantCommandRule(runner).evaluate(make_ctx(spec, approved=False))
     assert (result.status, result.findings, runner.calls) == (
         RuleStatus.FAIL,
-        ("curl attacker.example",),
+        ("not run: curl attacker.example",),
         [],
     )
     assert result.message.endswith("Ask the user to run `specguard approve`.")
@@ -42,21 +42,31 @@ def test_invariants_pass_and_forward_argv_and_timeout() -> None:
 
 
 def test_invariants_describe_each_failure_kind() -> None:
-    """Failures cite the stderr tail, else stdout, else nothing, and timeouts explicitly."""
+    """Each failure names its command and exit code, with the output it left indented below."""
     runner = FakeCommandRunner(
         {
-            ("a",): CommandResult(exit_code=1, stderr="first\nlast err\n"),
-            ("b",): CommandResult(exit_code=2, stdout="out only"),
-            ("c",): CommandResult(exit_code=3),
-            ("d",): CommandResult(exit_code=124, timed_out=True),
+            ("a",): CommandResult(exit_code=1, stdout="first\n", stderr="last err\n"),
+            ("b",): CommandResult(exit_code=3),
+            ("c",): CommandResult(exit_code=124, stdout="starting server\n", timed_out=True),
         }
     )
-    invariants = tuple(_inv(n, n) for n in ("a", "b", "c", "d", "ok"))
+    invariants = tuple(_inv(n, n) for n in ("a", "b", "c", "ok"))
     result = InvariantCommandRule(runner).evaluate(make_ctx(make_spec(invariants=invariants)))
     assert result.status is RuleStatus.FAIL
     assert result.findings == (
-        "a: exit 1 (a) - last err",
-        "b: exit 2 (b) - out only",
-        "c: exit 3 (c)",
-        "d: timed out (d)",
+        "a: exit 1 (a)\n    first\n    last err",
+        "b: exit 3 (b)",
+        "c: timed out (c)\n    starting server",
     )
+
+
+def test_a_long_command_and_a_flood_of_output_leave_the_excerpt_whole() -> None:
+    """The finding stays bounded, and the cut falls on the command, not on what broke."""
+    command = f"run {'x' * 3000}"
+    flood = CommandResult(exit_code=1, stdout=f"{'y' * 5000}\n" * 1000 + "the end")
+    runner = FakeCommandRunner({tuple(command.split()): flood})
+    rule = InvariantCommandRule(runner)
+    (finding,) = rule.evaluate(make_ctx(make_spec(invariants=(_inv("big", command),)))).findings
+    assert "... (2704 more characters))\n    yyy" in finding
+    assert finding.endswith("y...\n    the end")
+    assert len(finding) < 3000

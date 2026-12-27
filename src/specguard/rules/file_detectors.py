@@ -2,13 +2,16 @@
 
 import posixpath
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from tokenize import TokenError
 
 from specguard.rules.markdown_markers import markdown_markers
 from specguard.rules.slop_detectors import python_markers, python_stubs, text_markers
 
 Detector = Callable[[str], list[str]]
+# What every kind of file is searched for.
+_MARKER_WORDS = "marker words such as TODO"
 _RUNTIME = f"Python {sys.version_info.major}.{sys.version_info.minor}"
 
 
@@ -34,17 +37,41 @@ def _python_findings(source: str) -> list[str]:
     return python_stubs(source) + python_markers(source)
 
 
+@dataclass(frozen=True)
+class FileScan:
+    """How one kind of file is judged.
+
+    Attributes:
+        detect: Returns the findings in a source text.
+        beyond_markers: What detect looks for besides marker words, "" for nothing.
+    """
+
+    detect: Detector
+    beyond_markers: str = ""
+
+
 # Strategy table keyed by lower-case suffix; anything unlisted gets the line scan.
 # .pyi files are declarations only, so placeholder bodies are expected there.
-_DETECTORS: dict[str, Detector] = {
-    ".py": _guarded(_python_findings),
-    ".pyi": _guarded(python_markers),
-    ".md": markdown_markers,
-    ".markdown": markdown_markers,
+_SCANS: dict[str, FileScan] = {
+    ".py": FileScan(_guarded(_python_findings), "stub bodies in Python"),
+    ".pyi": FileScan(_guarded(python_markers)),
+    ".md": FileScan(markdown_markers),
+    ".markdown": FileScan(markdown_markers),
 }
+_LINE_SCAN = FileScan(text_markers, 'placeholders such as todo!() or panic("not implemented")')
+
+
+def _scan_for(path: str) -> FileScan:
+    """Return the scan for the file type path names."""
+    return _SCANS.get(posixpath.splitext(path)[1].lower(), _LINE_SCAN)
 
 
 def findings_in(path: str, source: str) -> list[str]:
     """Return the unfinished-work findings in source, read as the file type path names."""
-    suffix = posixpath.splitext(path)[1].lower()
-    return _DETECTORS.get(suffix, text_markers)(source)
+    return _scan_for(path).detect(source)
+
+
+def looked_for(paths: Iterable[str]) -> str:
+    """Name what findings_in searches these files for, so a clean result can be weighed."""
+    beyond = dict.fromkeys(_scan_for(path).beyond_markers for path in paths)
+    return ", ".join([_MARKER_WORDS, *filter(None, beyond)])
