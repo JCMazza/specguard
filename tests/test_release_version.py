@@ -1,4 +1,4 @@
-"""The version is the same wherever a release states it: project, changelog, README."""
+"""The version is the same wherever a release states it: project, changelog, README, docs."""
 
 import re
 import tomllib
@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+PAGES = [README, *(page.read_text(encoding="utf-8") for page in (ROOT / "docs").glob("*.md"))]
 CHANGELOG = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 
 
@@ -16,10 +17,11 @@ def _project_version() -> str:
 
 
 def test_the_readme_installs_this_version() -> None:
-    """Every tag, wheel name and release link in the README is this version's."""
+    """The README names this version's tag, wheel and release, and no page names another's."""
     patterns = (r"\.git@v([\d.]+\d)", r"specguard-([\d.]+\d)-py3", r"releases/tag/v([\d.]+\d)")
-    named = [re.findall(pattern, README) for pattern in patterns]
-    assert [set(versions) for versions in named] == [{_project_version()}] * len(patterns)
+    assert all(re.search(pattern, README) for pattern in patterns)
+    named = {version for page in PAGES for p in patterns for version in re.findall(p, page)}
+    assert named == {_project_version()}
 
 
 def test_the_newest_changelog_entry_is_this_version() -> None:

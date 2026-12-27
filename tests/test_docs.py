@@ -17,7 +17,8 @@ from tests.mcp_helpers import read_manual
 
 ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
-REFERENCE = README[README.index("\n## Reference\n") :]
+REFERENCE = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
+AGENTS = (ROOT / "docs" / "agents.md").read_text(encoding="utf-8")
 PAGES = sorted([ROOT / "README.md", *(ROOT / "docs").glob("*.md")])
 # Linked before it exists: the page is added together with the results it reports.
 AWAITED = ROOT / "docs" / "evaluation.md"
@@ -76,15 +77,14 @@ def test_the_command_table_is_complete() -> None:
 
 
 def test_the_mcp_table_is_complete() -> None:
-    """The README lists exactly the served tools, and every parameter of each."""
-    section = README[README.index("\n## With an agent") : README.index("\n## What a PASS")]
-    rows = dict(re.findall(r"^\| `(\w+)` \| ([^|]*)", section, re.MULTILINE))
+    """The page for agents lists exactly the served tools, and every parameter of each."""
+    rows = dict(re.findall(r"^\| `(\w+)` \| ([^|]*)", AGENTS, re.MULTILINE))
     tools = {name: set(doc.parameters) for name, doc in read_manual().tools.items()}
     assert {name: set(re.findall(r"`(\w+)`", cell)) for name, cell in rows.items()} == tools
 
 
 def test_every_gate_policy_field_and_exit_code_has_a_row(git_repo: Path) -> None:
-    """The tables name each gate that runs, each policy field and each exit code."""
+    """The reference has each gate, policy field and exit code; the README has each gate."""
     init_committed_spec(git_repo)
     gates = [
         result.rule_id
@@ -92,7 +92,8 @@ def test_every_gate_policy_field_and_exit_code_has_a_row(git_repo: Path) -> None
     ]
     codes = [str(code) for code in (0, EXIT_FAILED, EXIT_ERROR, EXIT_DECLINED)]
     names = [*gates, *Policy.model_fields, *codes]
-    assert [name for name in names if f"\n| `{name}` |" not in README] == []
+    assert [name for name in names if f"\n| `{name}` |" not in REFERENCE] == []
+    assert re.findall(r"^\| `([\w-]+)` \|", README, re.MULTILINE) == gates
 
 
 def test_the_environment_variables_are_the_ones_the_code_reads() -> None:

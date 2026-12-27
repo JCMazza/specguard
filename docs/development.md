@@ -19,7 +19,10 @@ uv run pytest
 
 `uv run pytest` measures branch coverage of `src/specguard` and fails below 100%. The
 tests use in-memory fakes and real temporary git repositories; there are no mocks and no
-runtime patching, and a test enforces that.
+runtime patching, and a test enforces that. `tests/e2e` starts the installed `specguard`
+and `specguard-mcp` in a throwaway repository, takes a task from `frame_task` to `done`,
+and then spoils the finished change in one way at a time to see that the right gate
+fails.
 
 To try the tools against a scratch project without installing them:
 
@@ -85,10 +88,31 @@ uv run specguard done
 ```
 
 Add `uv run pyright` and `uv run ruff check .` as further invariants before approving.
-The documentation is covered as well: `tests/test_docs.py` fails when the README leaves
-out a command, option, MCP tool, policy field, gate, environment variable or exit code,
-when the documentation names a command or option that does not exist, and when a relative
-link points nowhere.
+The documentation is covered as well: `tests/test_docs.py` fails when its tables leave out
+a command, option, MCP tool, policy field, gate, environment variable or exit code, when a
+page shows a command or option that does not exist, and when a relative link points
+nowhere.
+
+## Reading the spec trail
+
+[`specs/`](../specs/) and [`.specguard/assumptions.jsonl`](../.specguard/assumptions.jsonl)
+record how the project was built. Read them for what they are:
+
+- The 0.4 specs were approved on the maintainer's behalf, with the headless override,
+  after the maintainer approved the plan they come from. In several cases the agent
+  changed `touches` during the work and approved the new text itself; the assumption log
+  says where.
+- The eighteen specs from 0.2 and 0.3 predate several gates, among them approval outside
+  the repository, the locked-file snapshot and `strict_scope`. `release-0-3-0` describes a
+  release that was never tagged.
+- Some specs declare more than twenty files. Those are batches, not the single behaviour
+  the format asks for.
+- The initial build has no spec, and neither do a few later commits: the packaging commit
+  for 0.2 and small repairs made while merging branches for 0.4.
+- A spec is pinned to the commit it started from, so it verifies at the commit that
+  introduced it, not at `HEAD`.
+- No spec in the trail locks an acceptance test. The test suite covers that workflow in
+  [`tests/test_locked_workflow.py`](../tests/test_locked_workflow.py).
 
 ## CI
 
@@ -106,8 +130,8 @@ Actions are pinned to commit ids.
 1. Set `version` in `pyproject.toml` and run `uv lock`.
 2. In `CHANGELOG.md`, give the new version a `## [X.Y.Z] - YYYY-MM-DD` section and a link
    at the bottom.
-3. Change every `@vX.Y.Z` and wheel file name in `README.md`.
-   `tests/test_release_version.py` fails while the three disagree.
+3. Change every `@vX.Y.Z`, release link and wheel file name in `README.md` and
+   `docs/ci.md`. `tests/test_release_version.py` fails while any of them disagree.
 4. Merge to `main`, then tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
 The release workflow refuses to continue unless the tag, the project version, a

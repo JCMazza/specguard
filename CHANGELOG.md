@@ -24,9 +24,9 @@ first if you have specs from 0.3.
   `HEAD`, names a branch or leaves the field out no longer loads. Paste the output of
   `git rev-parse HEAD`.
 - **Shell syntax in a command is refused**: `&&`, `||`, `;`, `|`, `&`, command
-  substitution, redirections and a leading `NAME=value`. These never worked; they were
-  passed to the program as text. Use `sh -c "..."` or `env NAME=value ...`, and quote an
-  argument that contains one of the characters.
+  substitution (a backtick or `$(`), redirections and a leading `NAME=value`. These never
+  worked; they were passed to the program as text. Use `sh -c "..."` or
+  `env NAME=value ...`, and quote an argument that contains one of the characters.
 - **`touches` takes project-relative file paths only.** Absolute paths, directories, paths
   that leave the project and paths under `.specguard/` are refused.
 - **YAML specs are plain data.** Tags that change a value, `<<` merge keys and unquoted
@@ -64,14 +64,16 @@ first if you have specs from 0.3.
   the agent what to do.
 - `anti-slop` finds bare `return` and `return None` stubs, markers in docstrings, the
   `@todo` tag, and placeholder idioms of Rust, Go, JavaScript and TypeScript.
-- A test that keeps the commands, options, tools and tables in the documentation in step
-  with the code, and `docs/` pages for the reference, the limits, `frame` and development.
+- `docs/` pages: a walkthrough, the reference, agents, security, CI, limits, `frame` and
+  development. A test keeps their commands, options, tools and tables in step with the code.
+- An end-to-end test suite that runs the installed `specguard` and `specguard-mcp` through
+  a whole task and checks that each gate fails when it should.
 
 ### Changed
 - `locked-tests` compares the bytes of the files with the approved snapshot, not the git
   diff. A locked test written after `init` works: approve, and it is locked.
 - `touched-files` fails a declared file that changed only in whitespace and warns about one
-  that changed only in comments. Paths are compared exactly as git reports them.
+  that changed only in comments or spacing. Paths are compared exactly as git reports them.
 - `tests-added` counts a test file only when it gained lines of code. Blank lines, comments,
   snapshots, configuration and documentation files no longer count, and test files that
   changed without growing are listed.
@@ -84,9 +86,15 @@ first if you have specs from 0.3.
   suggests `npm test`, `go test ./...` or `cargo test` where the best match is in that
   language.
 - A failed command is reported with up to 15 lines of its output, chosen to include the
-  line that names the failure.
+  line that names the failure. A passing `invariants` gate lists each command it ran, and a
+  command that was not run is listed as `not run: <command>`.
+- `spec-integrity` tells a spec that was never approved from one that was edited and from
+  one whose approval was withdrawn. `locked-tests` says what it could compare when the spec
+  is not approved.
+- The `anti-slop` PASS message names what was looked for in the kinds of file it read.
 - With no terminal in reach, output is laid out 200 columns wide, so that paths are not
-  folded. `--json` is plain ASCII and never coloured. A gate lists at most 50 findings.
+  folded; output piped to `less` or `tee` at a terminal uses that terminal's width. `--json`
+  is plain ASCII and never coloured. A gate lists at most 50 findings.
 - `specguard-mcp` reports its own version, prints no banner and does not look for updates.
   A refusal reaches the agent as one line.
 - Requires FastMCP 4.1 or newer, below 5. The other dependency floors are the release lines
@@ -114,15 +122,33 @@ first if you have specs from 0.3.
 - A base commit the repository does not have is marked in the review panel, and `check`
   names the remedy for a shallow clone. Before, the advice was to make a first commit.
 - Outside a git repository, and in a sub-directory of one, the error names the real cause.
+- A listing from git is read whole. Only its last megabyte was kept, so in a repository with
+  about 20,000 files changes could go unseen.
+- Background processes are killed when the command that started them ends, times out or is
+  interrupted, also when it exits at once. A signal that ends specguard (Ctrl+C, SIGTERM,
+  SIGHUP) no longer leaves the command running. `docs/limits.md` names the exceptions.
+- `diff-budget` counts files that git reports without line counts, such as text under a
+  `-diff` attribute. With a limit set it fails on an untracked directory that has its own
+  `.git`.
+- A deleted file hidden by `skip-worktree` or `assume-unchanged` is a change, and a file
+  taken out of the index is reported once.
+- A program with a directory part is started from the project root on every OS. On Windows
+  it was sought from the directory specguard was started in.
+- A project reached through a symbolic link accepts paths spelled through that link, and a
+  NUL character in a path is an error message, not a crash.
 
 ### Security
 - A cloned repository can no longer arrive approved: nothing in a repository carries an
   approval, and a state directory inside the project or given as a relative path is
   refused.
 - A spec proposed over MCP starts unapproved even when it recreates, byte for byte, a file
-  that was approved before.
+  that was approved before. What that approval had locked is still compared, so a changed
+  locked file is named.
 - MCP clients cannot choose the base commit, and no tool result contains the approval
   fingerprint.
+- git settings inside the repository can no longer point the gates at another tree
+  (`core.worktree`), swap the base commit (replace refs) or hide an edit
+  (`core.fsmonitor`). Variables that a git hook exports are not passed on.
 - The assumption log is never read or written through a symbolic link. Before, a linked
   log could append text to a git hook or a source file.
 - Paths that lead outside the project are refused from their text, before the filesystem is

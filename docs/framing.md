@@ -1,10 +1,10 @@
 # How `frame` ranks files
 
 `specguard frame "<idea>"` and the MCP tool `frame_task` do the same thing: they turn a
-sentence into keywords, score the project's files against them, and print three
-questions. There is no model behind it. It is a keyword match, and this page says exactly
-which one, so that you can tell when to trust the list and when to name the files
-yourself.
+sentence into keywords, score the project's files against them, and print three questions
+([sample output](walkthrough.md#frame-the-idea)). There is no model behind it. It is a
+keyword match, and this page says exactly which one, so that you can tell when to trust
+the list and when to name the files yourself.
 
 ## Keywords
 
@@ -113,6 +113,9 @@ A focused command is offered only where it fails when the test is missing. A fil
 as `go test -run <name>` exits 0 when it matches nothing, so it would pass before the
 test exists. The suggestions are bare commands; if your project runs tests through a
 wrapper, answer with that (`uv run pytest -q`, `npx vitest run`).
+
+`specguard init` without `--check-cmd` picks from the suite column in the same way, but
+looks at every declared file, and stops when they call for more than one command.
 
 ## When to ignore the list
 

@@ -1,7 +1,7 @@
 # Known limits
 
-What specguard 0.4.0 does not do, or does only up to a point. The
-[README](../README.md#what-a-pass-means-and-what-it-does-not) has the short version.
+What specguard does not do, or does only up to a point. The
+[README](../README.md#what-a-pass-does-not-tell-you) has the short version.
 
 ## What the verdict cannot tell you
 
@@ -10,24 +10,26 @@ What specguard 0.4.0 does not do, or does only up to a point. The
 - **Whether the intent was met.** `intent` and `title` are prose for people. No gate
   reads them.
 - **Whether the tests test anything.** `tests-added` counts lines of code in files that
-  are tests by their path. `assert True` satisfies it.
-- **Whether an edit matters.** `touched-files` sees through blank lines and comments, not
-  through a statement that does nothing.
+  are tests by their path. An agent can write a test that asserts nothing, and
+  `assert True` satisfies the gate.
+- **Whether an edit matters.** `touched-files` sees through blank lines and comments. An
+  agent can still write a meaningless statement, such as `UNUSED = 0`, in every declared
+  file and pass it.
 - **Whether a command proves the change.** A command that already exited 0 before the
-  work started proves only that nothing broke.
+  work started proves only that nothing it covers broke. Prefer one that fails until the
+  work is done, such as a test file that does not exist yet or a locked acceptance test.
 - **Whether the agent logged its guesses.** The assumption log is voluntary. An empty log
   means nothing was logged, not that nothing was assumed.
 
 ## Who can get around it
 
-specguard is not a sandbox. It holds an agent to a contract as long as the agent works
-through the project's files and the MCP tools.
+specguard is not a sandbox; the [security model](security.md) explains what it relies on.
 
 - A process that runs as you with an unrestricted shell can run `specguard approve` on a
   pseudo-terminal, set `SPECGUARD_ALLOW_HEADLESS_APPROVAL=1`, or write the approval
   record in the state directory.
 - A process that can write `.git/` can change what git reports, for example by adding
-  entries to `.git/info/exclude` or by replacing objects.
+  entries to `.git/info/exclude`, which hides new files.
 - A spec's commands run with your privileges and your environment. Approving a spec means
   agreeing to run them. Read them in the panel, where each is shown as the argument list
   that will run.
@@ -44,9 +46,9 @@ through the project's files and the MCP tools.
   file one level up can change what the commands do.
 - **Files outside `touches`**, for `anti-slop`. A placeholder in an undeclared file is
   not found; the scope warning is the only sign that the file changed.
-- **The start of a very long file list.** specguard keeps the last megabyte of each git
-  command's output. With tens of thousands of untracked files, the beginning of the list
-  is cut off and the files named there are not seen. Ignore generated trees.
+- **Files in an untracked directory with its own `.git`.** git reports the directory as
+  one entry. `touched-files` warns about it, and `diff-budget` fails if the spec sets a
+  limit.
 
 ## Scope and paths
 
@@ -80,6 +82,7 @@ through the project's files and the MCP tools.
 - A symbolic link that points out of the project is pinned by its target path, not by the
   content there. specguard does not read outside the project root.
 - `check --mode authoring` skips the comparison.
+- gitignored files are never locked.
 
 ## Placeholder detection
 
@@ -106,9 +109,13 @@ through the project's files and the MCP tools.
 - The last megabyte of each output stream is kept, but the temporary file behind it is not
   capped: a command that prints without end fills the disk until its timeout.
 - A command has 300 seconds. There is no option to change that.
-- After a command exits, specguard stops the processes it saw the command start. It looks
-  every 50 milliseconds, so a process started in the last moments before the command
-  exits can be missed and keep running.
+- After a command ends, specguard kills what it started. Two kinds of process can outlive
+  that: a program that keeps starting its own successor (specguard gives up after eight
+  looks at the process table and logs a warning), and a process started with a cleaned
+  environment by a parent that exited within a quarter of a second.
+- An MCP client that closes the connection without sending the server a signal leaves a
+  running command alone. It runs until it ends or times out, and then the server exits.
+- SIGKILL, or ending specguard from outside on Windows, leaves its command running.
 - Commands are not isolated from each other or from your machine: they can write files,
   use the network and read your credentials.
 
@@ -127,7 +134,7 @@ through the project's files and the MCP tools.
 - The terminal check on `approve` asks the operating system whether standard input is an
   interactive console. Terminal emulators and remote shells that do not present one are
   treated as headless.
-- specguard needs git on `PATH` and a repository with at least one commit. Only `frame`
-  works without one.
+- specguard needs git on `PATH` and a repository with at least one commit. `frame` works
+  without a repository, but no spec can be created or checked there.
 - One project root is one project. specguard does not look in parent directories for a
   spec, and two checkouts of a repository have separate approvals.

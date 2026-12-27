@@ -1,0 +1,34 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "docs-match-merged-tool"
+title: "Docs that match the merged tool"
+intent: "Every statement and sample in README.md, CHANGELOG.md and docs/ is true of the tool after the last fixes were merged. The README is short enough to read in a few minutes; reference detail, the full walkthrough, the MCP tools, the security model and CI live in docs/ pages it links to. tests/test_docs.py keeps checking that the tables name every command, option, tool, gate, policy field, variable and exit code."
+touches:
+  - "README.md"
+  - "CHANGELOG.md"
+  - "docs/walkthrough.md"
+  - "docs/agents.md"
+  - "docs/security.md"
+  - "docs/ci.md"
+  - "docs/reference.md"
+  - "docs/limits.md"
+  - "docs/framing.md"
+  - "docs/development.md"
+  - "tests/test_docs.py"
+  - "tests/test_release_version.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q` exits 0"
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "8fb034bedcf3044fecb5980c69c515d18cd26b79"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

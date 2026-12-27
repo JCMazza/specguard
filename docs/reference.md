@@ -1,7 +1,11 @@
 # Reference
 
-Details that the [README](../README.md) leaves out. Everything here describes 0.4.0.
+Everything the [README](../README.md) leaves out, for looking things up.
 
+- [Commands](#commands)
+- [Exit codes](#exit-codes)
+- [Environment variables](#environment-variables)
+- [Files specguard writes](#files-specguard-writes)
 - [The spec file](#the-spec-file)
 - [Commands in a spec](#commands-in-a-spec)
 - [The gates in detail](#the-gates-in-detail)
@@ -11,18 +15,81 @@ Details that the [README](../README.md) leaves out. Everything here describes 0.
 - [The state record](#the-state-record)
 - [Messages and what to do](#messages-and-what-to-do)
 
+## Commands
+
+```text
+specguard [-C ROOT] [-v] [--version] COMMAND
+```
+
+| Command | What it does | Options |
+|---|---|---|
+| `frame IDEA` | Rank candidate files for a rough idea and print the three questions | `--top N`: at most N candidates, 1 to 20, default 5; `--json` |
+| `init ID` | Write `specs/ID.spec.yaml`, pin the base commit, make the spec active. Never approves. Refuses while files have uncommitted changes | `-t/--touch FILE` (required, repeat per file); `--intent TEXT` (required); `--title TEXT` (default: the id); `--check-cmd CMD`: the command that must exit 0 (when left out, `init` names the test command it chose for the declared files, or stops and asks for the option); `--base REF` (default `HEAD`); `--allow-dirty`: start anyway, and count the uncommitted changes as this spec's work |
+| `use PATH` | Make an existing spec file active. Never approves. At a terminal, an approval you gave that file earlier still counts; anywhere else it does not, until you approve again | |
+| `show` | Print the review panel of the active spec | |
+| `approve` | Print the whole contract, ask, and record your approval of that text and of the locked files. Needs an interactive terminal | `-y/--yes`: skip the question, not the terminal check |
+| `check` | Run every gate | `-m/--mode authoring\|implementation` (default `implementation`); `--json`; `--strict`: exit 1 on a warning too |
+| `assumptions` | List the active spec's assumptions, oldest first | `-a/--add TEXT`: log one first; `--all`: every spec's |
+| `done` | Close the active spec. Its approval is kept | |
+
+Global options: `-C/--root DIR` sets the project root (default: `$SPECGUARD_ROOT`, then
+the working directory), `-v/--verbose` writes debug logs to stderr, `--version` prints the
+version, and `-h/--help` works on every command. specguard does not search parent
+directories for a spec: run it from the project root. In a sub-directory of a repository,
+`init` prints the root it used, and the error for a missing spec names the enclosing
+repository.
+
+## Exit codes
+
+| Exit code | Meaning |
+|---|---|
+| `0` | The command did what it was asked. For `check`: no gate failed |
+| `1` | `check` only: a gate failed, or a gate warned under `--strict` |
+| `2` | A usage error, or a failure you can fix: no active spec, an invalid spec, `approve` without a terminal. One `error:` line on stderr, nothing on stdout (`approve` prints the panel first) |
+| `3` | `approve` only: you answered no. Nothing was recorded |
+
+`--json` changes what `check` and `frame` print and nothing else: the exit codes are the
+same, and an error is still a line on stderr, not a JSON object.
+
+## Environment variables
+
+| Variable | Read by | Meaning |
+|---|---|---|
+| `SPECGUARD_ROOT` | CLI, MCP server | The project root. `-C` overrides it for one CLI command |
+| `SPECGUARD_STATE_DIR` | CLI, MCP server | Where the active-spec pointer and approvals are kept; see [Where approvals live](security.md#where-approvals-live) |
+| `SPECGUARD_ALLOW_HEADLESS_APPROVAL` | CLI | `1` lets `approve` and `use` act as if a person were at a terminal. For CI |
+| `SPECGUARD_LOG_LEVEL` | MCP server | Log level on stderr, default `INFO` |
+| `SPECGUARD_RUN_ID` | set by specguard for the commands it runs | Marks a command's processes for the cleanup. Do not set it yourself |
+
+## Files specguard writes
+
+| File | What it is | Commit it? |
+|---|---|---|
+| `specs/<id>.spec.yaml` | The contract | Yes |
+| `.specguard/assumptions.jsonl` | The assumption log, one JSON line per entry | Yes |
+
+Those are the only files specguard writes in a project; approvals are kept outside it. If
+you commit the log, add these two lines to `.gitattributes`, so that two branches which
+each logged an assumption merge without a conflict in a local merge or rebase:
+
+```text
+.specguard/assumptions.jsonl text eol=lf merge=union
+specs/*.spec.* text eol=lf
+```
+
 ## The spec file
 
 `init` writes `specs/<id>.spec.yaml`. A spec you write by hand can live anywhere inside
 the project and is activated with `specguard use <path>`; its name must end in
-`.spec.yaml`, `.spec.yml` or `.spec.toml`. The same fields in TOML:
+`.spec.yaml`, `.spec.yml` or `.spec.toml`. The README shows one in YAML. The same fields in
+TOML:
 
 ```toml
 id = "expired-coupons-rejected-checkout"
 title = "Reject expired coupons"
 intent = "apply_coupon raises CouponExpired when the coupon expired before today."
 touches = ["src/shop/coupons.py", "tests/test_coupons.py"]
-base_ref = "e4d0201b0c23334bad80e0dc66137dad9d43927f"
+base_ref = "9fe1ac99bb338b5c0ff30f6609f2eabe9544aaa8"
 
 [[invariants]]
 id = "checks-pass"
@@ -35,12 +102,20 @@ strict_scope = true
 
 | Field | Rules |
 |---|---|
-| `id` | Required. Matches `^[a-z0-9][a-z0-9_-]*$` |
-| `title`, `intent` | Required, non-empty text. `init` requires `--intent` and uses the id when `--title` is left out |
-| `touches` | Required, at least one entry. See below |
+| `id` | Required. Matches `^[a-z0-9][a-z0-9_-]*$`. Assumptions are filed under it, so use a new id for a new contract |
+| `title`, `intent` | Required, non-empty text that no gate reads. `init` requires `--intent` and uses the id when `--title` is left out |
+| `touches` | Required, at least one entry. Each file must change; one that does not exist yet may be listed. See below |
 | `invariants` | A list; may be empty, in which case the `invariants` gate warns. Each entry has `id`, `description` and `command`, all non-empty; `id` and `command` are single lines |
-| `base_ref` | Required. A full commit id: 40 lower-case hex characters, or 64 in a SHA-256 repository. `HEAD`, a branch, a tag and an abbreviated id are refused, because they would name another commit as soon as work is committed |
-| `policy` | Optional; see the README for the fields and defaults |
+| `base_ref` | Required. A full commit id: 40 lower-case hex characters, or 64 in a SHA-256 repository. `init` writes it; by hand, paste the output of `git rev-parse HEAD`, in quotes. `HEAD`, a branch, a tag and an abbreviated id are refused |
+| `policy` | Optional. The fields and defaults are below |
+
+| Policy field | Default | Effect |
+|---|---|---|
+| `require_tests` | `false` | `true`: `tests-added` fails when no test file gained lines, where it would warn |
+| `strict_scope` | `false` | `true`: a change outside `touches` fails `touched-files`, where it would warn |
+| `max_changed_files` | `null` | A number: `diff-budget` fails when more files changed |
+| `max_diff_lines` | `null` | A number: `diff-budget` fails when added plus deleted lines exceed it |
+| `locked_patterns` | `["*.locked.test.*"]` | The files an approval locks. A pattern without `/` matches the file name at any depth; one with `/` matches the project-relative path. Case-sensitive. `[]` locks nothing |
 
 The file is at most 50 lines and 4,000 characters, comments included. An unknown field is
 an error, not ignored.
@@ -58,6 +133,7 @@ become `src/app.py`. An entry is refused when it:
 - is absolute (`/abs/a.py`, `C:\a.py`),
 - leaves the project (`../a.py`),
 - names a directory (`src/`) or no file (`.`),
+- contains a NUL character,
 - is inside `.specguard/`,
 - spans several lines.
 
@@ -74,17 +150,23 @@ backslash is an ordinary character, so `scripts\check.py` survives on Windows. Q
 group words. The program is started directly, from the project root:
 
 - No shell reads the command. An unquoted `&&`, `||`, `;`, `|` or `&` anywhere in a word,
-  command substitution, a word that starts with a redirection (`>out`, `2>&1`, `<in`) and
-  a leading `NAME=value` are refused when the spec is created or loaded, naming the word.
-  Quote the word to pass it literally, or write `sh -c "..."`.
+  command substitution (a backtick or `$(`), a word that starts with a redirection
+  (`>out`, `2>&1`, `<in`) and a leading `NAME=value` are refused when the spec is created
+  or loaded, naming the word. Quote the word to pass it literally, or write `sh -c "..."`.
 - `$VAR`, `~` and globs reach the program as written.
 - A bare program name is looked up on the absolute entries of `PATH`. The working
   directory and relative `PATH` entries are never searched. A name with a directory part
   (`./scripts/check.sh`) is used as given.
-- A program that is not found fails the invariant with exit code 127 and
-  `command not found on PATH: <name>`.
-- Standard input is closed. A command has 300 seconds; after that it and the processes it
-  started are stopped and the invariant fails.
+- A program that is not found fails the invariant with exit code 127 and the message
+  `<name>: command not found on the PATH of the specguard process, whose relative entries
+  are skipped`.
+- Standard input is closed. A command has 300 seconds; after that it is killed and the
+  invariant fails.
+- When a command ends, times out or is interrupted, the processes it started are killed
+  too ([with these limits](limits.md#commands)). They are recognised by
+  `SPECGUARD_RUN_ID`, a random id that every command gets in its environment. A signal
+  that ends specguard itself (Ctrl+C, SIGTERM, SIGHUP) kills the running command first;
+  SIGKILL cannot be handled and leaves it running.
 - The command inherits the environment of the specguard process. For the MCP server that
   is the environment the client started it with, which often has no virtual environment
   on `PATH`. `uv run ...`, `npm test`, `cargo test` and `go test ./...` find their own.
@@ -94,14 +176,14 @@ Commands run in the order the spec lists them, and all of them run even when one
 ## The gates in detail
 
 `check` loads the active spec, asks git what differs from `base_ref`, runs the gates in
-the order below and prints one row per gate, with at most 50 findings of at most 300
-characters each.
+the order below and prints one row per gate. A gate lists at most 50 findings of at most
+300 characters each; a failed command may bring a longer excerpt of its output.
 
 | Gate | FAIL when | WARN when |
 |---|---|---|
 | `line-limit` | the spec file is over 50 lines or 4,000 characters | |
-| `spec-integrity` | the spec is not the approved text: never approved, edited since, or approved on another machine or checkout | the same, under `check --mode authoring` |
-| `touched-files` | a file in `touches` did not change, or only in whitespace; the spec lists its own file; under `strict_scope`, a file outside `touches` changed | a file outside `touches` changed; a file in `touches` changed only in comments |
+| `spec-integrity` | the spec is not the approved text: never approved for this checkout, edited since, or its approval was withdrawn | the same, under `check --mode authoring` |
+| `touched-files` | a file in `touches` did not change, or only in whitespace; the spec lists its own file; under `strict_scope`, a file outside `touches` changed | a file outside `touches` changed; a file in `touches` changed only in comments or spacing |
 | `diff-budget` | changed files or changed lines exceed the policy's limits | |
 | `tests-added` | no test file gained lines of code and `require_tests` is true | no test file gained lines of code |
 | `anti-slop` | a declared file holds a marker or placeholder, is empty, or exists but cannot be read as text | |
@@ -123,20 +205,30 @@ active spec, and `.specguard/assumptions.jsonl` are bookkeeping: `touched-files`
 
 **`spec-integrity`.** Compares a SHA-256 of the spec file's text with the one recorded by
 `approve` for this path in the state record. Any edit changes it, a comment included.
-Under `check --mode authoring` a mismatch is a WARN.
+Under `check --mode authoring` a mismatch is a WARN. The message says which case applies:
+
+| Message after `Spec is not approved:` | Way out |
+|---|---|
+| `no approval of it is on record` | You review it and run `specguard approve` |
+| `its text differs from the text the user approved` | Restore the approved text, or approve the new one |
+| `its approval was withdrawn when the spec was created again or activated without a terminal` | Approve again |
+| `its text differs from the text the user last approved, and that approval was withdrawn` | Restore the text or review the change; either way approve again |
 
 **`touched-files`.** Every entry of `touches` must be among the changed files. Each is
-compared with its text at the base commit: a file that differs only in blank lines, line
-ends or trailing whitespace counts as unchanged, and one that differs only in comments is
-a WARN, since a documentation fix can be the whole task. Comments are recognised line by
-line, in languages whose comment syntax specguard knows; in Markdown and other prose
-every line counts. A declared file that was deleted, a binary file and a change of mode
-count as changed. A change outside `touches` is a WARN, or a FAIL when `strict_scope` is
-true. A spec that lists its own file fails.
+compared with its text at the base commit. A file that differs only in blank lines, line
+ends, trailing whitespace or indentation that has no meaning in its language counts as
+unchanged. One that differs only in comments, or only in other spacing such as a
+re-indented Python block, is a WARN, since that can be the whole task. Comments are
+recognised line by line, in languages whose comment syntax specguard knows; in Markdown
+and other prose every line that is not blank counts. A declared file that was deleted, a
+binary file and a change of mode count as changed. A change outside `touches` is a WARN,
+or a FAIL when `strict_scope` is true. A spec that lists its own file fails.
 
 **`diff-budget`.** Counts changed files and changed lines (added plus deleted; every line
-of an untracked file) and compares them with `max_changed_files` and `max_diff_lines`.
-With neither set it passes and reports the counts.
+of an untracked file, or of one git gives no counts for) and compares them with
+`max_changed_files` and `max_diff_lines`. With neither set it passes and reports the counts.
+With a limit set, an untracked directory that has its own `.git` fails the gate, because
+its files cannot be counted.
 
 **`tests-added`.** Passes when at least one test file has more lines of code than at the
 base commit. Blank lines and comments do not count, in a new file or an old one. Test
@@ -163,10 +255,10 @@ counts lines and does not judge them: a test that asserts nothing passes it.
 
 The marker words are `TODO`, `FIXME`, `XXX` and `HACK`, in upper case, as whole words. A
 declared file that is empty fails, except `__init__.py`, `py.typed` and `.gitkeep`. A
-declared file that exists but cannot be read as text (binary, not UTF-8, or over 2 MB)
-fails, because it cannot be shown to be finished. A Python file that the running
-interpreter cannot parse is reported as one finding. Files outside `touches` are not
-scanned.
+declared file that exists but cannot be read as text (binary, not UTF-8, over 2 MB, or a
+link that leads out of the project) fails, because it cannot be shown to be finished. A
+Python file that the running interpreter cannot parse is reported as one finding. Files
+outside `touches` are not scanned.
 
 **`locked-tests`.** `approve` records the path and the SHA-256 of the bytes of every file
 that matches `locked_patterns`. The gate takes the same snapshot again and fails on any
@@ -175,29 +267,34 @@ candidates are the files git lists (tracked, or untracked and not gitignored). A
 without `/` is matched against the file name, one with `/` against the whole
 project-relative path; `*` also matches `/`, so `tests/acceptance/*` covers the
 directory at every depth. Matching is case-sensitive on every platform.
-Under `check --mode authoring` the gate passes without comparing.
+Under `check --mode authoring` the gate passes without comparing. While the spec is not
+approved the gate fails and says what it could tell: how many files match, whether they
+differ from your last approval, or that nothing is locked.
 
 **`invariants`.** Runs each command and passes when all exit 0. When the spec is not
-approved no command is run and the gate fails. A failed invariant is reported with its
-id, its exit code, its command and an excerpt of the command's output: at most 15 lines of
-160 characters, without colour codes. The excerpt is the end of the output, unless a line
-above it names the failure (`not ok`, `--- FAIL`, `FAILED`, `panicked at`); then it starts
-there and ends with the closing lines.
+approved no command is run, and the gate fails with one `not run: <command>` per command.
+When all pass, each is listed with its exit code. A failed invariant is reported with its
+id, its exit code (or `timed out`, or the signal that killed it), its command and an
+excerpt of the command's output: at most 15 lines of 160 characters, without colour codes.
+The excerpt is the end of the output, unless a line above it names the failure (`not ok`,
+`--- FAIL`, `FAILED`, `panicked at`); then it starts there and ends with the closing
+lines.
 
 ## The review panel
 
 `init`, `use`, `show` and `approve` print the same panel:
 
 - the title, the spec file with its line count, and the base commit with a note saying
-  whether it is the current `HEAD`, or `NOT FOUND` when the repository does not have it;
+  whether it is the current `HEAD`. A base the repository does not have is marked
+  `NOT FOUND`, with the error `check` will stop with;
 - the approval state: `NOT APPROVED`, `approved`, or `waiting for your answer` inside
   `approve`;
 - the intent, each declared file, and each invariant with the argument list that will
   run;
 - every policy value, with a note where a value switches a gate off or to warning only;
 - the files that match `locked_patterns` now (the first five by name, the rest counted);
-- under `Changed since your last approval:`, each locked file that was modified, deleted
-  or added since you last approved this spec file.
+- under `Changed since your last approval:`, each file that was modified, or is locked now
+  and was not then, or the reverse.
 
 Below the panel come the number of logged assumptions and the latest five, each cut to
 one line.
@@ -211,7 +308,7 @@ Unicode characters are spelled out, for example `<U+202E>`.
 `.specguard/assumptions.jsonl` is append-only, one JSON object per line:
 
 ```json
-{"spec_id":"expired-coupons-rejected-checkout","text":"A coupon is still valid on its expiry date; it is rejected from the next day.","logged_at":"2026-12-27T21:32:35.263046Z"}
+{"spec_id":"expired-coupons-rejected-checkout","text":"A coupon is still valid on its expiry date; it is rejected from the next day.","logged_at":"2026-12-27T23:03:46.168513Z"}
 ```
 
 - An entry needs an active spec and is filed under its id. It is at most 2,000 characters
@@ -255,7 +352,7 @@ Results go to standard output; error lines and logs go to standard error.
     {
       "spec_id": "expired-coupons-rejected-checkout",
       "text": "A coupon is still valid on its expiry date; it is rejected from the next day.",
-      "logged_at": "2026-12-27T21:32:35.263046Z"
+      "logged_at": "2026-12-27T23:03:46.168513Z"
     }
   ],
   "assumption_log_error": null,
@@ -282,7 +379,7 @@ unknown value falls back to `INFO`. The CLI logs warnings only, or everything wi
 ## The state record
 
 One file per project, `<state directory>/projects/<key>.json`, where the key is derived
-from the project root's resolved path:
+from the project root's resolved path. An example:
 
 ```json
 {
@@ -291,13 +388,14 @@ from the project root's resolved path:
   "active": "specs/free-shipping-threshold.spec.yaml",
   "approvals": {
     "specs/free-shipping-threshold.spec.yaml": {
-      "fingerprint": "bb2bd581d62f442493d73d6c2f5dc461495542d488e7889f95bc370ce11b82ae",
+      "fingerprint": "3ac24a8c9f29ae50cc01bab23bda96ec43f3c64f68a1cb9ce6dfdd2ebebb4d37",
       "locked": [
         {
           "path": "tests/test_shipping_locked.py",
           "sha256": "416023786ce2e77e4d99964220b67c73a6cb1f255eaa90fbce9b0849d111b67f"
         }
-      ]
+      ],
+      "revoked": false
     }
   }
 }
@@ -305,7 +403,9 @@ from the project root's resolved path:
 
 On POSIX systems the directories are created with mode `0700` and the record with `0600`.
 The record is specguard's own; edit it only to delete it, which makes every spec of that
-project unapproved. `done` clears `active` and keeps the approvals.
+project unapproved. `done` clears `active` and keeps the approvals. An approval that is
+withdrawn (by `init` recreating the spec, or by `use` without a terminal) is marked
+`revoked`: it no longer approves anything, but its locked files are still compared.
 
 ## Messages and what to do
 
@@ -314,17 +414,18 @@ Over MCP the same text is the tool's error.
 
 | Message begins | Cause | What to do |
 |---|---|---|
-| `No active spec in project root` | Nothing is active for this checkout and user: a fresh clone, a moved project, after `done`, or the wrong directory | `specguard use specs/<id>.spec.yaml`, or `specguard init`; check `-C` and `SPECGUARD_ROOT` |
+| `No active spec in project root` | Nothing is active for this checkout and user: a fresh clone, a moved project, after `done`, or the wrong directory. In a sub-directory the message names the enclosing repository | `specguard use specs/<id>.spec.yaml`, or `specguard init`; check `-C` and `SPECGUARD_ROOT` |
 | `Project root '...' is not in a git repository` | A command that needs an active spec was run outside git | Run it in your repository, or pass `-C`. For a new project run `git init` and make a first commit |
 | `Project root '...' is not an existing directory` | `-C` or `SPECGUARD_ROOT` points nowhere | Correct the path |
 | `State directory '...' is inside the project root` | The state directory would be inside the project. Most often specguard was run from the home directory | Run it from the project, or set `SPECGUARD_STATE_DIR` to an absolute directory outside it |
 | `State directory '...' is a relative path` | `SPECGUARD_STATE_DIR` is relative | Make it absolute |
+| `State file '...' is unreadable` | The record is damaged, or another specguard version wrote it | Delete the file, `specguard use` the spec and approve again |
 | `Uncommitted changes would be counted as this spec's work` | `init` on a tree with uncommitted changes | Commit or stash them; or `init --allow-dirty` to count them on purpose |
 | `Spec '...' already exists` | `init` with an id that has a file | Choose a new id, or edit the file and approve again |
 | `Invalid spec '...': command: ... is shell syntax` | An operator, a redirection, command substitution or `NAME=value` in a command | `sh -c "..."`, `env NAME=value ...`, or quote the word |
 | `Invalid spec '...': touches.N: ... is not a project-relative file path` | An absolute path, a directory, a path outside the project | Name each file relative to the project root |
 | `base_ref must be a full commit id` | A hand-written spec with `HEAD`, a branch or a short id, or with an unquoted id made of digits only | Paste the output of `git rev-parse HEAD`, in quotes |
-| `Base ref '...' does not resolve to a commit` | `init --base` names something git does not know, or the repository has no commit yet | Correct the ref, or make a first commit |
+| `Base ref '...' does not resolve to a commit` | `init --base` names something git does not know, or the repository has no commit yet; the message says which | Correct the ref or fetch the branch, or make a first commit |
 | `Base commit ... is not in this repository` | The spec's base is missing here: a shallow clone, a commit that was never fetched, a spec from another repository | In CI fetch the full history (`fetch-depth: 0`, or `git fetch --unshallow`); otherwise fetch the branch that holds the commit |
 | `No single test command fits the files`, `No test command is known for the files` | `init` without `--check-cmd`, where the files call for several test commands or for none that specguard knows | Name the command with `--check-cmd` |
 | `Approval needs an interactive terminal` | `approve` from a pipe, an agent's shell or CI | Run it in your own terminal. In CI set `SPECGUARD_ALLOW_HEADLESS_APPROVAL=1` |
