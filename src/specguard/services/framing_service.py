@@ -10,7 +10,8 @@ from specguard.domain.ports import SourceReaderPort
 from specguard.domain.system_ports import RepoScannerPort
 from specguard.services.keywords import extract_keywords, slugify, split_identifier
 from specguard.services.matching import KeywordIndex
-from specguard.services.ranking import read_budget, score_file, symbol_tokens, top_candidates
+from specguard.services.ranking import read_budget, score_file, top_candidates
+from specguard.services.symbols import symbol_tokens
 from specguard.services.triage import AGENT_INSTRUCTION, build_triage
 
 logger = logging.getLogger(__name__)
@@ -86,4 +87,4 @@ class FramingService:
         if path not in readable:
             return ()
         source = self._reader.read_source(path, MAX_SOURCE_BYTES)
-        return index.hits(symbol_tokens(source or ""))
+        return index.hits(symbol_tokens(path, source or ""))

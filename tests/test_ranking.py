@@ -1,41 +1,13 @@
-"""Ranking: symbol extraction, scoring, read budgets and candidate ordering."""
-
-import time
+"""Ranking: scoring, read budgets, candidate ordering and the relevance floor."""
 
 from specguard.domain.conventions import is_code, is_contract, is_state
 from specguard.domain.framing import CandidateFile
-from specguard.services.ranking import (
-    read_budget,
-    score_file,
-    symbol_tokens,
-    top_candidates,
-)
+from specguard.services.ranking import read_budget, score_file, top_candidates
 
 
-def test_symbol_tokens_across_languages() -> None:
-    """def/class/function/func/fn/interface definitions are recognised; calls are not."""
-    source = "\n".join(
-        [
-            "async def flush_cart(): pass",
-            "class VoiceStream:",
-            "export default function handleInterrupt() {}",
-            "func (s *Server) ResetSession() {}",
-            "pub(crate) fn apply_update() {}",
-            "    interface CartState {}",
-            "flush_everything()",
-        ]
-    )
-    assert symbol_tokens(source) == {
-        "flush", "cart", "voice", "stream", "handle", "interrupt",
-        "reset", "session", "apply", "update", "state",
-    }  # fmt: skip
-
-
-def test_symbol_scan_is_linear_on_unclosed_parentheses() -> None:
-    """Thousands of unclosed `func (` lines (hostile repo content) scan in linear time."""
-    started = time.perf_counter()
-    symbol_tokens("func (\n" * 70_000 + "def cart(): ...\n")
-    assert time.perf_counter() - started < 1.0
+def _scored(*scores: tuple[str, int]) -> list[CandidateFile]:
+    """Build candidates from (path, score) pairs."""
+    return [CandidateFile(path=path, score=score, matched_terms=("k",)) for path, score in scores]
 
 
 def test_read_budget_prefers_path_matches_over_alphabetical_order() -> None:
@@ -64,17 +36,20 @@ def test_score_counts_a_keyword_in_both_places_once_each() -> None:
 
 def test_top_candidates_handle_limits_beyond_the_input() -> None:
     """Asking for more candidates than exist returns them all, still ordered."""
-    files = [CandidateFile(path=p, score=1, matched_terms=("k",)) for p in ("b", "a")]
-    assert [c.path for c in top_candidates(files, 10)] == ["a", "b"]
+    assert [c.path for c in top_candidates(_scored(("b", 1), ("a", 1)), 10)] == ["a", "b"]
+    assert top_candidates([], 10) == ()
 
 
 def test_top_candidates_sort_by_score_then_path_and_cap() -> None:
     """Ranking is deterministic: score descending, then path ascending."""
-    files = [
-        CandidateFile(path=p, score=s, matched_terms=("k",))
-        for p, s in (("b", 2), ("a", 2), ("c", 5))
-    ]
+    files = _scored(("b", 3), ("a", 3), ("c", 5))
     assert [c.path for c in top_candidates(files, 2)] == ["c", "a"]
+
+
+def test_top_candidates_leave_out_matches_below_half_the_best() -> None:
+    """A weak match is not offered as scope, even when fewer than `limit` files remain."""
+    files = _scored(("weak.py", 4), ("best.py", 10), ("half.py", 5), ("near.py", 9))
+    assert [c.path for c in top_candidates(files, 5)] == ["best.py", "near.py", "half.py"]
 
 
 def test_code_and_exclusion_filters() -> None:

@@ -1,29 +1,17 @@
-"""Scores files against prompt keywords using their paths and symbol definitions."""
+"""Scores files against an idea's keywords and ranks the strongest candidates."""
 
 import heapq
-import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 
 from specguard.domain.conventions import is_code
 from specguard.domain.framing import CandidateFile
-from specguard.services.keywords import split_identifier
 
 # A path hit names the owning module; a symbol hit only shows the concept is used there.
 PATH_WEIGHT = 3
 SYMBOL_WEIGHT = 2
-# "[^)\n]" stops at a line end: with "[^)]" an unclosed "func (" scanned to the end
-# of the file from every such line, which is quadratic on hostile input.
-_SYMBOL = re.compile(
-    r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:pub(?:\([^)\n]*\))?[ \t]+)?(?:async[ \t]+)?"
-    r"(?:def|class|function|func|fn|interface|struct|enum|trait|type)[ \t]+"
-    r"(?:\([^)\n]*\)[ \t]*)?([A-Za-z_][A-Za-z0-9_]*)",
-    re.MULTILINE,
-)
-
-
-def symbol_tokens(source: str) -> set[str]:
-    """Return tokens from names of functions, classes and types defined in source."""
-    return {token for name in _SYMBOL.findall(source) for token in split_identifier(name)}
+# A candidate must reach half the best score. Every file accepted into `touches` has to
+# be modified, so offering a weak match as scope costs the user more than omitting it.
+FLOOR_DIVISOR = 2
 
 
 def score_file(
@@ -53,8 +41,10 @@ def read_budget(path_hits: Mapping[str, Collection[str]], limit: int) -> set[str
 
 
 def top_candidates(scored: Iterable[CandidateFile], limit: int) -> tuple[CandidateFile, ...]:
-    """Return the best `limit` candidates: highest score first, ties broken by path.
+    """Return up to `limit` candidates that score at least half the best one.
 
-    A heap keeps this O(n log limit) rather than sorting every scored file.
+    Highest score first, ties broken by path. A heap keeps this O(n log limit) rather
+    than sorting every scored file.
     """
-    return tuple(heapq.nsmallest(limit, scored, key=lambda c: (-c.score, c.path)))
+    ranked = heapq.nsmallest(limit, scored, key=lambda c: (-c.score, c.path))
+    return tuple(c for c in ranked if c.score * FLOOR_DIVISOR >= ranked[0].score)

@@ -48,3 +48,36 @@ def test_a_keyword_matches_its_inflections_in_paths_and_symbols() -> None:
     }
     frame = _frame(files, "scan every file and format the result")
     assert _ranking(frame) == [("src/formatters.py", 5), ("src/repo_scanner.py", 5)]
+
+
+def test_the_owning_module_outranks_its_descriptive_tests() -> None:
+    """Test names read like the idea itself, yet the module that owns the behaviour is first."""
+    tests = "def test_kill_the_whole_process_tree(): ...\ndef test_command_times_out(): ...\n"
+    files = {
+        "src/process_tree.py": "def kill_tree(pid): ...\n",
+        "tests/test_process_tree.py": tests,
+    }
+    frame = _frame(files, "kill the whole process tree when an invariant command times out")
+    assert _ranking(frame) == [("src/process_tree.py", 10), ("tests/test_process_tree.py", 6)]
+
+
+def test_a_weak_match_is_not_offered_as_scope() -> None:
+    """One shared word in a symbol is not enough to list a file next to the real owner."""
+    files = {
+        "src/rules/anti_slop_rule.py": "class AntiSlopRule: ...\n",
+        "src/git_changes.py": "def flagged_paths(): ...\n",
+    }
+    frame = _frame(files, "anti-slop should flag stub bodies")
+    assert _ranking(frame) == [("src/rules/anti_slop_rule.py", 10)]
+    assert frame.triage_template[0].options[1].endswith("plus a new focused test file")
+
+
+def test_typescript_hooks_and_kotlin_functions_are_symbols() -> None:
+    """Declarations beyond `def` and `function` put the right file on the list."""
+    files = {
+        "src/hooks/index.ts": "export const useCartTotals = () => {\n  return 1;\n};\n",
+        "app/Checkout.kt": "class Screen {\n    private suspend fun loadCartTotals() {}\n}\n",
+        "src/other.ts": "const cartTotals = 1;\n",
+    }
+    frame = _frame(files, "cart totals are wrong")
+    assert _ranking(frame) == [("app/Checkout.kt", 4), ("src/hooks/index.ts", 4)]
