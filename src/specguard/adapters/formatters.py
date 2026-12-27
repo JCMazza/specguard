@@ -58,13 +58,17 @@ _VERDICT: dict[RuleStatus, tuple[str, str]] = {
     RuleStatus.WARN: ("PASS with {count} warning(s) - no gate failed; review them", "bold yellow"),
     RuleStatus.FAIL: ("FAIL - {count} gate(s) failed", "bold red"),
 }
+# A strict run fails on a warning although no gate failed, so its verdict has to say why.
+_STRICT_VERDICT = _VERDICT | {
+    RuleStatus.WARN: ("FAIL - {count} warning(s), which --strict does not allow", "bold red"),
+}
 
 
 def _verdict(report: VerificationReport) -> Text:
     """Word the verdict after the worst gate: a failure outranks a warning, a warning a pass."""
     counts = Counter(result.status for result in report.results)
     worst = next((s for s in (RuleStatus.FAIL, RuleStatus.WARN) if counts[s]), RuleStatus.PASS)
-    wording, style = _VERDICT[worst]
+    wording, style = (_STRICT_VERDICT if report.strict else _VERDICT)[worst]
     line = wording.format(count=counts[worst], total=len(report.results))
     return Text(f"VERDICT: {line}", style=style)
 

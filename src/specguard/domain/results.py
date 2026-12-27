@@ -9,7 +9,7 @@ from specguard.domain.models import ApprovalRecord, LoadedSpec, Mode
 
 
 class RuleStatus(StrEnum):
-    """Outcome of one verification gate. Only FAIL makes a report fail."""
+    """Outcome of one verification gate. FAIL fails a report; WARN only that of a strict run."""
 
     PASS = "pass"  # noqa: S105 - status label, not a credential
     WARN = "warn"

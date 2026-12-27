@@ -42,7 +42,9 @@ def configure_logging(level: int, *, rich: bool) -> None:
 
     Args:
         level: Minimum level for the 'specguard' logger.
-        rich: Use Rich's colourised handler (CLI) instead of plain text (MCP server).
+        rich: Use Rich's colourised handler, which lays a record out in columns as wide
+            as the terminal. Only a terminal has that width: for a pipe, a file and the
+            MCP server's log pass False, and each record is one plain line.
     """
     handler: logging.Handler
     if rich:

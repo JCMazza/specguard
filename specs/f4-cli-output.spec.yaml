@@ -1,0 +1,36 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "f4-cli-output"
+title: "Piped output keeps the terminal's width, plain log lines, and a verdict that matches the exit code"
+intent: "Output piped at a terminal is laid out to that terminal's width; log records on a stderr that is not a terminal are one plain line each; `frame` refuses an idea that is not valid UTF-8 with one error line and exit 2; under `check --strict` the report carries `strict` and `passed` is false when a gate warned, and the verdict line says so."
+touches:
+  - "src/specguard/adapters/consoles.py"
+  - "src/specguard/adapters/logging_setup.py"
+  - "src/specguard/adapters/cli.py"
+  - "src/specguard/adapters/formatters.py"
+  - "src/specguard/domain/report.py"
+  - "src/specguard/services/verifier_service.py"
+  - "src/specguard/services/typed_text.py"
+  - "src/specguard/services/framing_service.py"
+  - "src/specguard/services/assumption_service.py"
+  - "tests/test_consoles.py"
+  - "tests/test_piped_streams.py"
+  - "tests/test_cli_frame.py"
+  - "tests/test_verdict.py"
+  - "tests/test_strict_verdict.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "a33fc470db9d6fc89fb114e6e30172e1e9b0232e"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

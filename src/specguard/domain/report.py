@@ -18,6 +18,7 @@ class VerificationReport(FrozenModel):
             for the reader: no gate reads it and it never changes the verdict.
         assumption_log_error: Why `assumptions` is empty although the log may hold
             entries: the one-line reason the log could not be read. Otherwise None.
+        strict: Whether the run was asked to fail on a warning too (`check --strict`).
     """
 
     spec_id: str
@@ -25,12 +26,14 @@ class VerificationReport(FrozenModel):
     results: tuple[RuleResult, ...]
     assumptions: tuple[Assumption, ...] = ()
     assumption_log_error: str | None = None
+    strict: bool = False
 
     @computed_field
     @property
     def passed(self) -> bool:
-        """Return True when no rule failed; warnings do not block."""
-        return all(r.status is not RuleStatus.FAIL for r in self.results)
+        """Return True when no rule failed and, in a strict run, none warned either."""
+        blocking = {RuleStatus.FAIL, RuleStatus.WARN} if self.strict else {RuleStatus.FAIL}
+        return all(r.status not in blocking for r in self.results)
 
     @computed_field
     @property

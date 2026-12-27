@@ -24,17 +24,34 @@ def tolerate_unencodable(stream: TextIO) -> None:
         stream.reconfigure(errors="backslashreplace")
 
 
-def output_width(stream_is_terminal: bool, env: Mapping[str, str]) -> int | None:
-    """Return the width for a console on a stream, or None to let Rich measure it.
+def terminal_in_reach(platform: str, *, stdin: bool, stdout: bool, stderr: bool) -> bool:
+    """Return True when Rich can measure a terminal, whether or not stdout is one.
 
-    Rich measures a terminal and obeys a numeric COLUMNS. Given neither it assumes 80
-    columns, which folds the paths of a report read in a CI log or by an agent.
+    Rich asks the standard streams in turn for a terminal's size, so a report piped to
+    `less` or `tee` at a terminal is laid out to that terminal. On Windows it asks only
+    the two output streams.
 
     Args:
-        stream_is_terminal: Whether the stream is an interactive terminal.
+        platform: The machine's sys.platform.
+        stdin: Whether standard input is a terminal.
+        stdout: Whether standard output is a terminal.
+        stderr: Whether standard error is a terminal.
+    """
+    return stdout or stderr or (stdin and platform != "win32")
+
+
+def output_width(in_reach: bool, env: Mapping[str, str]) -> int | None:
+    """Return the width for the console on stdout, or None to let Rich measure it.
+
+    Rich measures a terminal on a standard stream and obeys a numeric COLUMNS. Given
+    neither it assumes 80 columns, which folds the paths of a report read in a CI log
+    or by an agent.
+
+    Args:
+        in_reach: Whether Rich has a terminal to measure, as terminal_in_reach tells.
         env: The process environment.
     """
-    if stream_is_terminal or env.get("COLUMNS", "").isdigit():
+    if in_reach or env.get("COLUMNS", "").isdigit():
         return None
     return PIPED_WIDTH
 
@@ -54,7 +71,9 @@ def shown_on_terminal(stream: TextIO | None) -> bool:
 
 def stdout_console() -> Console:
     """Return the console for a command's results."""
-    return Console(width=output_width(shown_on_terminal(sys.stdout), os.environ))
+    stdin, stdout, stderr = (shown_on_terminal(s) for s in (sys.stdin, sys.stdout, sys.stderr))
+    in_reach = terminal_in_reach(sys.platform, stdin=stdin, stdout=stdout, stderr=stderr)
+    return Console(width=output_width(in_reach, os.environ))
 
 
 def stderr_console() -> Console:

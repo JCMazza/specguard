@@ -81,8 +81,8 @@ def test_strict_turns_a_warning_into_exit_1(git_repo: Path) -> None:
     _calc_project(git_repo, with_test=False)
     lenient, strict = run_cli(git_repo, "check"), run_cli(git_repo, "check", "--strict")
     assert (lenient[0], strict[0]) == (0, EXIT_FAILED)
-    for _, out in (lenient, strict):
-        assert "VERDICT: PASS with 1 warning(s) - no gate failed; review them" in out
+    assert "VERDICT: PASS with 1 warning(s) - no gate failed; review them" in lenient[1]
+    assert "VERDICT: FAIL - 1 warning(s), which --strict does not allow" in strict[1]
 
 
 def test_strict_leaves_a_run_without_warnings_at_exit_0(git_repo: Path) -> None:
@@ -95,11 +95,12 @@ def test_strict_leaves_a_run_without_warnings_at_exit_0(git_repo: Path) -> None:
 def test_json_and_mcp_results_carry_the_warning_count(
     git_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Machines get the count as a field, and --strict gives --json the same exit code."""
+    """Under --strict the JSON agrees with exit code 1; the MCP tool is never strict."""
     _calc_project(git_repo, with_test=False)
     code, out = run_cli(git_repo, "check", "--json", "--strict")
     report = json.loads(out)
-    assert (code, report["passed"], report["warnings"]) == (EXIT_FAILED, True, 1)
+    assert (code, report["strict"], report["passed"]) == (EXIT_FAILED, True, False)
+    assert report["warnings"] == 1
     monkeypatch.setenv(ROOT_ENV, str(git_repo))
     answer = call("verify_implementation")
-    assert (answer["passed"], answer["warnings"]) == (True, 1)
+    assert (answer["strict"], answer["passed"], answer["warnings"]) == (False, True, 1)

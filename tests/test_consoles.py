@@ -43,7 +43,7 @@ def test_a_stream_that_is_not_an_encoded_file_is_left_alone() -> None:
 
 
 @pytest.mark.parametrize(
-    ("is_terminal", "env", "width"),
+    ("in_reach", "env", "width"),
     [
         (True, {}, None),
         (False, {"COLUMNS": "120"}, None),
@@ -52,10 +52,10 @@ def test_a_stream_that_is_not_an_encoded_file_is_left_alone() -> None:
     ],
 )
 def test_only_output_nobody_sized_gets_the_wide_default(
-    is_terminal: bool, env: dict[str, str], width: int | None
+    in_reach: bool, env: dict[str, str], width: int | None
 ) -> None:
     """A terminal and a COLUMNS the reader set are measured by Rich; a bare pipe is wide."""
-    assert output_width(is_terminal, env) == width
+    assert output_width(in_reach, env) == width
 
 
 class Terminal(io.StringIO):
