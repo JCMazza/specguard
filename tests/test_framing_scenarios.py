@@ -1,4 +1,4 @@
-"""Ideas that used to rank the wrong files, framed against small in-memory repositories."""
+"""Whole-frame scenarios: which files an idea ranks, framed against small in-memory repositories."""
 
 from specguard.domain.framing import TaskFrame
 from specguard.services.framing_service import FramingService
@@ -99,3 +99,15 @@ def test_a_go_project_is_not_told_to_run_pytest() -> None:
     gate = _frame(files, "cart total is wrong").triage_template[2]
     assert gate.options[1] == "The full suite: go test ./..."
     assert "pytest" not in " ".join(gate.options)
+
+
+def test_short_words_match_their_plural_and_doubled_forms() -> None:
+    """'keys' finds `key` and 'logging' finds `log`; `use_cache` is still not about users."""
+    files = {
+        "src/log.py": "def log_event(): ...\n",
+        "src/api_key.py": "def rotate_key(): ...\n",
+        "src/hooks.py": "def use_cache(): ...\n",
+    }
+    frame = _frame(files, "logging leaks the API keys of a user")
+    assert frame.keywords == ("logging", "leaks", "api", "keys", "user")
+    assert _ranking(frame) == [("src/api_key.py", 8), ("src/log.py", 5)]

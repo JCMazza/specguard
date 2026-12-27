@@ -4,7 +4,8 @@ import re
 import unicodedata
 from collections.abc import Iterable
 
-from specguard.services.matching import terms_match
+from specguard.services.matching import Keyword, same_word
+from specguard.services.stopwords import STOPWORDS
 
 # Letters and digits of any script, without "_": a half-ASCII word must stay one word.
 _WORD = re.compile(r"[^\W_]+")
@@ -16,27 +17,6 @@ _CONTRACTION = re.compile(r"(?:n['\u2019]t|['\u2019](?:s|re|ve|ll|d|m))\b", re.I
 MIN_KEYWORD_LEN = 3
 # Bounds matching cost for arbitrarily long ideas.
 MAX_KEYWORDS = 12
-
-# English function words, contractions typed without their apostrophe, and generic dev
-# words that say nothing about *where* code lives.
-_STOPWORD_TEXT = """
-    about above across after again against all almost along already also although always
-    among and any anyone anything are around because been before being below between beyond
-    both but can cannot could currently did does doing done during each either else ever every
-    everyone everything everywhere few for from get gets got had has have having her here hers
-    him his how however instead into its itself just let lets like make makes making many may
-    maybe might more most much must need needs never new nor not nothing now off often once
-    only onto other our out over per please rather really same several she should since some
-    someone something still such than that the their them themselves then there these they
-    this those though through too under unless until upon use used using very via want wants
-    was were what when where whether which while who whose why will with within without would
-    yet you your arent cant couldnt didnt doesnt dont hadnt hasnt havent isnt shouldnt wasnt
-    werent wont wouldnt add adds added adding fix fixes fixed fixing bug bugs issue issues
-    problem problems change changes changed changing implement implements implemented
-    implementing handle handles handled handling support supports supported supporting thing
-    things stuff work works worked working broken correct correctly properly
-    """
-STOPWORDS = frozenset(_STOPWORD_TEXT.split())
 
 
 def _fold(text: str) -> str:
@@ -57,32 +37,39 @@ def split_identifier(text: str) -> list[str]:
     return [part.lower() for word in words for part in _CAMEL.findall(word)]
 
 
-def _merged(kept: list[str], token: str) -> list[str]:
-    """Return kept plus token, or with token folded into the inflected forms it matches.
+def _joined(kept: list[Keyword], token: str) -> list[Keyword]:
+    """Return kept plus token: as a keyword of its own, or as one more form of its word.
 
-    The shortest form stays, in the earliest slot: 'test' matches every inflection of
-    itself, and counting 'tests' as well would score one concept twice.
+    A token can be a form of two keywords at once ('repeated' links 'repeatedly' and
+    'repeat'); they become one, in the earlier slot. Comparing with the keyword's own
+    word, not with each of its forms, keeps the cost per token fixed.
     """
-    slots = [i for i, word in enumerate(kept) if terms_match(word, token)]
+    slots = [i for i, keyword in enumerate(kept) if same_word(keyword.word, token)]
     if not slots:
-        return [*kept, token]
-    merged = [word for i, word in enumerate(kept) if i not in slots[1:]]
-    merged[slots[0]] = min((token, *(kept[i] for i in slots)), key=len)
-    return merged
+        return [*kept, Keyword(token, (token,))]
+    forms = (*(form for i in slots for form in kept[i].forms), token)
+    joined = [keyword for i, keyword in enumerate(kept) if i not in slots[1:]]
+    joined[slots[0]] = Keyword(min(forms, key=len), forms)
+    return joined
 
 
-def _distinct(tokens: Iterable[str]) -> tuple[str, ...]:
-    """Return the first MAX_KEYWORDS words, one per group of inflected forms."""
-    kept: list[str] = []
-    for token in tokens:
-        kept = _merged(kept, token)
+def _grouped(tokens: Iterable[str]) -> tuple[Keyword, ...]:
+    """Return the first MAX_KEYWORDS words, each with the forms the tokens spell it in."""
+    kept: list[Keyword] = []
+    for token in dict.fromkeys(tokens):
+        kept = _joined(kept, token)
         if len(kept) == MAX_KEYWORDS:
             break
     return tuple(kept)
 
 
-def extract_keywords(raw_idea: str) -> tuple[str, ...]:
-    """Return up to 12 meaningful terms in order of first appearance, one per inflected word."""
+def extract_keywords(raw_idea: str) -> tuple[Keyword, ...]:
+    """Return up to 12 meaningful words in order of first appearance.
+
+    Inflected forms of one word ('tests', 'testing') are one keyword, named by the
+    shortest form and remembering the others, so the word is matched in any spelling
+    the idea uses and still counted once.
+    """
     tokens = split_identifier(_CONTRACTION.sub(" ", raw_idea))
     kept = (t for t in tokens if len(t) >= MIN_KEYWORD_LEN and not t.isdigit())
-    return _distinct(t for t in kept if t not in STOPWORDS)
+    return _grouped(t for t in kept if t not in STOPWORDS)

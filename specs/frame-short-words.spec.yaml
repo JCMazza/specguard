@@ -1,0 +1,33 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "frame-short-words"
+title: "frame matches short words by plural and doubled forms and counts each word once"
+intent: "A three-letter word matches its -s plural and its doubled-letter forms (key and keys, run and running, log and logger) but takes no other ending, so use still does not match user. Two forms of one word in an idea (tests and testing, scanner and scans) are one keyword that a file matches through either form and scores once. A stopword in a path or a symbol name is no evidence, so settings does not match set_name; set and uses join get as stopwords. A declaration yields its declared name, never a keyword or a receiver type (Kotlin fun interface and generic receivers, C# record class and record struct)."
+touches:
+  - "src/specguard/services/stopwords.py"
+  - "src/specguard/services/keywords.py"
+  - "src/specguard/services/matching.py"
+  - "src/specguard/services/framing_service.py"
+  - "src/specguard/services/symbols.py"
+  - "tests/test_matching.py"
+  - "tests/test_keyword_index.py"
+  - "tests/test_grounding.py"
+  - "tests/test_framing_scenarios.py"
+  - "tests/test_framing_word_scenarios.py"
+  - "tests/test_symbols.py"
+  - "tests/test_symbol_scan_cost.py"
+invariants:
+  - id: "checks-pass"
+    description: "Checks pass."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "1113ef7cf9f085cfb943eafab339f0d2b324250f"
+policy:
+  require_tests: false
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

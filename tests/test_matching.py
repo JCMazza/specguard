@@ -1,8 +1,8 @@
-"""Word matching: inflectional endings match, bare prefixes do not."""
+"""Word matching: inflectional endings match, bare prefixes and short look-alikes do not."""
 
 import pytest
 
-from specguard.services.matching import ENDINGS, KeywordIndex, terms_match
+from specguard.services.matching import ENDINGS, same_word, stems, terms_match
 
 
 @pytest.mark.parametrize(
@@ -22,6 +22,12 @@ from specguard.services.matching import ENDINGS, KeywordIndex, terms_match
         ("flag", "flagged"),
         ("scan", "scanners"),
         ("format", "formatting"),
+        ("key", "keys"),
+        ("apis", "api"),
+        ("run", "running"),
+        ("log", "logger"),
+        ("map", "mapped"),
+        ("tag", "taggings"),
     ],
 )
 def test_terms_match_equal_words_and_inflections(keyword: str, token: str) -> None:
@@ -45,35 +51,68 @@ def test_every_listed_ending_matches() -> None:
         ("readme", "read"),
         ("repository", "repo"),
         ("cart", "car"),
-        ("user", "use"),
-        ("apis", "api"),
         ("planet", "plan"),
         ("voice", "invoice"),
         ("parsing", "parser"),
     ],
 )
 def test_terms_do_not_match_on_a_shared_prefix_alone(keyword: str, token: str) -> None:
-    """Prefixes, abbreviations, stems under 4 letters and sibling inflections do not match."""
+    """Prefixes, abbreviations and sibling inflections do not match."""
     assert not terms_match(keyword, token)
     assert not terms_match(token, keyword)
 
 
-WORDS = (
-    "cart", "carts", "car", "cartography", "stream", "streaming", "str",
-    "voice", "invoice", "flag", "flagged", "api", "apis",
+@pytest.mark.parametrize(
+    ("keyword", "token"),
+    [
+        ("user", "use"),
+        ("used", "use"),
+        ("card", "car"),
+        ("apply", "app"),
+        ("error", "err"),
+        ("order", "ord"),
+        ("string", "str"),
+        ("boxes", "box"),
+        ("bill", "bil"),
+        ("ids", "id"),
+        ("idd", "id"),
+    ],
+)
+def test_a_three_letter_word_takes_only_its_plural_and_doubled_forms(
+    keyword: str, token: str
+) -> None:
+    """Short words plus an ending are usually other words; under 3 letters nothing matches."""
+    assert not terms_match(keyword, token)
+    assert not terms_match(token, keyword)
+
+
+def test_stems_are_the_word_and_each_spelling_it_inflects() -> None:
+    """A word's stems are itself and every shorter word it matches, however long it is."""
+    assert stems("scanners") == {"scanners", "scanner", "scanne", "scann", "scan"}
+    assert (stems("logs"), stems("user"), stems("id")) == ({"logs", "log"}, {"user"}, {"id"})
+    endless = "x" * 100_000
+    assert stems(f"{endless}ing") == {f"{endless}ing", endless, endless[:-1]}
+
+
+SIBLINGS = (
+    ("tests", "testing"), ("logs", "logging"), ("checked", "checks"), ("scanner", "scanning"),
+    ("parser", "parsing"), ("timer", "times"), ("test", "tests"), ("cart", "cart"),
+)  # fmt: skip
+STRANGERS = (
+    ("cars", "cart"), ("cars", "card"), ("uses", "user"), ("repo", "report"), ("mode", "model"),
+    ("parse", "parsing"), ("query", "queries"), ("files", "filter"), ("ids", "id"),
 )  # fmt: skip
 
 
-def test_keyword_index_agrees_with_pairwise_matching() -> None:
-    """The prefix index finds exactly the keywords that comparing every pair finds."""
-    index = KeywordIndex.of(WORDS)
-    for token in (*WORDS, "cartographer", "x", "stre", "flags", "flagging"):
-        expected = {keyword for keyword in WORDS if terms_match(keyword, token)}
-        assert index.hits([token]) == expected, token
+@pytest.mark.parametrize(("first", "second"), SIBLINGS)
+def test_forms_that_share_a_stem_are_one_word(first: str, second: str) -> None:
+    """Two inflections of one stem are one word, though neither matches the other."""
+    assert same_word(first, second)
+    assert same_word(second, first)
 
 
-def test_keyword_index_collects_hits_across_tokens() -> None:
-    """Hits are the union over all tokens; unrelated tokens and no tokens give none."""
-    index = KeywordIndex.of(WORDS)
-    assert index.hits(["carts", "streams", "unrelated"]) == {"cart", "carts", "stream"}
-    assert index.hits([]) == frozenset()
+@pytest.mark.parametrize(("first", "second"), STRANGERS)
+def test_words_without_a_shared_stem_stay_apart(first: str, second: str) -> None:
+    """Look-alikes and spelling changes (a dropped e, y to ies) are different words."""
+    assert not same_word(first, second)
+    assert not same_word(second, first)

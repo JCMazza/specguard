@@ -6,10 +6,14 @@ from types import MappingProxyType
 
 from specguard.services.keywords import split_identifier
 
-_NAME = r"([A-Za-z_][A-Za-z0-9_]*)"
+_ID = "[A-Za-z_][A-Za-z0-9_]*"
+_NAME = f"({_ID})"
 _ACCESS = "public|private|protected|internal"
 # An attribute on the declaration's own line, such as Swift's `@objc` or `@available(...)`.
 _ATTRIBUTE = r"@[A-Za-z_][A-Za-z0-9_.]*(?:\([^)\n]*\))?"
+# A type-argument list on one line, nested up to three deep: `<String, List<Pair<K, V>>>`.
+# Each character has one reading, so a line of unclosed brackets is given up in one pass.
+_ARGS = r"<(?:[^<>\n]|<(?:[^<>\n]|<[^<>\n]*>)*>)*>"
 
 
 def _declaration(modifiers: str, keywords: str, before_name: str = "") -> re.Pattern[str]:
@@ -36,14 +40,15 @@ _JS_BINDING = rf"(?:const|let|var)[ \t]+(?!enum[ \t]){_NAME}"
 _JS_EXPORT = re.compile(rf"^[ \t]*export[ \t]+(?:declare[ \t]+)?{_JS_BINDING}", re.MULTILINE)
 _JS_FUNCTION = re.compile(
     rf"^[ \t]*{_JS_BINDING}[ \t]*(?::[^=\n]*)?=[ \t]*(?:async[ \t]+)?"
-    r"(?:function\b|\(|[A-Za-z_][A-Za-z0-9_]*[ \t]*=>)",
+    rf"(?:function\b|\(|{_ID}[ \t]*=>)",
     re.MULTILINE,
 )
 _PYTHON = _declaration("async", "def|class")
 _ECMASCRIPT = _declaration(
     "export|default|declare|abstract|async|const",
     r"function\*?|class|interface|enum|type|namespace",
-    before_name=r"(?:\*[ \t]*)?",
+    # An anonymous `export default class extends Base` declares no name.
+    before_name=r"(?:\*[ \t]*)?(?!(?:extends|implements)\b)",
 )
 _GO = _declaration("", "func|type", before_name=r"(?:\([^)\n]*\)[ \t]*)?")
 _RUST = _declaration(
@@ -54,23 +59,35 @@ _SWIFT = _declaration(
     f"{_ACCESS}|fileprivate|open|static|class|final|override|mutating|required|convenience"
     f"|indirect|{_ATTRIBUTE}",
     "func|class|struct|enum|protocol|extension|actor|typealias",
+    # `class var shared` is a type property; `class` is a modifier there, not a keyword.
+    before_name=r"(?!(?:var|subscript)\b)",
 )
-# Before a Kotlin function's name come its type parameters and its receiver type.
-_KOTLIN = _declaration(
+_KOTLIN_MODIFIERS = (
     f"{_ACCESS}|open|abstract|final|override|suspend|inline|operator|infix|data|sealed|enum"
-    f"|annotation|inner|value|companion|expect|actual|{_ATTRIBUTE}",
-    "fun|class|interface|object|typealias",
-    before_name=r"(?:<[^>\n]*>[ \t]*)?(?:[A-Za-z_][A-Za-z0-9_<>?,]*\.)*",
+    f"|annotation|inner|value|companion|expect|actual|{_ATTRIBUTE}"
 )
+# `fun interface Callback` declares Callback, so `fun` is a modifier before a type.
+_KOTLIN_TYPE = _declaration(f"{_KOTLIN_MODIFIERS}|fun", "class|interface|object|typealias")
+# Before a Kotlin function's name come its type parameters and its receiver type, and
+# after it comes "(". Requiring that keeps a receiver this table cannot read, such as
+# one holding a function type, from being taken for the name.
+_KOTLIN_FUN = _declaration(
+    _KOTLIN_MODIFIERS,
+    "fun",
+    before_name=rf"(?:{_ARGS}[ \t]*)?(?:{_ID}(?:{_ARGS})?\??\.)*(?={_ID}[ \t]*\()",
+)
+# A Ruby name may be qualified (`class Admin::Users`, `def self.find`, `def Money.parse`).
+# What follows the last qualifier is the name, or nothing this table reads (`def self.[]`).
 _RUBY = _declaration(
     "private|protected|public|private_class_method",
     "def|class|module",
-    before_name=r"(?:self\.|(?:[A-Za-z_][A-Za-z0-9_]*::)*)",
+    before_name=rf"(?:{_ID}(?:::|\.))*(?!{_ID}(?:::|\.))",
 )
 # Shared by Java, C#, PHP, C and C++. Finds their types and PHP functions; methods in
-# these languages carry no keyword to anchor on.
+# these languages carry no keyword to anchor on. `enum` and `record` are modifiers too:
+# `enum class Kind` and `record struct Point` declare Kind and Point.
 _C_FAMILY = _declaration(
-    f"{_ACCESS}|static|final|abstract|sealed|partial|readonly|enum|typedef",
+    f"{_ACCESS}|static|final|abstract|sealed|partial|readonly|enum|typedef|record",
     "class|interface|struct|enum|trait|record|function",
 )
 _FAMILIES: tuple[tuple[str, tuple[re.Pattern[str], ...]], ...] = (
@@ -79,7 +96,7 @@ _FAMILIES: tuple[tuple[str, tuple[re.Pattern[str], ...]], ...] = (
     (".go", (_GO,)),
     (".rs", (_RUST,)),
     (".swift", (_SWIFT,)),
-    (".kt", (_KOTLIN,)),
+    (".kt", (_KOTLIN_TYPE, _KOTLIN_FUN)),
     (".rb", (_RUBY,)),
     (".java .cs .php .c .h .cpp .hpp", (_C_FAMILY,)),
 )

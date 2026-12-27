@@ -1,7 +1,7 @@
 """Cold-start framing: turn a one-line idea into a grounded, triage-ready TaskFrame."""
 
 import logging
-from collections.abc import Collection, Sequence
+from collections.abc import Collection
 
 from specguard.domain.conventions import CONTRACT_PATTERNS, SPEC_DIR, is_contract, is_state
 from specguard.domain.exceptions import SpecValidationError
@@ -54,15 +54,15 @@ class FramingService:
         if not idea or max_candidates < 1:
             msg = "Describe the idea in a few words, and ask for at least one candidate."
             raise SpecValidationError(msg)
-        keywords = extract_keywords(idea)
-        topic = slugify(keywords)
+        index = KeywordIndex.of(extract_keywords(idea))
+        topic = slugify(index.words)
         slug = free_slug(topic, self._spec_exists)
-        candidates = self._ground(keywords, max_candidates)
+        candidates = self._ground(index, max_candidates)
         logger.info("Framed '%s' -> %s with %d candidate(s)", idea, slug, len(candidates))
         return TaskFrame(
             raw_idea=idea,
             slug=slug,
-            keywords=keywords,
+            keywords=index.words,
             candidates=candidates,
             triage_template=build_triage(candidates, topic),
             agent_instruction=AGENT_INSTRUCTION,
@@ -77,16 +77,15 @@ class FramingService:
         names = (pattern.replace("*", spec_id) for pattern in CONTRACT_PATTERNS)
         return any(self._reader.read_file(f"{SPEC_DIR}/{name}") is not None for name in names)
 
-    def _ground(self, keywords: Sequence[str], limit: int) -> tuple[CandidateFile, ...]:
+    def _ground(self, index: KeywordIndex, limit: int) -> tuple[CandidateFile, ...]:
         """Score every eligible file; skip the scan entirely when there is nothing to match."""
-        if not keywords:
+        if not index.words:
             return ()
-        index = KeywordIndex.of(keywords)
         files = (p for p in self._scanner.list_files() if not (is_contract(p) or is_state(p)))
         in_path = {path: index.hits(split_identifier(path)) for path in files}
         readable = read_budget(in_path, self._max_source_files)
         scored = (
-            score_file(path, hits, self._symbol_hits(path, index, readable), keywords)
+            score_file(path, hits, self._symbol_hits(path, index, readable), index.words)
             for path, hits in in_path.items()
         )
         return top_candidates((c for c in scored if c is not None), limit)
