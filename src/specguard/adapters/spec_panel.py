@@ -10,8 +10,9 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
+from specguard.adapters.hanging_rows import hanging_rows
 from specguard.adapters.locked_panel import locked_lines
-from specguard.adapters.one_line import command_line, exact, prose
+from specguard.adapters.one_line import command_line, exact, prose, prose_lines
 from specguard.domain.models import AtomicSpec
 from specguard.domain.policy import Policy
 from specguard.services.approval_service import LEGACY_APPROVAL_FILE, SpecReview
@@ -36,6 +37,17 @@ _GATE_OFF = {
     ("max_diff_lines", "null"): "no limit on changed lines",
     ("locked_patterns", "[]"): "locks no file",
 }
+
+
+def _intent_lines(intent: str) -> list[str]:
+    """Keep a one-line intent beside its label; list a longer one line by line below it.
+
+    The indent is what tells an intent line that reads like a field from the panel's own.
+    """
+    lines = prose_lines(intent)
+    if len(lines) == 1:
+        return [f"Intent: {lines[0]}"]
+    return ["Intent:", *(f"    {line}" for line in lines)]
 
 
 def _invariant_lines(spec: AtomicSpec) -> list[str]:
@@ -70,7 +82,7 @@ def _lines(review: SpecReview, approval: str) -> list[str]:
         f"File: {exact(loaded.path)} ({loaded.line_count} lines)",
         f"Base: {exact(spec.base_ref)} ({_BASE[review.base_is_head]})",
         f"Approval: {approval}",
-        f"Intent: {prose(spec.intent)}",
+        *_intent_lines(spec.intent),
         "Touches:",
         *(f"  - {exact(path)}" for path in spec.touches),
         *_invariant_lines(spec),
@@ -80,14 +92,14 @@ def _lines(review: SpecReview, approval: str) -> list[str]:
 
 
 def _body(console: Console, lines: list[str]) -> Text:
-    """Wrap each line to the panel, indenting what does not fit on a line's first row.
+    """Fit each line to the panel, indenting what does not fit on a line's first row.
 
     Left to the terminal, a long value would continue at the margin, where its words
     could be read as a field of their own. Only the panel's own lines start there.
     """
-    width = max(console.width - _FRAME - len(_HANGING), 1)
-    rows = (Text(line).wrap(console, width) for line in lines)
-    return Text("\n").join(Text(f"\n{_HANGING}").join(row) for row in rows)
+    width = max(console.width - _FRAME, 1)
+    rows = (hanging_rows(line, width, len(_HANGING)) for line in lines)
+    return Text("\n".join(f"\n{_HANGING}".join(row) for row in rows))
 
 
 def render_review(console: Console, review: SpecReview, *, approval: str | None = None) -> None:

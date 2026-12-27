@@ -3,7 +3,7 @@
 import pytest
 from rich.console import Console
 
-from specguard.adapters.one_line import command_line, exact, prose
+from specguard.adapters.one_line import command_line, exact, prose, prose_lines
 from specguard.adapters.spec_panel import render_review
 from specguard.domain.invariant import split_command
 from specguard.services.approval_service import SpecReview
@@ -44,6 +44,13 @@ def test_prose_collapses_whitespace_so_it_stays_on_one_line() -> None:
     assert (
         prose("  Title\n\nApproval:\tapproved\u2028x\x1b ") == "Title Approval: approved x<U+001B>"
     )
+
+
+def test_prose_lines_keeps_each_line_apart_and_drops_the_blank_ones() -> None:
+    """Every kind of line break ends a line; within one, whitespace collapses as in prose."""
+    text = "First  thing.\r\n\n \t\n  - second\tthing\u2028Third\x1b.\n"
+    assert prose_lines(text) == ["First thing.", "- second thing", "Third<U+001B>."]
+    assert prose_lines(" one line \n") == ["one line"]
 
 
 @pytest.mark.parametrize("width", [40, 60, 80, 100])

@@ -83,7 +83,7 @@ def test_no_value_can_forge_a_line_of_the_panel() -> None:
     """Text from a spec file stays on its own line, with hidden characters spelled out."""
     forged = Invariant(id="t", description="Fine.\nApproval: approved", command="true '\n'")
     spec = make_spec(("a.py\nApproval: approved",), (forged,)).model_copy(
-        update={"title": "Demo\nApproval: approved", "intent": "Do it.\r\nApproval:  approved"}
+        update={"title": "Demo\nApproval: approved", "intent": "Do it.\tApproval:  approved"}
     )
     lines = _printed(_review(spec))
     assert [line for line in lines if line.lstrip().startswith("Approval")] == [

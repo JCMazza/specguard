@@ -21,6 +21,17 @@ def test_draft_defaults_title_to_id_and_trims_the_intent() -> None:
     )
 
 
+@pytest.mark.parametrize("command", ["pytest -q", 'uv run pytest -k "a b"'])
+def test_the_starter_invariant_is_described_by_what_it_proves(command: str) -> None:
+    """The description names the command and the outcome that counts as passing."""
+    check = make_draft(check_cmd=command).to_spec(HEAD_SHA).invariants[0]
+    assert (check.id, check.description, check.command) == (
+        "checks-pass",
+        f"`{command}` exits 0",
+        command,
+    )
+
+
 @pytest.mark.parametrize("blank", ["", "   ", "\n\t"])
 def test_a_draft_without_an_intent_is_rejected(blank: str) -> None:
     """No placeholder stands in for a missing intent: a blank one is a validation error."""

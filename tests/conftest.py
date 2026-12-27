@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from specguard.adapters.cli_support import HEADLESS_APPROVAL_ENV
 from specguard.adapters.wiring import state_dir
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.infrastructure.state_location import STATE_DIR_ENV
@@ -55,10 +56,13 @@ def user_state_dir(
 ) -> Path:
     """Point $SPECGUARD_STATE_DIR at a directory of this test's own, outside any project.
 
-    Autouse, so no test reads or writes the state of the person running the suite.
+    Autouse, so no test reads or writes the state of the person running the suite, or
+    takes the headless-approval override from their shell: a test that needs a person
+    passes it itself.
     """
     directory = tmp_path_factory.mktemp("user-state")
     monkeypatch.setenv(STATE_DIR_ENV, str(directory))
+    monkeypatch.delenv(HEADLESS_APPROVAL_ENV, raising=False)
     return directory
 
 
