@@ -61,7 +61,8 @@ CheckCmd = Annotated[
         description=(
             "Triage answer 3: the command the user chose to prove the change, e.g. "
             "`pytest -q tests/test_cart.py`. It is one command, run from the project root "
-            "without a shell: no `&&`, pipes, redirects or `VAR=x` prefixes."
+            "without a shell: no `&&`, pipes, redirects or `VAR=x` prefixes. One that needs "
+            'them is refused unless written as `sh -c "..."` or `env VAR=x ...`.'
         )
     ),
 ]

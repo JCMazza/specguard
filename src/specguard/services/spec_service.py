@@ -3,13 +3,13 @@
 import logging
 
 from specguard.domain.exceptions import SpecGuardError
-from specguard.domain.models import MAX_SPEC_LINES, LoadedSpec
+from specguard.domain.models import LoadedSpec
 from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
 from specguard.services.active_spec import load_active_spec, no_active_spec
 from specguard.services.spec_draft import SpecDraft
-from specguard.services.spec_writer import check_line_budget, pin_draft, write_spec
+from specguard.services.spec_writer import SizeBudget, pin_draft, write_spec
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +25,7 @@ class SpecService:
         repo: SpecRepositoryPort,
         store: ApprovalStorePort,
         changes: ChangeSetPort,
-        max_lines: int = MAX_SPEC_LINES,
+        budget: SizeBudget | None = None,
     ) -> None:
         """Create the service.
 
@@ -33,12 +33,12 @@ class SpecService:
             repo: Spec files in the project.
             store: The user's active-spec pointer, and approvals to forget.
             changes: Resolves the commit recorded as base_ref; lists uncommitted changes.
-            max_lines: Line budget enforced when a spec is created or activated.
+            budget: Lines and characters a spec may have when it is created or activated.
         """
         self._repo = repo
         self._store = store
         self._changes = changes
-        self._max_lines = max_lines
+        self._budget = budget or SizeBudget()
 
     def init_spec(self, draft: SpecDraft, *, allow_dirty: bool = False) -> LoadedSpec:
         """Write a starter spec from draft, pinned to its base commit, and activate it.
@@ -54,7 +54,7 @@ class SpecService:
             StateError: The user's state cannot be read or written.
         """
         spec = pin_draft(self._changes, draft, allow_dirty=allow_dirty)
-        path = write_spec(self._repo, spec, self._max_lines)
+        path = write_spec(self._repo, spec, self._budget)
         try:
             # The file is new, so an approval stored for its path belongs to a file that
             # is gone. Kept, it would approve a proposal that repeats the old text.
@@ -81,7 +81,7 @@ class SpecService:
             SpecValidationError: The spec is invalid or over budget.
         """
         loaded = self._repo.load_spec(spec_path)
-        check_line_budget(loaded.line_count, loaded.path, self._max_lines)
+        self._budget.check(loaded.line_count, loaded.char_count, loaded.path)
         if not keep_approval:
             self._store.revoke(loaded.path)
         self._store.set_active(loaded.path)

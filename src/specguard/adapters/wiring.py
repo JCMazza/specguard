@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from specguard.adapters.root_check import existing_root
-from specguard.domain.ports import LockedFilesPort, VerificationRulePort
+from specguard.domain.ports import VerificationRulePort
+from specguard.domain.system_ports import LockedFilesPort
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.infrastructure.git_changes import GitChangeSet
 from specguard.infrastructure.repo_scanner import GitRepoScanner

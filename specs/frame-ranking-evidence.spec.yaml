@@ -1,0 +1,28 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "frame-ranking-evidence"
+title: "frame ranks the owning module first and lists only strong candidates"
+intent: "frame finds declarations with one pattern table per language family (the TypeScript, Rust, Go, Swift, Kotlin and Ruby forms included), ignores test-named symbols so a module outranks its own tests, and lists only candidates that score at least half of the best match."
+touches:
+  - "src/specguard/services/symbols.py"
+  - "src/specguard/services/ranking.py"
+  - "src/specguard/services/framing_service.py"
+  - "tests/test_symbols.py"
+  - "tests/test_ranking.py"
+  - "tests/test_framing_scenarios.py"
+  - "tests/test_framing_service.py"
+invariants:
+  - id: "checks-pass"
+    description: "Checks pass."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "fb7f1890c784afe84b05faf71ce5e07792cae6fb"
+policy:
+  require_tests: false
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

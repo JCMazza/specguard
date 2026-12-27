@@ -2,8 +2,8 @@
 
 from specguard.domain.locked_changes import ChangeKind, LockedChange, locked_changes
 from specguard.domain.models import ApprovalRecord, Mode
-from specguard.domain.ports import LockedFilesPort
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
+from specguard.domain.system_ports import LockedFilesPort
 from specguard.rules.result import result
 
 NO_SNAPSHOT = (

@@ -1,9 +1,8 @@
 """Declared file paths: the one spelling of a `touches` entry that every gate compares.
 
-Pure string handling (posixpath and ntpath), so the domain stays free of filesystem access.
+Pure string handling (posixpath), so the domain stays free of filesystem access.
 """
 
-import ntpath
 import posixpath
 from collections.abc import Callable
 from typing import Annotated
@@ -22,8 +21,9 @@ NOT_A_FILE_PATH = (
 _REFUSALS: tuple[tuple[str, Callable[[str, str], bool]], ...] = (
     ("it names no file", lambda _, path: path == "."),
     ("it spans several lines", lambda text, _: len(text.splitlines()) > 1),
-    # A drive covers `C:\x`, the drive-relative `C:x` and, with the slash, every UNC form.
-    ("it is absolute", lambda text, _: text.startswith("/") or bool(ntpath.splitdrive(text)[0])),
+    # A colon in second place is a Windows drive, in `C:\x` and in the drive-relative `C:x`;
+    # a leading slash covers every UNC form too.
+    ("it is absolute", lambda text, _: text.startswith("/") or text[1:2] == ":"),
     ("it leaves the project", lambda _, path: f"{path}/".startswith("../")),
     ("it names a directory", lambda text, _: text.endswith("/")),
     (

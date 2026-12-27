@@ -1,6 +1,9 @@
 """The MCP server's error boundary and its entry point, in-process."""
 
 import logging
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import fastmcp
@@ -12,6 +15,12 @@ from specguard.adapters.mcp_support import guarded
 from specguard.adapters.wiring import ROOT_ENV
 from tests.mcp_helpers import Arguments, call
 
+# Prints FastMCP's update-check setting as the environment set it, then as main() leaves it.
+BEFORE_AND_AFTER_MAIN = (
+    "import fastmcp; from specguard.adapters import mcp_server; "
+    "before = fastmcp.settings.check_for_updates; mcp_server.main(run=lambda: None); "
+    "print(before, fastmcp.settings.check_for_updates)"
+)
 PROPOSAL: Arguments = {
     "spec_id": "cart",
     "touches": ["cart.py"],
@@ -76,10 +85,17 @@ def test_main_serves_quietly_with_logs_on_stderr_only(
     """main() honours SPECGUARD_LOG_LEVEL, logs to stderr, and switches off the update check."""
     logger = logging.getLogger("specguard")
     monkeypatch.setenv(mcp_server.LOG_LEVEL_ENV, "debug")
-    fastmcp.settings.check_for_updates = "stable"
     mcp_server.main(run=lambda: logger.debug("serving"))
     captured = capsys.readouterr()
     # The handler writes to this test's captured stderr, which is closed when the test ends.
     logger.handlers.clear()
     assert (logger.level, fastmcp.settings.check_for_updates) == (logging.DEBUG, "off")
     assert (captured.out, "DEBUG specguard: serving" in captured.err) == ("", True)
+
+
+def test_main_switches_off_an_update_check_the_environment_asked_for() -> None:
+    """In a process of its own, started with FastMCP told to check, main() leaves it off."""
+    asked = os.environ | {"FASTMCP_CHECK_FOR_UPDATES": "prerelease"}
+    probe = [sys.executable, "-c", BEFORE_AND_AFTER_MAIN]
+    done = subprocess.run(probe, env=asked, capture_output=True, text=True, check=True)
+    assert done.stdout.split() == ["prerelease", "off"]

@@ -1,0 +1,22 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "confinement-tests"
+title: "Root-confinement tests fail on every OS when the guard is removed"
+intent: "The tests for reads and spec paths that leave the project root use files the test itself creates, so they cannot pass by accident on macOS or Windows; the '..' case asserts the refusal by name in a test that never skips; the symlink test's skip message says how to enable symlinks and that the coverage gate needs them."
+touches:
+  - "tests/test_project_files.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "92744f76d31877008bb674a72fbd5d500a4bc47d"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

@@ -1,13 +1,13 @@
 """Commit ids: the only form of base_ref that names the same commit for as long as a spec lives."""
 
-import re
 from typing import Annotated
 
 from pydantic import AfterValidator
 from pydantic_core import PydanticCustomError
 
 # What `git rev-parse` prints: 40 hex characters in a SHA-1 repository, 64 in a SHA-256 one.
-_FULL_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+_ID_LENGTHS = frozenset({40, 64})
+_HEX_DIGITS = frozenset("0123456789abcdef")
 UNPINNED_BASE = "base_ref must be a full commit id; run `git rev-parse HEAD` and paste the result."
 
 
@@ -21,7 +21,7 @@ def _require_full_id(value: str) -> str:
     Raises:
         PydanticCustomError: Anything else; its message tells the author how to pin the base.
     """
-    if not _FULL_ID.fullmatch(value):
+    if len(value) not in _ID_LENGTHS or not _HEX_DIGITS.issuperset(value):
         raise PydanticCustomError("unpinned_base_ref", UNPINNED_BASE)
     return value
 

@@ -41,8 +41,9 @@ class FsSpecRepository:
         spec = parse_spec(text, Path(rel).suffix, rel)
         logger.debug("Loaded spec %s from %s", spec.id, rel)
         fingerprint = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        lines, chars = len(text.splitlines()), len(text)
         return LoadedSpec(
-            spec=spec, path=rel, line_count=len(text.splitlines()), fingerprint=fingerprint
+            spec=spec, path=rel, line_count=lines, char_count=chars, fingerprint=fingerprint
         )
 
     def _unloadable(self, spec_path: str, rel: str) -> SpecGuardError:
@@ -87,6 +88,10 @@ class FsSpecRepository:
     def digest(self, rel_path: str) -> str | None:
         """Digest what is at rel_path; None only when nothing is there (see FileDigestPort)."""
         return self._files.digest(rel_path)
+
+    def is_file(self, rel_path: str) -> bool:
+        """Return True when rel_path names a file in the project (see SourceReaderPort)."""
+        return self._files.is_file(rel_path)
 
     def append_assumption(self, assumption: Assumption) -> None:
         """Append to .specguard/assumptions.jsonl."""

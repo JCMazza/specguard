@@ -1,15 +1,18 @@
 """Cold-start framing: turn a one-line idea into a grounded, triage-ready TaskFrame."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection
 
-from specguard.domain.conventions import is_contract, is_state
+from specguard.domain.conventions import CONTRACT_PATTERNS, SPEC_DIR, is_contract, is_state
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.framing import CandidateFile, TaskFrame
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.system_ports import RepoScannerPort
-from specguard.services.keywords import extract_keywords, slugify
+from specguard.services.keywords import extract_keywords, split_identifier
+from specguard.services.matching import KeywordIndex
 from specguard.services.ranking import read_budget, score_file, top_candidates
+from specguard.services.slugs import free_slug, slugify
+from specguard.services.symbols import symbol_tokens
 from specguard.services.triage import AGENT_INSTRUCTION, build_triage
 
 logger = logging.getLogger(__name__)
@@ -51,29 +54,48 @@ class FramingService:
         if not idea or max_candidates < 1:
             msg = "Describe the idea in a few words, and ask for at least one candidate."
             raise SpecValidationError(msg)
-        keywords = extract_keywords(idea)
-        slug = slugify(keywords)
-        candidates = self._ground(keywords, max_candidates)
+        index = KeywordIndex.of(extract_keywords(idea))
+        topic = slugify(index.words)
+        slug = free_slug(topic, self._spec_exists)
+        candidates = self._ground(index, max_candidates)
         logger.info("Framed %d-char idea -> %s (%d candidates)", len(idea), slug, len(candidates))
         logger.debug("Idea framed: %r", idea)
         return TaskFrame(
             raw_idea=idea,
             slug=slug,
-            keywords=keywords,
+            keywords=index.words,
             candidates=candidates,
-            triage_template=build_triage(candidates, slug),
+            triage_template=build_triage(candidates, topic),
             agent_instruction=AGENT_INSTRUCTION,
         )
 
-    def _ground(self, keywords: Sequence[str], limit: int) -> tuple[CandidateFile, ...]:
+    def _spec_exists(self, spec_id: str) -> bool:
+        """Tell whether a spec file for spec_id exists, tracked by git or not.
+
+        Probing the reader, not the scanner's listing, also sees ignored and unscanned
+        files, and needs no scan when the idea has no keywords.
+        """
+        names = (pattern.replace("*", spec_id) for pattern in CONTRACT_PATTERNS)
+        return any(self._reader.read_file(f"{SPEC_DIR}/{name}") is not None for name in names)
+
+    def _ground(self, index: KeywordIndex, limit: int) -> tuple[CandidateFile, ...]:
         """Score every eligible file; skip the scan entirely when there is nothing to match."""
-        if not keywords:
+        if not index.words:
             return ()
-        files = self._scanner.list_files()
-        paths = [p for p in files if not (is_contract(p) or is_state(p))]
-        readable = read_budget(paths, keywords, self._max_source_files)
-        sources = (
-            self._reader.read_source(p, MAX_SOURCE_BYTES) if p in readable else None for p in paths
+        files = (p for p in self._scanner.list_files() if not (is_contract(p) or is_state(p)))
+        in_path = {path: index.hits(split_identifier(path)) for path in files}
+        readable = read_budget(in_path, self._max_source_files)
+        scored = (
+            score_file(path, hits, self._symbol_hits(path, index, readable), index.words)
+            for path, hits in in_path.items()
         )
-        scored = (score_file(p, src, keywords) for p, src in zip(paths, sources, strict=True))
         return top_candidates((c for c in scored if c is not None), limit)
+
+    def _symbol_hits(
+        self, path: str, index: KeywordIndex, readable: Collection[str]
+    ) -> Collection[str]:
+        """Return the keywords among the symbols path defines; none if unread or too large."""
+        if path not in readable:
+            return ()
+        source = self._reader.read_source(path, MAX_SOURCE_BYTES)
+        return index.hits(symbol_tokens(path, source or ""))

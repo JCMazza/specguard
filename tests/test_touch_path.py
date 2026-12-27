@@ -99,4 +99,7 @@ def test_init_writes_the_stored_spelling_and_every_gate_reads_it() -> None:
     spec = make_draft(touches=(".\\src\\app.py",)).to_spec(HEAD_SHA)
     assert '  - "src/app.py"' in render_spec_yaml(spec, 50).splitlines()
     reader = FakeRepository(files={"src/app.py": "x = 1\n"})
-    assert AntiSlopRule(reader).evaluate(make_ctx(spec)).message == "No slop detected."
+    assert AntiSlopRule(reader).evaluate(make_ctx(spec)).message == (
+        "No slop detected in 1 file(s): marker words and placeholder idioms in any text, "
+        "stub bodies in Python only."
+    )

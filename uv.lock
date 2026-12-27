@@ -1385,23 +1385,23 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastmcp", specifier = ">=2.3" },
-    { name = "psutil", specifier = ">=6.0" },
-    { name = "pydantic", specifier = ">=2.9" },
-    { name = "pyyaml", specifier = ">=6.0" },
-    { name = "rich", specifier = ">=13.7" },
-    { name = "typer", specifier = ">=0.12" },
+    { name = "fastmcp", specifier = ">=4.1,<5" },
+    { name = "psutil", specifier = ">=7.2" },
+    { name = "pydantic", specifier = ">=2.14" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "rich", specifier = ">=15.0" },
+    { name = "typer", specifier = ">=0.27" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "pyright", specifier = ">=1.1.380" },
-    { name = "pytest", specifier = ">=8.3" },
-    { name = "pytest-cov", specifier = ">=5.0" },
-    { name = "pytest-github-actions-annotate-failures", specifier = ">=0.2" },
-    { name = "ruff", specifier = ">=0.6" },
-    { name = "types-psutil", specifier = ">=6.0" },
-    { name = "types-pyyaml", specifier = ">=6.0" },
+    { name = "pyright", specifier = ">=1.1.414" },
+    { name = "pytest", specifier = ">=9.2" },
+    { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "pytest-github-actions-annotate-failures", specifier = ">=0.4" },
+    { name = "ruff", specifier = ">=0.17" },
+    { name = "types-psutil", specifier = ">=7.2.2.20260906" },
+    { name = "types-pyyaml", specifier = ">=6.0.12.20260906" },
 ]
 
 [[package]]

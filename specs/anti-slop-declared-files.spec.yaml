@@ -1,0 +1,26 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "anti-slop-declared-files"
+title: "anti-slop reads the declared files it can and says what it looked for"
+intent: "anti-slop reads each declared file once, by its normalised path and a suffix matched in any case, through the size-capped reader. A declared file that cannot be read fails only when it is part of the change (deleted, binary, not UTF-8 or too large); one that has not changed, such as a file not created yet, is left to touched-files. An empty declared file fails unless it is a marker file that is empty by convention. Python the running interpreter cannot parse, or that is too deeply nested, becomes one finding that names the interpreter version. The PASS message gives the number of files read and what the gate looks for."
+touches:
+  - "src/specguard/rules/anti_slop_rule.py"
+  - "src/specguard/rules/file_detectors.py"
+  - "tests/test_rules_quality.py"
+  - "tests/test_anti_slop_files.py"
+  - "tests/test_file_detectors.py"
+invariants:
+  - id: "checks-pass"
+    description: "Checks pass."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "e6f22b0ee9b8c0f5ba6dd7783848efcec7c4bf77"
+policy:
+  require_tests: false
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

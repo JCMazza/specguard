@@ -1,0 +1,28 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "ci-packaging"
+title: "A CI badge that means something, and a wheel that is tested"
+intent: "CI runs once per change (pushes to main, pull requests) on Ubuntu with Python 3.12-3.14 and Windows with 3.12 and 3.14, every job under a timeout; macOS runs the same steps in its own workflow, so a runner that never arrives cannot turn the CI badge red. A package job builds the sdist and wheel and runs both entry points from the wheel in a clean environment; the release workflow reuses it, refuses a tag that pyproject, CHANGELOG or README do not name, and can be re-run. Dependency floors are the tested minor versions, fastmcp stays below 5 and Python 3.14 is declared."
+touches:
+  - ".github/workflows/ci.yml"
+  - ".github/workflows/ci-macos.yml"
+  - ".github/workflows/package.yml"
+  - ".github/workflows/release.yml"
+  - "pyproject.toml"
+  - "uv.lock"
+  - "tests/test_workflows.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "ebe79f965fc60f7310f3e957a4909d4348145650"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

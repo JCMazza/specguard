@@ -1,15 +1,14 @@
 """Hexagonal ports: every boundary is a typing.Protocol that adapters implement.
 
 Methods are marked abstract so pyright accepts docstring-only bodies without the
-`...` placeholder that the project's anti-slop law forbids. Process and VCS ports live
-in domain/system_ports.py; the per-user approval store is in domain/state_ports.py.
+`...` placeholder that the project's anti-slop law forbids. Process, VCS and file-content
+ports live in domain/system_ports.py; the per-user approval store is in domain/state_ports.py.
 """
 
 from abc import abstractmethod
-from collections.abc import Sequence
 from typing import Protocol
 
-from specguard.domain.models import Assumption, LoadedSpec, LockedFile
+from specguard.domain.models import Assumption, LoadedSpec
 from specguard.domain.results import RuleResult, VerificationContext
 
 
@@ -30,6 +29,13 @@ class SourceReaderPort(Protocol):
     @abstractmethod
     def read_source(self, rel_path: str, max_bytes: int) -> str | None:
         """Like read_file, but None for files over max_bytes (checked before reading)."""
+
+    @abstractmethod
+    def is_file(self, rel_path: str) -> bool:
+        """Return True when rel_path names a file in the project, whether or not it can be read.
+
+        A link that leads out of the project counts: read_file refuses it, yet it is there.
+        """
 
 
 class AssumptionReaderPort(Protocol):
@@ -87,18 +93,6 @@ class SpecRepositoryPort(SourceReaderPort, AssumptionReaderPort, Protocol):
 
         Raises:
             SpecValidationError: The log is corrupt or cannot be read; nothing is written.
-        """
-
-
-class LockedFilesPort(Protocol):
-    """Pins the files a spec locks, so that a later change to any of them shows."""
-
-    @abstractmethod
-    def snapshot(self, patterns: Sequence[str]) -> tuple[LockedFile, ...]:
-        """Return each project file matching patterns with its content hash, sorted by path.
-
-        Args:
-            patterns: The spec's Policy.locked_patterns.
         """
 
 

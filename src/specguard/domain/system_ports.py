@@ -7,6 +7,7 @@ from abc import abstractmethod
 from collections.abc import Sequence
 from typing import Protocol
 
+from specguard.domain.models import LockedFile
 from specguard.domain.results import CommandResult, FileChange
 
 
@@ -64,4 +65,16 @@ class FileDigestPort(Protocol):
         A file is hashed by its bytes, whatever they encode. A path that exists but has
         no content to read inside the project (a directory, a link leading out of it)
         still gets a digest, so it can never be missing from a snapshot.
+        """
+
+
+class LockedFilesPort(Protocol):
+    """Pins the files a spec locks, so that a later change to any of them shows."""
+
+    @abstractmethod
+    def snapshot(self, patterns: Sequence[str]) -> tuple[LockedFile, ...]:
+        """Return each project file matching patterns with its content hash, sorted by path.
+
+        Args:
+            patterns: The spec's Policy.locked_patterns.
         """

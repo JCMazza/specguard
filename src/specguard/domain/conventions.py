@@ -14,8 +14,12 @@ STATE_DIR = ".specguard"
 ASSUMPTION_LOG = f"{STATE_DIR}/assumptions.jsonl"
 SPEC_DIR = "specs"
 CONTRACT_PATTERNS = ("*.spec.yaml", "*.spec.yml", "*.spec.toml")
+MAX_SPEC_LINES = 50
+# Fifty lines of eighty characters: a spec cannot hide an essay on one long line.
+MAX_SPEC_CHARS = MAX_SPEC_LINES * 80
 _CODE_SUFFIX_TEXT = (
-    ".py .pyi .js .jsx .ts .tsx .go .rs .java .kt .rb .cs .swift .php .c .h .cpp .hpp"
+    ".py .pyi .js .jsx .mjs .cjs .ts .tsx .mts .cts .go .rs .java .kt .rb .cs .swift .php "
+    ".c .h .cc .hh .cpp .hpp .cxx"
 )
 CODE_SUFFIXES = frozenset(_CODE_SUFFIX_TEXT.split())
 

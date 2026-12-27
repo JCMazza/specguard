@@ -1,0 +1,29 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "law-blind-spots"
+title: "Architecture tests see every spelling of a violation"
+intent: "The law detectors also catch relative imports and 'from specguard import <layer>' that cross layers; parsing imports or inner-layer shortcuts in every CLI command module and the MCP server; dict anywhere in a return annotation, quoted or nested; dataclasses and Pydantic models that are not frozen; Any inside cast(), type aliases, class bases and list-nested forward references; setattr()/delattr() calls and assignments to imported names in tests."
+touches:
+  - "tests/law_checks.py"
+  - "tests/law_checks_types.py"
+  - "tests/law_checks_frozen.py"
+  - "tests/law_checks_style.py"
+  - "tests/test_architecture.py"
+  - "tests/test_law_checks.py"
+  - "tests/test_law_checks_types.py"
+  - "tests/test_law_checks_style.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "9c6c0be60b20eeeab7bee7cb2af54ac7d4224365"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

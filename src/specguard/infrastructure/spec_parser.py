@@ -2,7 +2,6 @@
 
 import logging
 import tomllib
-from collections import Counter
 from collections.abc import Callable
 
 import yaml
@@ -10,54 +9,17 @@ from pydantic import ValidationError
 
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import AtomicSpec
+from specguard.infrastructure.strict_yaml import load_yaml
 
 logger = logging.getLogger(__name__)
 
 Loader = Callable[[str], object]
 
 
-def _reject_duplicate_keys(root: yaml.Node) -> None:
-    """Fail on repeated mapping keys, which YAML would otherwise resolve as 'last one wins'.
-
-    A second `invariants:` block could silently replace the one a reviewer read. The walk
-    is iterative and tracks visited nodes, so recursive aliases (&a [*a]) terminate.
-    """
-    pending, seen = [root], set[int]()
-    while pending:
-        node = pending.pop()
-        if id(node) in seen:
-            continue
-        seen.add(id(node))
-        if isinstance(node, yaml.MappingNode):
-            counts = Counter(str(key.value) for key, _ in node.value)
-            repeated = sorted(key for key, count in counts.items() if count > 1)
-            if repeated:
-                line = node.start_mark.line + 1
-                raise yaml.YAMLError(
-                    f"duplicate key(s) {', '.join(repeated)} in mapping at line {line}"
-                )
-            pending += [value for _, value in node.value]
-        elif isinstance(node, yaml.SequenceNode):
-            pending += node.value
-
-
-def _load_yaml(text: str) -> object:
-    """Decode YAML safely (no arbitrary object construction), rejecting duplicate keys."""
-    loader = yaml.SafeLoader(text)
-    try:
-        root = loader.get_single_node()
-    finally:
-        loader.dispose()
-    if root is not None:
-        _reject_duplicate_keys(root)
-    loaded: object = yaml.safe_load(text)
-    return loaded
-
-
 # Strategy table keyed by lowercase suffix; adding a format is one entry here.
 _LOADERS: dict[str, Loader] = {
-    ".yaml": _load_yaml,
-    ".yml": _load_yaml,
+    ".yaml": load_yaml,
+    ".yml": load_yaml,
     ".toml": tomllib.loads,
 }
 SUPPORTED_SUFFIXES = tuple(_LOADERS)
@@ -72,6 +34,46 @@ def _loader_for(suffix: str, source: str) -> Loader:
     return loader
 
 
+# What a loader raises for text it cannot decode. ValueError covers TOMLDecodeError and the
+# numbers YAML's grammar accepts but Python cannot build (`0x_`, or more digits than int()
+# converts); both parsers recurse once per level of nesting.
+_DECODE_ERRORS = (yaml.YAMLError, ValueError, RecursionError)
+
+
+def _marked(exc: yaml.MarkedYAMLError) -> str:
+    """Join PyYAML's context and problem, each with the line its mark points at.
+
+    Both lines matter: an unclosed quote is found at the end of the file but opened earlier.
+    """
+    parts = ((exc.context, exc.context_mark), (exc.problem, exc.problem_mark))
+    return ", ".join(f"{text} (line {mark.line + 1})" for text, mark in parts if text and mark)
+
+
+def _reason(exc: Exception) -> str:
+    """Describe a decoding failure on one line, with line numbers when YAML gives them."""
+    text = str(exc)
+    if isinstance(exc, RecursionError):
+        text = "the document is nested too deeply"
+    elif isinstance(exc, yaml.MarkedYAMLError):
+        text = _marked(exc) or text
+    return " ".join(text.split())
+
+
+def _decode(text: str, suffix: str, source: str) -> object:
+    """Decode text with the loader for suffix into plain data.
+
+    Raises:
+        SpecValidationError: Unsupported format or malformed document.
+    """
+    loader = _loader_for(suffix, source)
+    try:
+        return loader(text)
+    except _DECODE_ERRORS as exc:
+        logger.debug("Spec decode failure in %s", source, exc_info=True)
+        msg = f"{source}: malformed {suffix} - {_reason(exc)}"
+        raise SpecValidationError(msg) from exc
+
+
 def _describe(exc: ValidationError) -> str:
     """Flatten Pydantic's nested errors into "field.path: message" pairs."""
     return "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
@@ -79,6 +81,9 @@ def _describe(exc: ValidationError) -> str:
 
 def parse_spec(text: str, suffix: str, source: str) -> AtomicSpec:
     """Decode text with the loader for suffix and validate it as an AtomicSpec.
+
+    The two steps fail separately: Pydantic's ValidationError is a ValueError, which the
+    decoding step has to catch.
 
     Args:
         text: Raw file contents.
@@ -91,13 +96,9 @@ def parse_spec(text: str, suffix: str, source: str) -> AtomicSpec:
     Raises:
         SpecValidationError: Unsupported format, malformed document or schema errors.
     """
-    loader = _loader_for(suffix, source)
+    data = _decode(text, suffix, source)
     try:
-        return AtomicSpec.model_validate(loader(text))
-    except (yaml.YAMLError, tomllib.TOMLDecodeError) as exc:
-        logger.debug("Spec decode failure in %s", source, exc_info=True)
-        msg = f"{source}: malformed {suffix} - {exc}"
-        raise SpecValidationError(msg) from exc
+        return AtomicSpec.model_validate(data)
     except ValidationError as exc:
         msg = f"{source}: invalid spec - {_describe(exc)}"
         raise SpecValidationError(msg) from exc

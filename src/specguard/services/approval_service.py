@@ -6,10 +6,10 @@ from specguard.domain.conventions import STATE_DIR
 from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.locked_changes import LockedChange, locked_changes
 from specguard.domain.models import ApprovalRecord, LoadedSpec, LockedFile
-from specguard.domain.ports import AssumptionReaderPort, LockedFilesPort, SourceReaderPort
+from specguard.domain.ports import AssumptionReaderPort, SourceReaderPort
 from specguard.domain.spec_status import SpecStatus
 from specguard.domain.state_ports import ApprovalStorePort
-from specguard.domain.system_ports import ChangeSetPort
+from specguard.domain.system_ports import ChangeSetPort, LockedFilesPort
 from specguard.services.active_spec import is_approved
 from specguard.services.spec_assumptions import SpecAssumptions, assumptions_of
 from specguard.services.spec_status import spec_status
@@ -83,7 +83,7 @@ class ApprovalService:
             loaded=loaded,
             approved=is_approved(self._store, loaded),
             base_is_head=self._base_is_head(loaded.spec.base_ref),
-            legacy_approval_file=self._files.read_file(LEGACY_APPROVAL_FILE) is not None,
+            legacy_approval_file=self._files.is_file(LEGACY_APPROVAL_FILE),
             locked=locked,
             locked_changes=locked_changes(last.locked, locked) if last is not None else (),
             logged=assumptions_of(self._log, loaded.spec.id),

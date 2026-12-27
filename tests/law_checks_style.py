@@ -1,4 +1,4 @@
-"""AST detectors for the code-shape laws: placeholders, dict returns, elif chains, patching."""
+"""AST detectors for the code-shape laws: placeholders, elif chains, runtime patching."""
 
 import ast
 
@@ -20,25 +20,6 @@ def placeholder_violations(tree: ast.AST) -> list[str]:
     return found
 
 
-def _type_name(annotation: ast.expr) -> str:
-    """Return the outer type name of an annotation (`dict[str, int]` -> 'dict')."""
-    base = annotation.value if isinstance(annotation, ast.Subscript) else annotation
-    if isinstance(base, ast.Name):
-        return base.id
-    return base.attr if isinstance(base, ast.Attribute) else ""
-
-
-def dict_return_violations(tree: ast.AST) -> list[str]:
-    """Find functions annotated to return a dict (frozen models are required instead)."""
-    return [
-        f"line {node.lineno}: {node.name}() returns a dict"
-        for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-        and node.returns is not None
-        and _type_name(node.returns) in {"dict", "Dict"}
-    ]
-
-
 def _elif_depth(node: ast.If) -> int:
     """Count the elif branches chained below an if statement."""
     depth, current = 0, node
@@ -56,12 +37,42 @@ def elif_chain_violations(tree: ast.AST) -> list[str]:
     ]
 
 
+def _imported_names(tree: ast.AST) -> set[str]:
+    """Return the local names that import statements bind."""
+    imports = [n for n in ast.walk(tree) if isinstance(n, ast.Import | ast.ImportFrom)]
+    return {(a.asname or a.name).split(".")[0] for node in imports for a in node.names}
+
+
+def _owner(target: ast.Attribute | ast.Subscript) -> str:
+    """Return the name an attribute or item chain hangs from (`a.b[0].c` -> 'a')."""
+    node: ast.expr = target
+    while isinstance(node, ast.Attribute | ast.Subscript):
+        node = node.value
+    return node.id if isinstance(node, ast.Name) else ""
+
+
+def _patch(node: ast.AST, imported: set[str]) -> str:
+    """Describe the runtime patch node performs ('' if it performs none)."""
+    match node:
+        case ast.Call(func=ast.Attribute(attr="setattr" | "delattr" as name)):
+            return f".{name}()"
+        case ast.Call(func=ast.Name(id="setattr" | "delattr" as name)):
+            return f"{name}()"
+        case (
+            ast.Attribute(ctx=ast.Store() | ast.Del()) | ast.Subscript(ctx=ast.Store() | ast.Del())
+        ):
+            owner = _owner(node)
+            return f"changes imported `{owner}`" if owner in imported else ""
+        case _:
+            return ""
+
+
 def patch_violations(tree: ast.AST) -> list[str]:
-    """Find runtime patching (`x.setattr(...)` / `x.delattr(...)`), which fakes replace."""
-    return [
-        f"line {node.lineno}: .{node.func.attr}()"
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in {"setattr", "delattr"}
-    ]
+    """Find runtime patching, which in-memory fakes replace.
+
+    That is `x.setattr(...)` / `x.delattr(...)` (monkeypatch), the setattr() and delattr()
+    builtins, and assigning to or deleting an attribute or item of an imported name.
+    """
+    imported = _imported_names(tree)
+    found = [(node, _patch(node, imported)) for node in ast.walk(tree)]
+    return [f"line {getattr(node, 'lineno', 0)}: {patch}" for node, patch in found if patch]

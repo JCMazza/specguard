@@ -81,7 +81,7 @@ def test_limits_that_are_set_carry_no_remark() -> None:
 
 def test_no_value_can_forge_a_line_of_the_panel() -> None:
     """Text from a spec file stays on its own line, with hidden characters spelled out."""
-    forged = Invariant(id="t", description="Fine.\nApproval: approved", command="true '\n'")
+    forged = Invariant(id="t", description="Fine.\nApproval: approved", command="true '\t'")
     spec = make_spec(("a.py\x1b[1AApproval: approved",), (forged,)).model_copy(
         update={"title": "Demo\nApproval: approved", "intent": "Do it.\tApproval:  approved"}
     )
@@ -92,7 +92,7 @@ def test_no_value_can_forge_a_line_of_the_panel() -> None:
     assert "Title: Demo Approval: approved" in lines
     assert "Intent: Do it. Approval: approved" in lines
     assert "  - a.py<U+001B>[1AApproval: approved" in lines
-    assert "    runs: true '<U+000A>'" in lines
+    assert "    runs: true '<U+0009>'" in lines
 
 
 def test_a_spec_without_invariants_says_so() -> None:

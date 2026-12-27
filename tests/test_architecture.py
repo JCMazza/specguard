@@ -1,4 +1,8 @@
-"""Executable CLAUDE.md: every law, applied to every file (detectors live in law_checks*)."""
+"""Executable CLAUDE.md: each law a parser can check, applied to every file.
+
+The detectors live in law_checks*. Protocol boundaries, the Strategy pattern and
+constructor injection are design rules that no detector here checks; review keeps them.
+"""
 
 import ast
 from pathlib import Path
@@ -6,19 +10,19 @@ from pathlib import Path
 import pytest
 
 from specguard.rules.slop_detectors import python_comment_markers, python_stubs
-from tests.law_checks import any_usages, domain_violations, imported_modules, layer_violations
-from tests.law_checks_style import (
-    dict_return_violations,
-    elif_chain_violations,
-    patch_violations,
-    placeholder_violations,
-)
+from tests.law_checks import domain_violations, imported_modules, layer_violations, unplaced_modules
+from tests.law_checks_frozen import unfrozen_violations
+from tests.law_checks_style import elif_chain_violations, patch_violations, placeholder_violations
+from tests.law_checks_types import any_usages, dict_return_violations
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "specguard"
 SRC_FILES = sorted(SRC.rglob("*.py"))
 TEST_FILES = sorted((ROOT / "tests").rglob("*.py"))
 PY_FILES = SRC_FILES + TEST_FILES
+# Every module that defines CLI commands or MCP tools.
+ENTRY_ADAPTERS = [*sorted((SRC / "adapters").glob("cli*.py")), SRC / "adapters" / "mcp_server.py"]
+PARSING_MODULES = {"re", "yaml", "tomllib", "json", "subprocess", "ast"}
 DOCUMENTED = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
 
@@ -62,21 +66,30 @@ def test_dependency_laws(path: Path) -> None:
     assert (domain_violations(tree) if _layer(path) == "domain" else []) == []
 
 
-@pytest.mark.parametrize("name", ["cli.py", "mcp_server.py"])
-def test_entry_adapters_stay_thin(name: str) -> None:
-    """Law 2: entry adapters do no parsing or regex work and delegate to specguard code."""
-    roots = {m.split(".")[0] for m in imported_modules(_tree(SRC / "adapters" / name))}
-    assert roots & {"re", "yaml", "tomllib", "json", "subprocess", "ast"} == set()
-    assert "specguard" in roots
+def test_whatever_sits_under_src_is_a_layer_the_dependency_law_knows() -> None:
+    """A new module or directory under src/specguard needs a place in the layer table first."""
+    assert unplaced_modules(SRC) == []
+
+
+@pytest.mark.parametrize("path", ENTRY_ADAPTERS, ids=_rel)
+def test_entry_adapters_stay_thin(path: Path) -> None:
+    """Law 2: entry adapters import no parsing module and no rule or infrastructure module.
+
+    Of specguard they reach adapters, services and domain; the rest arrives through wiring.py.
+    """
+    tree = _tree(path)
+    assert {m.split(".")[0] for m in imported_modules(tree)} & PARSING_MODULES == set()
+    assert layer_violations("entry-adapters", tree) == []
 
 
 @pytest.mark.parametrize("path", SRC_FILES, ids=_rel)
 def test_code_shape_laws(path: Path) -> None:
-    """Laws 3-4: no Any, no pass/..., no dict returns, no long if/elif chains, no TODOs."""
+    """Laws 3-4: no Any, pass/..., dict returns, mutable data, long if/elif chains or TODOs."""
     tree, source = _tree(path), path.read_text(encoding="utf-8")
     assert any_usages(tree) == []
     assert placeholder_violations(tree) == []
     assert dict_return_violations(tree) == []
+    assert unfrozen_violations(tree) == []
     assert elif_chain_violations(tree) == []
     assert python_stubs(source) + python_comment_markers(source) == []
 

@@ -1,0 +1,52 @@
+# Build the sdist and the wheel, install the wheel on its own and run both entry points.
+# ci.yml calls this on every change and release.yml calls it for the files it publishes,
+# so a release ships artifacts from a job that has already passed on main.
+name: Package
+
+on:
+  workflow_call:
+
+# Actions are pinned to commit SHAs (tags can be moved); the comment names the release.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build and smoke-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      # uvx installs the wheel into a fresh environment and resolves its dependencies from
+      # the package metadata, as `uv tool install` does for a user: uv.lock plays no part.
+      - name: Run both entry points from the wheel, outside the source tree
+        env:
+          # The first message of an MCP session; a working server answers with its name.
+          INITIALIZE: >-
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params":
+            {"protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "wheel-smoke-test", "version": "0"}}}
+        run: |
+          wheel="$(realpath dist/*.whl)"
+          cd "$RUNNER_TEMP"
+          uvx --from "$wheel" specguard --help
+          echo "$INITIALIZE" | uvx --from "$wheel" specguard-mcp > reply.json
+          jq --exit-status '.result.serverInfo.name == "specguard"' reply.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          # Re-running the workflow uploads the files again under the same name.
+          overwrite: true
+          # The release jobs download it within minutes; nothing needs it for longer.
+          retention-days: 7

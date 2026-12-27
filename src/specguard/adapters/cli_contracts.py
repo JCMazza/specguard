@@ -25,6 +25,7 @@ from specguard.services.spec_draft import SpecDraft
 ALLOW_DIRTY_HELP = "Start although files have uncommitted changes; they count as this spec's work."
 TOUCH_HELP = "File the change must modify; repeat the option for each file."
 SPEC_PATH_HELP = "Spec file to activate, as a path inside the project."
+CHECK_CMD_HELP = 'One command, run without a shell: no &&, |, > or NAME=value (use sh -c "...").'
 
 
 @guarded
@@ -34,7 +35,7 @@ def init(
     touch: Annotated[list[str], typer.Option("--touch", "-t", help=TOUCH_HELP)],
     intent: Annotated[str, typer.Option(help="The one behaviour this change must deliver.")],
     title: Annotated[str | None, typer.Option(help="Human title (defaults to the id).")] = None,
-    check_cmd: Annotated[str, typer.Option(help="Invariant command.")] = "pytest -q",
+    check_cmd: Annotated[str, typer.Option(help=CHECK_CMD_HELP)] = "pytest -q",
     base: Annotated[str, typer.Option(help="Ref whose commit is the diff base.")] = "HEAD",
     allow_dirty: Annotated[bool, switch("--allow-dirty", help=ALLOW_DIRTY_HELP)] = False,
 ) -> None:

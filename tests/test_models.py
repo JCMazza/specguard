@@ -6,25 +6,12 @@ import pytest
 from pydantic import ValidationError
 
 from specguard.domain.logged_text import MAX_ASSUMPTION_CHARS
-from specguard.domain.models import Assumption, AtomicSpec, Invariant
+from specguard.domain.models import Assumption, AtomicSpec
 from specguard.domain.policy import Policy
 from specguard.domain.results import CommandResult
 from tests.builders import make_spec
 
 LOGGED_AT = datetime(2026, 1, 1, tzinfo=UTC)
-
-
-def test_invariant_argv_respects_quotes() -> None:
-    """Quoted arguments stay together when the command is split into argv."""
-    inv = Invariant(id="i", description="d", command='pytest -k "a and b"')
-    assert inv.argv == ("pytest", "-k", "a and b")
-
-
-@pytest.mark.parametrize("command", ["   ", 'echo "unbalanced'])
-def test_invariant_rejects_unparsable_commands(command: str) -> None:
-    """Blank commands and unbalanced quotes are rejected at validation time."""
-    with pytest.raises(ValidationError):
-        Invariant(id="i", description="d", command=command)
 
 
 @pytest.mark.parametrize("spec_id", ["Upper", "-leading", "has space", ""])

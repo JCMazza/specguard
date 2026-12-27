@@ -1,48 +1,25 @@
-"""Scans touched files for lazy implementations: markers, stubs, NotImplementedError."""
+"""Scans the files a spec declares for unfinished work: markers, placeholders and stubs."""
 
-from collections.abc import Callable
-from pathlib import PurePosixPath
-from tokenize import TokenError
+import posixpath
 
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
-from specguard.rules.markdown_markers import markdown_markers
+from specguard.rules.file_detectors import findings_in
+from specguard.rules.limits import MAX_READ_BYTES
 from specguard.rules.result import result
-from specguard.rules.slop_detectors import python_comment_markers, python_stubs, text_markers
 
-Detector = Callable[[str], list[str]]
-
-
-def _guarded(detector: Detector) -> Detector:
-    """Report unparseable code as a finding instead of crashing (it is unfinished work too)."""
-
-    def scan(source: str) -> list[str]:
-        """Run detector, converting parse errors into a single finding."""
-        try:
-            return detector(source)
-        except (SyntaxError, ValueError, TokenError) as exc:
-            return [f"unparseable Python: {exc}"]
-
-    return scan
-
-
-def _python_findings(source: str) -> list[str]:
-    """Stub bodies and NotImplementedError raises, then marker comments."""
-    return python_stubs(source) + python_comment_markers(source)
-
-
-# Strategy table keyed by file suffix; anything unlisted gets the plain-text scan.
-# .pyi files are declarations only, so placeholder bodies are expected there.
-_DETECTORS: dict[str, Detector] = {
-    ".py": _guarded(_python_findings),
-    ".pyi": _guarded(python_comment_markers),
-    ".md": markdown_markers,
-    ".markdown": markdown_markers,
-}
+# Marker files that are empty by convention; any other empty declared file holds no work.
+EMPTY_BY_CONVENTION = frozenset({"__init__.py", "py.typed", ".gitkeep"})
+_EMPTY = "is empty; write its content or remove it from touches"
+_UNREADABLE = (
+    f"cannot be read (binary, not UTF-8, over {MAX_READ_BYTES // 1_000_000} MB"
+    " or a link out of the project)"
+)
+_LOOKED_FOR = "marker words and placeholder idioms in any text, stub bodies in Python only"
 
 
 class AntiSlopRule:
-    """Fails when any declared file contains unfinished-work signals."""
+    """Fails when a declared file holds unfinished work, is empty or cannot be verified."""
 
     def __init__(self, reader: SourceReaderPort) -> None:
         """Create the rule.
@@ -58,17 +35,27 @@ class AntiSlopRule:
         return "anti-slop"
 
     def evaluate(self, ctx: VerificationContext) -> RuleResult:
-        """Scan every declared file and collect findings prefixed with its path."""
-        findings = [f for path in ctx.loaded.spec.touches for f in self._scan(path)]
+        """Scan each declared file once and collect findings prefixed with its path."""
+        declared = dict.fromkeys(ctx.loaded.spec.touches)
+        scans = {path: self._scan(path) for path in declared}
+        findings = [f"{path}: {item}" for path, found in scans.items() for item in found or ()]
         if findings:
-            message = f"{len(findings)} unfinished-work signal(s) found."
+            message = f"{len(findings)} finding(s) in declared files."
             return result(self.rule_id, RuleStatus.FAIL, message, findings)
-        return result(self.rule_id, RuleStatus.PASS, "No slop detected.")
+        read = sum(found is not None for found in scans.values())
+        message = f"No slop detected in {read} file(s): {_LOOKED_FOR}."
+        return result(self.rule_id, RuleStatus.PASS, message)
 
-    def _scan(self, path: str) -> list[str]:
-        """Scan one file; a declared file that cannot be read cannot be verified, so it fails."""
-        source = self._reader.read_file(path)
+    def _scan(self, path: str) -> list[str] | None:
+        """Return the findings for one declared file, or None when there is no file to judge.
+
+        A declared path with no file behind it was not created yet or was deleted by the
+        change; touched-files says which. A file that is there but cannot be read cannot
+        be verified, so it fails here.
+        """
+        source = self._reader.read_source(path, MAX_READ_BYTES)
         if source is None:
-            return [f"{path}: cannot be read (deleted, binary, not UTF-8 or outside the project)"]
-        detector = _DETECTORS.get(PurePosixPath(path).suffix, text_markers)
-        return [f"{path}: {finding}" for finding in detector(source)]
+            return [_UNREADABLE] if self._reader.is_file(path) else None
+        if not source.strip():
+            return [] if posixpath.basename(path) in EMPTY_BY_CONVENTION else [_EMPTY]
+        return findings_in(path, source)

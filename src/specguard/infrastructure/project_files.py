@@ -3,23 +3,15 @@
 import hashlib
 import logging
 import os
+import stat
 from pathlib import Path
 
 from specguard.domain.exceptions import SpecGuardError, SpecValidationError
 from specguard.infrastructure.foreign_paths import is_foreign
+from specguard.infrastructure.real_path import real_path
 from specguard.infrastructure.stand_in_digest import UNREAD, stand_in_digest
 
 logger = logging.getLogger(__name__)
-
-
-def _real(path: Path) -> Path:
-    """Follow symbolic links as Path.resolve() does, on every Python version alike.
-
-    On Python 3.12 resolve() raises RuntimeError for a link that leads back to itself.
-    realpath returns such a link as it is, and reading through it then fails like any
-    other unreadable file.
-    """
-    return Path(os.path.realpath(path))
 
 
 def _escape(rel_path: str) -> SpecValidationError:
@@ -28,7 +20,7 @@ def _escape(rel_path: str) -> SpecValidationError:
 
 
 class ProjectFiles:
-    """Resolves and reads project files, never following a path outside the root."""
+    """Resolves and reads project files, never reading or writing outside the root."""
 
     def __init__(self, root: Path) -> None:
         """Create the accessor.
@@ -36,7 +28,7 @@ class ProjectFiles:
         Args:
             root: Project root; every path must resolve inside it.
         """
-        self.root = _real(root)
+        self.root = real_path(root)
         # A person may spell the root as they gave it, through a link or a mapped drive.
         self._spellings = (self.root, root.absolute())
         # Many files share a directory, so each directory is resolved once (resolve()
@@ -54,11 +46,11 @@ class ProjectFiles:
             raise _escape(rel_path)
         candidate = self.root / rel_path
         if candidate.name in {"", ".", ".."}:
-            target = _real(candidate)
+            target = real_path(candidate)
         else:
             target = self._resolve_dir(candidate.parent) / candidate.name
             if target.is_symlink():
-                target = _real(target)
+                target = real_path(target)
         if not target.is_relative_to(self.root):
             raise _escape(rel_path)
         return target
@@ -100,9 +92,22 @@ class ProjectFiles:
             logger.debug("No readable bytes at %s", rel_path, exc_info=True)
             return stand_in_digest(self.root / rel_path)
 
+    def is_file(self, rel_path: str) -> bool:
+        """Return True when rel_path stays inside the root as written and names a file.
+
+        Links are followed here although read() refuses one that leaves the root: such a
+        file exists and cannot be read, which a caller must be able to tell from a path
+        with no file behind it.
+        """
+        named = Path(os.path.normpath(self.root / rel_path))
+        try:
+            return named.is_relative_to(self.root) and stat.S_ISREG(named.stat().st_mode)
+        except (OSError, ValueError):
+            return False
+
     def _resolve_dir(self, directory: Path) -> Path:
         """Resolve a directory once per instance."""
         resolved = self._dirs.get(directory)
         if resolved is None:
-            resolved = self._dirs[directory] = _real(directory)
+            resolved = self._dirs[directory] = real_path(directory)
         return resolved

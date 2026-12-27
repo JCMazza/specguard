@@ -2,12 +2,13 @@
 
 import pytest
 
+from specguard.domain.conventions import MAX_SPEC_LINES
 from specguard.domain.exceptions import (
     CommandExecutionError,
     SpecValidationError,
     StateError,
 )
-from specguard.domain.models import MAX_SPEC_LINES, ApprovalRecord, LoadedSpec
+from specguard.domain.models import ApprovalRecord, LoadedSpec
 from specguard.services.spec_service import SpecService
 from tests.builders import YAML_BASE, make_draft
 from tests.fake_runners import HEAD_SHA, FakeChangeSet

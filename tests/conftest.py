@@ -1,4 +1,7 @@
-"""Shared fixtures and helpers: temporary git repositories and an isolated per-user state."""
+"""Shared fixtures and helpers: temporary git repositories, an isolated per-user state.
+
+Also why a symlink test may skip.
+"""
 
 import subprocess
 from pathlib import Path
@@ -14,6 +17,12 @@ from specguard.services.approval_service import ApprovalService
 from specguard.services.spec_service import SpecService
 from tests.fake_runners import FakeChangeSet
 from tests.fakes import FakeLockedFiles
+
+# One reason for every test that needs symlinks, so a skip always says how to stop skipping.
+NO_SYMLINKS = (
+    "this account cannot create symlinks (on Windows, enable Developer Mode); "
+    "the symlink branch of ProjectFiles.resolve stays uncovered, so the coverage gate fails"
+)
 
 
 def git(cwd: Path, *args: str) -> str:

@@ -1,0 +1,28 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "spec-size-budget"
+title: "The spec budget bounds characters as well as lines"
+intent: "A spec is at most 50 lines and 4000 characters (50 lines of 80). The line-limit gate, init and use all refuse a spec over either bound, with one message that gives both counts and both limits, so an essay-length intent or a flow-style list on a single line cannot defeat the cap. The character count is taken from the raw spec text when it is loaded."
+touches:
+  - "src/specguard/domain/models.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "src/specguard/rules/line_limit_rule.py"
+  - "src/specguard/services/spec_service.py"
+  - "tests/fakes.py"
+  - "tests/builders.py"
+  - "tests/test_spec_size_budget.py"
+invariants:
+  - id: "checks-pass"
+    description: "Checks pass."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "36d1b153c274a3669a9882e4e5675aa1ca7bcd32"
+policy:
+  require_tests: false
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

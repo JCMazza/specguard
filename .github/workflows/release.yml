@@ -1,28 +1,49 @@
-# On a version tag (e.g. v0.3.0): verify, build, and attach the artifacts to a GitHub
-# Release. Publishing to PyPI is opt-in: it runs only when the repository variable
-# PUBLISH_TO_PYPI is "true", so a private project never leaks to a public index.
+# On a version tag (e.g. v0.4.0): check that the tag, the project version, the changelog
+# and the README agree, run the quality gate, build and smoke-test the package, then
+# attach the sdist and wheel to a GitHub Release. The run can be repeated: a release that
+# already exists gets its files replaced. Publishing to PyPI is opt-in: it runs only when
+# the repository variable PUBLISH_TO_PYPI is "true".
 name: Release
 
 on:
   push:
     tags: ["v*"]
 
-# Actions are pinned to commit SHAs (tags can be moved); the comment names the tag.
+# Actions are pinned to commit SHAs (tags can be moved); the comment names the release.
 permissions:
   contents: read
 
 jobs:
-  build:
+  verify:
+    name: tag, docs and quality gate
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: "3.12"
 
-      - name: Tag must match the project version
-        run: test "v$(uv version --short)" = "${GITHUB_REF_NAME}"
+      - name: Tag, project version, changelog and README must agree
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          project="$(uv version --short)"
+          failed=0
+          if [ "$project" != "$version" ]; then
+            echo "::error file=pyproject.toml::Tag $GITHUB_REF_NAME does not match project version $project. Tag v$project instead, or set version = \"$version\" in pyproject.toml (then uv lock) and push the tag again."
+            failed=1
+          fi
+          if ! grep -qF "## [$version]" CHANGELOG.md; then
+            echo "::error file=CHANGELOG.md::CHANGELOG.md has no \"## [$version]\" section. Add it, then delete the tag and push it again."
+            failed=1
+          fi
+          # The tag, with its dots literal, not followed by more of a version number.
+          if ! grep -qE "@${GITHUB_REF_NAME//./[.]}([^0-9.]|\$)" README.md; then
+            echo "::error file=README.md::No install command in README.md names @$GITHUB_REF_NAME. Update it, then delete the tag and push it again."
+            failed=1
+          fi
+          exit "$failed"
 
       - name: Full quality gate
         run: |
@@ -32,45 +53,62 @@ jobs:
           uv run pyright
           uv run pytest
 
-      - name: Build sdist and wheel
-        run: uv build
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: dist
-          path: dist/
+  package:
+    needs: verify
+    uses: ./.github/workflows/package.yml
 
   github-release:
-    needs: build
+    needs: package
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: write  # create the release and upload its assets
+      contents: write  # create the release and upload its files
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: dist
           path: dist/
 
-      - name: Create GitHub Release with the built artifacts
+      # A new release takes its notes from the changelog section of this version. An
+      # existing one keeps its notes, which someone may have edited, and gets the files.
+      - name: Create the release, or replace the files of an existing one
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$GITHUB_REF_NAME" dist/*
-          --repo "$GITHUB_REPOSITORY"
-          --title "specguard $GITHUB_REF_NAME"
-          --notes "See CHANGELOG.md for details. Install: uv tool install ./$(ls dist/*.whl | xargs -n1 basename)"
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            exit
+          fi
+          awk -v heading="## [${GITHUB_REF_NAME#v}]" '
+            index($0, heading) == 1 { inside = 1; next }
+            inside && /^## \[/ { exit }
+            inside
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "specguard $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
 
+  # Last, after the GitHub Release exists: an upload to PyPI cannot be taken back.
   publish-pypi:
-    needs: build
+    needs: [package, github-release]
     if: vars.PUBLISH_TO_PYPI == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: pypi
     permissions:
       id-token: write  # required for PyPI trusted publishing
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: dist
           path: dist/
 
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          # A repeated run must not fail on files PyPI already holds.
+          skip-existing: true

@@ -1,6 +1,8 @@
 """Turns a draft into a spec file, checking everything that can be checked before writing."""
 
-from specguard.domain.conventions import ASSUMPTION_LOG, is_contract
+from dataclasses import dataclass
+
+from specguard.domain.conventions import ASSUMPTION_LOG, MAX_SPEC_CHARS, MAX_SPEC_LINES, is_contract
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import AtomicSpec
 from specguard.domain.ports import SpecRepositoryPort
@@ -13,15 +15,30 @@ from specguard.services.spec_template import render_spec_yaml
 _LEFTOVERS_NAMED = 5
 
 
-def check_line_budget(line_count: int, label: str, max_lines: int) -> None:
-    """Raise if a spec of line_count lines exceeds the atomic line budget.
+@dataclass(frozen=True)
+class SizeBudget:
+    """How large a spec file may be, so that the contract stays short enough to review.
 
-    Raises:
-        SpecValidationError: Names the spec, its size and the limit.
+    Attributes:
+        max_lines: Largest allowed number of lines.
+        max_chars: Largest allowed number of characters, so that long lines count too.
     """
-    if line_count > max_lines:
-        msg = f"Spec '{label}' is {line_count} lines; the limit is {max_lines}."
-        raise SpecValidationError(msg)
+
+    max_lines: int = MAX_SPEC_LINES
+    max_chars: int = MAX_SPEC_CHARS
+
+    def check(self, lines: int, chars: int, label: str) -> None:
+        """Raise if a spec text of that size is over the budget in lines or in characters.
+
+        Raises:
+            SpecValidationError: Names the spec, both counts and both limits.
+        """
+        if lines > self.max_lines or chars > self.max_chars:
+            msg = (
+                f"Spec '{label}' is {lines} lines and {chars} characters; the limit is "
+                f"{self.max_lines} lines and {self.max_chars} characters. Split it."
+            )
+            raise SpecValidationError(msg)
 
 
 def _require_clean_tree(changes: ChangeSetPort) -> None:
@@ -66,8 +83,8 @@ def pin_draft(changes: ChangeSetPort, draft: SpecDraft, *, allow_dirty: bool) ->
     return spec
 
 
-def write_spec(repo: SpecRepositoryPort, spec: AtomicSpec, max_lines: int) -> str:
-    """Render spec and save it as a new file, unless the text exceeds the line budget.
+def write_spec(repo: SpecRepositoryPort, spec: AtomicSpec, budget: SizeBudget) -> str:
+    """Render spec and save it as a new file, unless the text exceeds the size budget.
 
     Returns:
         The project-relative path of the new spec file.
@@ -75,6 +92,7 @@ def write_spec(repo: SpecRepositoryPort, spec: AtomicSpec, max_lines: int) -> st
     Raises:
         SpecValidationError: Over budget, or the spec already exists.
     """
-    content = render_spec_yaml(spec, max_lines)
-    check_line_budget(len(content.splitlines()), spec.id, max_lines)
+    content = render_spec_yaml(spec, budget.max_lines)
+    # Checked before writing, so a bloated spec never lands on disk.
+    budget.check(len(content.splitlines()), len(content), spec.id)
     return repo.save_spec(spec.id, content)
