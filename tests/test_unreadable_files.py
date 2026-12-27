@@ -52,7 +52,7 @@ def test_a_symbolic_link_loop_reads_as_unavailable(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("path", ["a\x00b.py", "pkg\x00/a.py"])
 def test_a_path_with_a_nul_in_it_reads_as_unavailable(tmp_path: Path, path: str) -> None:
-    """The OS answers such a path with ValueError; a hand-written `touches` entry can hold one."""
+    """No file has such a name, so there is nothing to read; asking the OS would raise."""
     repo = FsSpecRepository(tmp_path)
     assert (repo.read_file(path), repo.read_source(path, 100)) == (None, None)
 

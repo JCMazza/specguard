@@ -39,11 +39,13 @@ class ProjectFiles:
         """Resolve rel_path, following symlinks.
 
         Raises:
-            SpecValidationError: The path escapes the project root. A path anchored
-                outside it is refused before the filesystem is asked anything.
+            SpecValidationError: The path escapes the project root or holds a NUL. A path
+                anchored outside it is refused before the filesystem is asked anything.
         """
         if is_foreign(self._spellings, rel_path):
             raise _escape(rel_path)
+        if "\0" in rel_path:
+            raise SpecValidationError(f"Path {rel_path!r} contains a NUL character. Remove it.")
         candidate = self.root / rel_path
         if candidate.name in {"", ".", ".."}:
             target = real_path(candidate)
@@ -71,7 +73,7 @@ class ProjectFiles:
             # utf-8-sig drops a leading byte-order mark, which would otherwise break parsing.
             return target.read_text(encoding="utf-8-sig")
         except (OSError, ValueError, SpecGuardError):
-            # ValueError: bytes that are not UTF-8, or a path with a NUL in it.
+            # ValueError: bytes that are not UTF-8.
             logger.debug("Unreadable project file %s", rel_path, exc_info=True)
             return None
 

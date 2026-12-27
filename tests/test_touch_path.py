@@ -12,10 +12,11 @@ from tests.fake_runners import HEAD_SHA
 from tests.fakes import FakeRepository
 
 NO_FILE, LINES, ABSOLUTE = "it names no file", "it spans several lines", "it is absolute"
-LEAVES, DIRECTORY, STATE = (
+LEAVES, DIRECTORY, STATE, NUL = (
     "it leaves the project",
     "it names a directory",
     "it is inside .specguard/",
+    "it contains a NUL character",
 )
 REFUSED = [
     ("", NO_FILE),
@@ -40,6 +41,9 @@ REFUSED = [
     (".specguard/assumptions.jsonl", STATE),
     (".specguard", STATE),
     ("src/../.specguard/impl.py", STATE),
+    ("src/a\x00.py", NUL),
+    ("\x00", NUL),
+    ("/abs\x00", NUL),
 ]
 
 

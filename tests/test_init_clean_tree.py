@@ -22,6 +22,7 @@ REFUSAL = (
     "Uncommitted changes would be counted as this spec's work: {listed}. "
     "Commit them or run `git stash -u`, then create the spec again."
 )
+LOG = ".specguard/assumptions.jsonl"
 INIT = ("init", "billing", "-t", "src/auth.py", *INTENT, "--check-cmd", "git --version")
 PROPOSAL: Arguments = {
     "spec_id": "billing",
@@ -63,8 +64,8 @@ def test_the_refusal_names_five_leftovers_and_counts_the_rest(count: int, rest: 
 
 
 def test_spec_files_and_specguard_state_are_not_leftovers() -> None:
-    """An earlier spec, a hand-written one and the assumption log never block a new spec."""
-    bookkeeping = ("specs/earlier.spec.yaml", "DRAFT.SPEC.TOML", ".specguard/assumptions.jsonl")
+    """An earlier spec, one filed below specs/ and the assumption log never block a new spec."""
+    bookkeeping = ("specs/earlier.spec.yaml", "specs/auth/DRAFT.SPEC.TOML", LOG)
     service, repo, _ = _service(*bookkeeping)
     assert service.init_spec(make_draft()).path in repo.files
 

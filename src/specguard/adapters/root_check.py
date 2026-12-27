@@ -1,5 +1,6 @@
 """The check made before any work in a project: its root is an existing directory."""
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from specguard.domain.exceptions import SpecGuardError
@@ -23,8 +24,29 @@ def _resolved(root: Path) -> Path | None:
         return None
 
 
+def working_directory(env: Mapping[str, str], physical: Path) -> Path:
+    """Return the working directory as the shell spells it, when $PWD still names it.
+
+    A shell that entered the project through a link keeps the link in $PWD, and a person
+    builds absolute paths from that spelling. The variable is inherited, so it is believed
+    only while it is absolute and names the very directory physical is.
+
+    Args:
+        env: The process environment.
+        physical: The working directory as the OS reports it, links followed.
+    """
+    logical = Path(env.get("PWD", ""))
+    try:
+        return logical if logical.is_absolute() and logical.samefile(physical) else physical
+    except OSError:
+        return physical
+
+
 def existing_root(root: Path) -> Path:
-    """Return the directory root resolves to, refusing a root that is not one.
+    """Return root with `~` expanded, refusing one that does not lead to a directory.
+
+    Links are followed for the check only: the root is handed on as it was spelled, since
+    paths given later may be spelled the same way.
 
     A root that does not exist would otherwise pass for an empty project: no file
     matches an idea and no spec is active. A leading `~` is expanded because no shell
@@ -40,4 +62,4 @@ def existing_root(root: Path) -> Path:
             f"Run specguard from your project directory, pass -C <dir>, or set {ROOT_ENV}."
         )
         raise ProjectRootError(msg)
-    return resolved
+    return root.expanduser()

@@ -1,0 +1,35 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "f2-paths"
+title: "Paths are read as the person and git spell them"
+intent: "An absolute path given through a symlinked spelling of the project root (-C, SPECGUARD_ROOT or the shell's PWD) is accepted; a NUL in a touches entry or in any project path is refused in one line; a spec-named file is bookkeeping only under specs/ or beside the active spec."
+touches:
+  - "src/specguard/adapters/wiring.py"
+  - "src/specguard/adapters/root_check.py"
+  - "src/specguard/domain/touch_path.py"
+  - "src/specguard/infrastructure/project_files.py"
+  - "src/specguard/domain/conventions.py"
+  - "src/specguard/rules/paths.py"
+  - "src/specguard/services/spec_writer.py"
+  - "tests/test_symlinked_root.py"
+  - "tests/test_nul_paths.py"
+  - "tests/test_touch_path.py"
+  - "tests/test_exact_scope.py"
+  - "tests/test_other_specs_bookkeeping.py"
+  - "tests/test_init_clean_tree.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q` exits 0"
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "a33fc470db9d6fc89fb114e6e30172e1e9b0232e"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

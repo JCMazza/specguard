@@ -39,11 +39,27 @@ def is_contract(path: str) -> bool:
     return any(fnmatchcase(name, pattern) for pattern in CONTRACT_PATTERNS)
 
 
+def is_filed_contract(path: str, beside: str = SPEC_DIR) -> bool:
+    """Return True for a spec contract file that lies where specs are kept.
+
+    That is SPEC_DIR with every folder below it, where `init` writes, and the folder
+    `beside`, which holds the spec in force when `use` activated it from elsewhere.
+    Anywhere else the name proves nothing: a data file called x.spec.yaml among the
+    sources is work like any other file.
+
+    Args:
+        path: A file as git reports it.
+        beside: Folder of the spec being created or checked, '' for the project root.
+    """
+    folder = posixpath.dirname(path)
+    return is_contract(path) and (folder == beside or f"{folder}/".startswith(f"{SPEC_DIR}/"))
+
+
 def is_state(path: str) -> bool:
     """Return True for files inside specguard's own state directory.
 
     The directory is reserved: nothing in it is offered or accepted as a file to work on.
-    Of its files, ASSUMPTION_LOG and any file named like a spec (see is_contract) are
-    bookkeeping to init and check; every other one counts as work.
+    Of its files only ASSUMPTION_LOG is bookkeeping to init and check; every other one
+    counts as work, whatever its name.
     """
     return path.startswith(f"{STATE_DIR}/")
