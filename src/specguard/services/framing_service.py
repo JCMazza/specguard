@@ -3,14 +3,15 @@
 import logging
 from collections.abc import Collection, Sequence
 
-from specguard.domain.conventions import is_contract, is_state
+from specguard.domain.conventions import CONTRACT_PATTERNS, SPEC_DIR, is_contract, is_state
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.framing import CandidateFile, TaskFrame
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.system_ports import RepoScannerPort
-from specguard.services.keywords import extract_keywords, slugify, split_identifier
+from specguard.services.keywords import extract_keywords, split_identifier
 from specguard.services.matching import KeywordIndex
 from specguard.services.ranking import read_budget, score_file, top_candidates
+from specguard.services.slugs import free_slug, slugify
 from specguard.services.symbols import symbol_tokens
 from specguard.services.triage import AGENT_INSTRUCTION, build_triage
 
@@ -54,7 +55,8 @@ class FramingService:
             msg = "Describe the idea in a few words, and ask for at least one candidate."
             raise SpecValidationError(msg)
         keywords = extract_keywords(idea)
-        slug = slugify(keywords)
+        topic = slugify(keywords)
+        slug = free_slug(topic, self._spec_exists)
         candidates = self._ground(keywords, max_candidates)
         logger.info("Framed '%s' -> %s with %d candidate(s)", idea, slug, len(candidates))
         return TaskFrame(
@@ -62,9 +64,18 @@ class FramingService:
             slug=slug,
             keywords=keywords,
             candidates=candidates,
-            triage_template=build_triage(candidates, slug),
+            triage_template=build_triage(candidates, topic),
             agent_instruction=AGENT_INSTRUCTION,
         )
+
+    def _spec_exists(self, spec_id: str) -> bool:
+        """Tell whether a spec file for spec_id exists, tracked by git or not.
+
+        Probing the reader, not the scanner's listing, also sees ignored and unscanned
+        files, and needs no scan when the idea has no keywords.
+        """
+        names = (pattern.replace("*", spec_id) for pattern in CONTRACT_PATTERNS)
+        return any(self._reader.read_file(f"{SPEC_DIR}/{name}") is not None for name in names)
 
     def _ground(self, keywords: Sequence[str], limit: int) -> tuple[CandidateFile, ...]:
         """Score every eligible file; skip the scan entirely when there is nothing to match."""

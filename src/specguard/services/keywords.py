@@ -1,8 +1,8 @@
-"""Deterministic keyword extraction and slug generation for rough ideas."""
+"""Deterministic keyword extraction for rough ideas, and word splitting for identifiers."""
 
 import re
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 
 from specguard.services.matching import terms_match
 
@@ -16,9 +16,6 @@ _CONTRACTION = re.compile(r"(?:n['\u2019]t|['\u2019](?:s|re|ve|ll|d|m))\b", re.I
 MIN_KEYWORD_LEN = 3
 # Bounds matching cost for arbitrarily long ideas.
 MAX_KEYWORDS = 12
-MAX_SLUG_WORDS = 5
-MAX_SLUG_LEN = 48
-FALLBACK_SLUG = "task"
 
 # English function words, contractions typed without their apostrophe, and generic dev
 # words that say nothing about *where* code lives.
@@ -89,14 +86,3 @@ def extract_keywords(raw_idea: str) -> tuple[str, ...]:
     tokens = split_identifier(_CONTRACTION.sub(" ", raw_idea))
     kept = (t for t in tokens if len(t) >= MIN_KEYWORD_LEN and not t.isdigit())
     return _distinct(t for t in kept if t not in STOPWORDS)
-
-
-def slugify(keywords: Sequence[str]) -> str:
-    """Join up to 5 keywords in kebab-case within 48 characters; 'task' when empty."""
-    slug = ""
-    for word in (k[:MAX_SLUG_LEN] for k in keywords[:MAX_SLUG_WORDS]):
-        candidate = f"{slug}-{word}" if slug else word
-        if len(candidate) > MAX_SLUG_LEN:
-            break
-        slug = candidate
-    return slug or FALLBACK_SLUG

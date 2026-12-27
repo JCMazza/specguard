@@ -1,0 +1,29 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "frame-triage-suggestions"
+title: "frame's triage suggests a free spec id and the project's own test command"
+intent: "frame proposes a spec id that no existing spec file uses (slug, then slug-2, slug-3), question 3 suggests the test command of the top candidate's language (pytest, npm test, go test, cargo test, or a neutral ask) instead of always pytest, and the agent instruction maps the three answers onto init_spec and leaves approval to the user."
+touches:
+  - "src/specguard/services/slugs.py"
+  - "src/specguard/services/keywords.py"
+  - "src/specguard/services/triage.py"
+  - "src/specguard/services/framing_service.py"
+  - "tests/test_slugs.py"
+  - "tests/test_grounding.py"
+  - "tests/test_triage.py"
+  - "tests/test_framing_scenarios.py"
+invariants:
+  - id: "checks-pass"
+    description: "Checks pass."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "b1450f31d1b8907f74b5e602903d33c587b89bdd"
+policy:
+  require_tests: false
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

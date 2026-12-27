@@ -81,3 +81,21 @@ def test_typescript_hooks_and_kotlin_functions_are_symbols() -> None:
     }
     frame = _frame(files, "cart totals are wrong")
     assert _ranking(frame) == [("app/Checkout.kt", 4), ("src/hooks/index.ts", 4)]
+
+
+def test_the_suggested_spec_id_is_one_no_spec_file_uses() -> None:
+    """A slug that would make `init` fail is replaced by the next free numbered one."""
+    files = {"specs/task-framer.spec.yaml": "", "specs/task-framer-2.spec.toml": ""}
+    frame = _frame(files, "task framer")
+    assert frame.slug == "task-framer-3"
+    assert frame.triage_template[1].prompt.startswith("When the unhappy path of 'task framer' ")
+    assert _frame({"specs/task.spec.yml": ""}, "please fix the bug").slug == "task-2"
+    assert _frame({"specs/other.spec.yaml": ""}, "task framer").slug == "task-framer"
+
+
+def test_a_go_project_is_not_told_to_run_pytest() -> None:
+    """Question 3 offers the test command of the language the top candidate is written in."""
+    files = {"cart/total.go": "func CartTotal() int {}\n", "cart/total_test.go": ""}
+    gate = _frame(files, "cart total is wrong").triage_template[2]
+    assert gate.options[1] == "The full suite: go test ./..."
+    assert "pytest" not in " ".join(gate.options)

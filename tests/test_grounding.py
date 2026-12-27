@@ -2,7 +2,7 @@
 
 import pytest
 
-from specguard.services.keywords import extract_keywords, slugify, split_identifier
+from specguard.services.keywords import extract_keywords, split_identifier
 
 
 def test_keywords_drop_stopwords_short_words_digits_and_duplicates() -> None:
@@ -82,18 +82,3 @@ def test_split_identifier_gives_paths_the_same_treatment() -> None:
     assert split_identifier("docs/Café_Menü.md listIDs größe") == [
         "docs", "cafe", "menu", "md", "list", "id", "s",
     ]  # fmt: skip
-
-
-@pytest.mark.parametrize(
-    ("keywords", "slug"),
-    [
-        (("race", "condition"), "race-condition"),
-        (("a1", "b2", "c3", "d4", "e5", "f6"), "a1-b2-c3-d4-e5"),
-        (("x" * 30, "y" * 30), "x" * 30),
-        (("z" * 60,), "z" * 48),
-        ((), "task"),
-    ],
-)
-def test_slugify_bounds(keywords: tuple[str, ...], slug: str) -> None:
-    """Slugs keep at most 5 words and 48 characters, cutting at word boundaries."""
-    assert slugify(keywords) == slug
