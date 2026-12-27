@@ -7,6 +7,8 @@ from specguard.rules.tests_added_rule import is_test_path
 TESTS = (
     "tests/test_login.py",
     "pkg/login_test.go",
+    "pkg/login_locked_test.go",
+    "web/login.locked.test.ts",
     "web/Login.test.tsx",
     "web/login.spec.ts",
     "src/__tests__/helpers.js",

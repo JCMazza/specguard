@@ -68,7 +68,7 @@ def test_cli_approve_shows_the_spec_and_asks(git_repo: Path) -> None:
     run_cli(git_repo, "init", "x", "-t", "a.py", *INTENT)
     assert run_as_person(git_repo, "approve", "--yes")[0] == 0
     spec_file = git_repo / "specs/x.spec.yaml"
-    weakened = spec_file.read_text("utf-8").replace('["*.locked.test.*"]', "[]")
+    weakened = spec_file.read_text("utf-8").replace('["*.locked.test.*", "*_locked_test.go"]', "[]")
     spec_file.write_text(weakened, encoding="utf-8")
     assert "NOT APPROVED" in run_cli(git_repo, "show")[1]
     code, declined = run_as_person(git_repo, "approve", answer="n\n")

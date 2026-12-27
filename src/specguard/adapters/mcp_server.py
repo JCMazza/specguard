@@ -76,12 +76,12 @@ def get_active_spec() -> SpecStatus:
 
 
 def log_assumption(text: manual.AssumptionText) -> AssumptionReceipt:
-    """Record one guess you made while implementing, so the user can review it later.
+    """Record one guess you made, before the approval or after it, so the user can review it.
 
-    It is stored against the active spec, so it works only after init_spec. A guess made
-    before that belongs in your message to the user. The answer is the stored record and
-    `logged_for_spec`, how many guesses this spec has now. A refusal that names a corrupt
-    log line is for the user: relay it, and neither retry nor edit the log yourself.
+    It works only after init_spec, and an unapproved spec will do: the user sees its guesses when
+    they approve. A guess made earlier belongs in your message to the user. The answer is the
+    stored record and `logged_for_spec`, how many guesses this spec has now. A refusal that names a
+    corrupt log line is for the user: relay it, and neither retry nor edit the log yourself.
     """
     return build_services(project_root()).assumptions.log(text)
 
@@ -91,9 +91,9 @@ def verify_implementation() -> VerificationReport:
 
     Call it before you say the task is done. `results` has one entry per gate, `passed` is false
     when any gate failed, `warnings` counts the gates that warned. Relay every warning and every
-    failure to the user as written: a warning does not fail the verdict, but the user decides if it
-    matters. `assumptions` lists the guesses logged against this spec; no gate reads them.
+    failure to the user as written, and `not_judged` on a pass: the user decides what they mean.
     No gate can be switched off here; only humans edit locked tests, via the CLI.
+    `assumptions` lists the guesses logged against this spec; no gate reads them.
     """
     return build_services(project_root()).verifier.verify(Mode.IMPLEMENTATION)
 

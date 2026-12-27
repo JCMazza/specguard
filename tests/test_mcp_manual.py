@@ -65,7 +65,9 @@ def test_log_assumption_says_when_it_can_be_used(tools: dict[str, ToolDoc]) -> N
     """It needs an active spec; earlier guesses go into the message to the user instead."""
     for tool in ("log_assumption", "frame_task"):
         assert "your message to the user" in tools[tool].description
-    assert "only after init_spec" in tools["log_assumption"].description
+    log = tools["log_assumption"].description
+    assert ("only after init_spec" in log, "an unapproved spec will do" in log) == (True, True)
+    assert "From init_spec on, call log_assumption" in read_manual().instructions
 
 
 def test_log_assumption_says_how_long_a_guess_may_be(tools: dict[str, ToolDoc]) -> None:

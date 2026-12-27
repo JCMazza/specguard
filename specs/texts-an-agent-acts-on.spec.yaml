@@ -1,0 +1,43 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "texts-an-agent-acts-on"
+title: "Texts tell agent and user where, when and what"
+intent: |-
+  The texts that an agent or a user acts on match what specguard does.
+  A guess made after init_spec is logged while the spec still waits for approval, because the approval screen shows it. next_step names the directory to run specguard approve in when the project root is a sub-directory of its repository. check --help says that an unapproved spec fails in either mode.
+  Go runs only files named *_test.go, so *_locked_test.go is locked by default beside *.locked.test.*, and tests-added counts such a file.
+touches:
+  - "src/specguard/adapters/cli.py"
+  - "src/specguard/adapters/mcp_manual.py"
+  - "src/specguard/adapters/mcp_server.py"
+  - "src/specguard/domain/policy.py"
+  - "src/specguard/services/approval_service.py"
+  - "src/specguard/services/placement_service.py"
+  - "src/specguard/services/spec_status.py"
+  - "tests/test_approval.py"
+  - "tests/test_cli_help.py"
+  - "tests/test_locked_bytes.py"
+  - "tests/test_locked_snapshot.py"
+  - "tests/test_mcp_manual.py"
+  - "tests/test_models.py"
+  - "tests/test_nested_root.py"
+  - "tests/test_not_judged.py"
+  - "tests/test_spec_panel.py"
+  - "tests/test_spec_panel_locked.py"
+  - "tests/test_test_paths.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "af7fe0ab399524fdbeab0a4ab0f5280b2e634c09"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

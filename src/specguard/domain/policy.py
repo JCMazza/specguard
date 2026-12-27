@@ -6,7 +6,8 @@ from pydantic import Field
 
 from specguard.domain.base import FrozenModel
 
-DEFAULT_LOCKED_PATTERNS = ("*.locked.test.*",)
+# `go test` runs a file only when its name ends in _test.go, so Go has a spelling of its own.
+DEFAULT_LOCKED_PATTERNS = ("*.locked.test.*", "*_locked_test.go")
 
 Pattern = Annotated[str, Field(min_length=1)]
 

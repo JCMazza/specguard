@@ -5,12 +5,13 @@ from dataclasses import dataclass
 from specguard.domain.conventions import STATE_DIR
 from specguard.domain.locked_changes import LockedChange, locked_changes
 from specguard.domain.models import ApprovalRecord, LoadedSpec, LockedFile
-from specguard.domain.ports import AssumptionReaderPort, SourceReaderPort
+from specguard.domain.ports import AssumptionReaderPort, SpecRepositoryPort
 from specguard.domain.spec_status import SpecStatus
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort, LockedFilesPort
 from specguard.services.active_spec import is_approved
 from specguard.services.base_standing import base_standing
+from specguard.services.placement_service import nested_directory
 from specguard.services.spec_assumptions import SpecAssumptions, assumptions_of
 from specguard.services.spec_status import spec_status
 
@@ -57,7 +58,7 @@ class ApprovalService:
 
     def __init__(
         self,
-        files: SourceReaderPort,
+        files: SpecRepositoryPort,
         store: ApprovalStorePort,
         changes: ChangeSetPort,
         locked: LockedFilesPort,
@@ -66,7 +67,7 @@ class ApprovalService:
         """Create the service.
 
         Args:
-            files: Project files, to notice a legacy approval file.
+            files: The project: its root, and whether it holds a legacy approval file.
             store: The user's approvals.
             changes: Resolves the spec's base and HEAD to commits.
             locked: Takes the snapshot of the files a spec locks.
@@ -96,8 +97,12 @@ class ApprovalService:
 
     def status(self, loaded: LoadedSpec) -> SpecStatus:
         """Return what an agent may know about loaded: contract, standing, next step, its log."""
-        logged = assumptions_of(self._log, loaded.spec.id)
-        return spec_status(loaded, approved=is_approved(self._store, loaded), logged=logged)
+        return spec_status(
+            loaded,
+            approved=is_approved(self._store, loaded),
+            logged=assumptions_of(self._log, loaded.spec.id),
+            directory=nested_directory(self._files),
+        )
 
     def approve(self, review: SpecReview) -> None:
         """Record that the user approved exactly the text and locked files that were reviewed.

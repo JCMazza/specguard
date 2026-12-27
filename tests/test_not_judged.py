@@ -7,6 +7,7 @@ from specguard.adapters.formatters import render_report
 from specguard.domain.models import Mode
 from specguard.domain.report import NOT_JUDGED, VerificationReport
 from specguard.domain.results import RuleResult, RuleStatus
+from tests.mcp_helpers import read_manual
 
 PASS, WARN, FAIL = RuleStatus.PASS, RuleStatus.WARN, RuleStatus.FAIL
 
@@ -44,3 +45,8 @@ def test_any_other_check_ends_with_its_verdict(report: VerificationReport) -> No
     """A failure has its own next step, and while authoring there is no change to judge."""
     assert _printed(report)[-1].startswith("VERDICT: ")
     assert (report.not_judged, report.model_dump()["not_judged"]) == (None, None)
+
+
+def test_an_agent_is_told_to_relay_it() -> None:
+    """The field would be of little use if the agent kept it to itself."""
+    assert "`not_judged` on a pass" in read_manual().tools["verify_implementation"].description

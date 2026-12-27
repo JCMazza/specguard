@@ -16,8 +16,9 @@ INSTRUCTIONS = (
     "user's answers with init_spec. Never reuse a finished spec for new work. "
     "A proposal is unapproved until the user runs `specguard approve` in their own "
     "terminal. Never run `specguard approve` yourself, and write no code until "
-    "get_active_spec reports the spec as approved. While you implement, call "
-    "log_assumption for every guess you make. Before you say the task is done, call "
+    "get_active_spec reports the spec as approved. From init_spec on, call log_assumption "
+    "for every guess you make: the user is shown those made before the approval when they "
+    "approve, the others with the verdict. Before you say the task is done, call "
     "verify_implementation and relay every warning and failure to the user."
 )
 

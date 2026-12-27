@@ -48,7 +48,7 @@ def test_spec_defaults() -> None:
     assert spec.invariants == ()
     assert spec.policy == Policy(require_tests=False, max_changed_files=None, max_diff_lines=None)
     assert spec.policy.strict_scope is False
-    assert spec.policy.locked_patterns == ("*.locked.test.*",)
+    assert spec.policy.locked_patterns == ("*.locked.test.*", "*_locked_test.go")
 
 
 @pytest.mark.parametrize(

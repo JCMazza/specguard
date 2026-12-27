@@ -9,8 +9,16 @@ from specguard.domain.models import Mode
 from specguard.domain.results import RuleResult, RuleStatus
 from specguard.rules.nested_root import UNSEEN, NestedRootRule
 from tests.builders import make_ctx
-from tests.cli_helpers import DONE, init_committed_spec
+from tests.cli_helpers import DONE, INTENT, init_committed_spec, run_as_person, run_cli
 from tests.fake_rules import StaticRule
+
+INIT = ("init", "calc", "-t", "calc.py", *INTENT, "--check-cmd", "git --version")
+
+
+def _next_step(root: Path) -> str:
+    """Return what an agent is told to do about the active spec of root."""
+    services = build_services(root)
+    return services.approval.status(services.spec.active_spec()).next_step
 
 
 def _touched_files(root: Path) -> RuleResult:
@@ -50,3 +58,15 @@ def test_the_remark_changes_nothing_else_about_the_verdict() -> None:
     assert rule.rule_id == inner.rule_id
     assert (verdict.rule_id, verdict.status) == ("scope", RuleStatus.WARN)
     assert verdict.message == f"static {UNSEEN}"
+
+
+@pytest.mark.parametrize("nested", [True, False], ids=["package", "top"])
+def test_the_next_step_names_the_directory_to_approve_in(git_repo: Path, nested: bool) -> None:
+    """At the top of the repository `specguard approve` would not find a package's spec."""
+    root = git_repo / "services" / "billing" if nested else git_repo
+    root.mkdir(parents=True, exist_ok=True)
+    assert run_cli(root, *INIT)[0] == 0
+    where = f", in the directory {root}" if nested else ""
+    assert f"in their own terminal{where} (never run it yourself)" in _next_step(root)
+    assert run_as_person(root, "approve", "--yes")[0] == 0
+    assert str(root) not in _next_step(root)
