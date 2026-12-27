@@ -3,7 +3,6 @@
 from typing import Annotated
 
 from pydantic import AfterValidator, Field
-from pydantic_core import PydanticCustomError
 
 # Room for a paragraph. A longer text is several guesses in one, and every listing and
 # every scorecard reads the whole log.
@@ -14,10 +13,11 @@ def _require_words(value: str) -> str:
     """Return value unless it is empty or only whitespace.
 
     Raises:
-        PydanticCustomError: The text says nothing.
+        ValueError: The text says nothing.
     """
     if not value.strip():
-        raise PydanticCustomError("blank_assumption", "must not be blank")
+        msg = "must not be blank"
+        raise ValueError(msg)
     return value
 
 

@@ -11,6 +11,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from specguard.adapters.assumption_summary import render_assumption_summary
+from specguard.adapters.base_line import base_lines
 from specguard.adapters.hanging_rows import hanging_rows
 from specguard.adapters.locked_panel import locked_lines
 from specguard.adapters.one_line import command_line, exact, prose, prose_lines
@@ -29,7 +30,6 @@ _HANGING = " " * 8
 _APPROVAL = {True: "approved", False: "NOT APPROVED"}
 # The approval line while `specguard approve` runs, keyed by whether --yes skips the question.
 IN_PROGRESS = {False: "waiting for your answer", True: "confirmed with --yes"}
-_BASE = {True: "current HEAD", False: "NOT the current HEAD"}
 # Policy values (as written in a spec) that switch a gate off or leave it without a
 # limit. A reviewer must not have to know the defaults to notice a weakened contract.
 _GATE_OFF = {
@@ -82,7 +82,7 @@ def _lines(review: SpecReview, approval: str) -> list[str]:
     return [
         f"Title: {prose(spec.title)}",
         f"File: {exact(loaded.path)} ({loaded.line_count} lines)",
-        f"Base: {exact(spec.base_ref)} ({_BASE[review.base_is_head]})",
+        *base_lines(review),
         f"Approval: {approval}",
         *_intent_lines(spec.intent),
         "Touches:",

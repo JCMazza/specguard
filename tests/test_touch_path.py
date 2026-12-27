@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from specguard.domain.exceptions import SpecValidationError
+from specguard.domain.refusals import problems
 from specguard.infrastructure.spec_parser import parse_spec
 from specguard.rules.anti_slop_rule import AntiSlopRule
 from specguard.services.spec_template import render_spec_yaml
@@ -68,10 +69,11 @@ def test_an_entry_that_is_not_a_file_in_the_project_is_refused(declared: str, re
     """The error quotes the entry on one line, says what it must be, and why it is not."""
     with pytest.raises(ValidationError) as refusal:
         make_spec(touches=("ok.py", declared))
-    error = refusal.value.errors()[0]
-    assert error["loc"] == ("touches", 1)
-    assert error["msg"].startswith(f"{declared!r} is not a project-relative file path: {reason}")
-    assert "\n" not in error["msg"]
+    (error,) = problems(refusal.value)
+    assert error.startswith(
+        f"touches.1: {declared!r} is not a project-relative file path: {reason}"
+    )
+    assert "\n" not in error
 
 
 def test_names_that_only_resemble_a_refused_form_are_accepted() -> None:

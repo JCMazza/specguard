@@ -4,10 +4,9 @@ import ast
 from pathlib import Path
 
 # Import roots the pure domain may use: itself, its model library, and standard-library
-# modules that do no I/O. Anything else has to be argued onto this list. pydantic_core is
-# the model library's own core: a validator's custom error comes from nowhere else.
+# modules that do no I/O. Anything else has to be argued onto this list.
 _ALLOWED_IN_DOMAIN = (
-    "specguard pydantic pydantic_core typing abc enum datetime collections shlex posixpath fnmatch"
+    "specguard pydantic typing abc enum datetime collections shlex posixpath fnmatch"
 )
 DOMAIN_ALLOWED = frozenset(_ALLOWED_IN_DOMAIN.split())
 # Names an allowed module exports that still depend on the host: both apply os.path.normcase,

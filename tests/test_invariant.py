@@ -105,5 +105,5 @@ def test_init_refuses_a_command_that_needs_a_shell(git_repo: Path) -> None:
     proposal = ("calc", "-t", "calc.py", *INTENT, "--check-cmd", "echo ok && pytest")
     code, out = run_cli(git_repo, "init", *proposal)
     assert code == EXIT_ERROR
-    assert f"command: Value error, '&&' is shell syntax: {NO_SHELL}" in out
+    assert f"command: '&&' is shell syntax: {NO_SHELL}" in out
     assert not (git_repo / "specs").exists()

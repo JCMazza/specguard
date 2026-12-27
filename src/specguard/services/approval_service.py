@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 
 from specguard.domain.conventions import STATE_DIR
-from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.locked_changes import LockedChange, locked_changes
 from specguard.domain.models import ApprovalRecord, LoadedSpec, LockedFile
 from specguard.domain.ports import AssumptionReaderPort, SourceReaderPort
@@ -11,6 +10,7 @@ from specguard.domain.spec_status import SpecStatus
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort, LockedFilesPort
 from specguard.services.active_spec import is_approved
+from specguard.services.base_standing import base_standing
 from specguard.services.spec_assumptions import SpecAssumptions, assumptions_of
 from specguard.services.spec_status import spec_status
 
@@ -27,6 +27,8 @@ class SpecReview:
         approved: Whether the user's record approves this exact text.
         base_is_head: Whether the spec's base commit is the commit checked out now. When
             it is not, changes made before this task also count as the task's diff.
+        base_problem: Why the base commit cannot be found, or None. It is what `check`
+            will stop with, so a person learns it before approving.
         legacy_approval_file: Whether the project still carries a 0.3 approval file,
             which no longer approves anything.
         locked: The files matching the spec's locked patterns as they are now; approving
@@ -40,6 +42,7 @@ class SpecReview:
     loaded: LoadedSpec
     approved: bool
     base_is_head: bool
+    base_problem: str | None = None
     legacy_approval_file: bool
     locked: tuple[LockedFile, ...]
     locked_changes: tuple[LockedChange, ...] = ()
@@ -79,10 +82,12 @@ class ApprovalService:
         """Return what a person must see to judge loaded: its text and its standing."""
         locked = self._locked.snapshot(loaded.spec.policy.locked_patterns)
         last = self._store.approval(loaded.path)
+        base = base_standing(self._changes, loaded.spec.base_ref)
         return SpecReview(
             loaded=loaded,
             approved=is_approved(self._store, loaded),
-            base_is_head=self._base_is_head(loaded.spec.base_ref),
+            base_is_head=base.is_head,
+            base_problem=base.problem,
             legacy_approval_file=self._files.is_file(LEGACY_APPROVAL_FILE),
             locked=locked,
             locked_changes=locked_changes(last.locked, locked) if last is not None else (),
@@ -104,12 +109,3 @@ class ApprovalService:
         loaded = review.loaded
         record = ApprovalRecord(fingerprint=loaded.fingerprint, locked=review.locked)
         self._store.approve(loaded.path, record)
-
-    def _base_is_head(self, base_ref: str) -> bool:
-        """Return True only when base_ref and HEAD are known to name the same commit."""
-        try:
-            return self._changes.resolve_commit(base_ref) == self._changes.resolve_commit("HEAD")
-        except CommandExecutionError:
-            # No history, or a base git does not know: `check` reports that; a review
-            # must still be printable, so it simply does not vouch for the base.
-            return False

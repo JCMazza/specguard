@@ -5,15 +5,15 @@ from pydantic import ValidationError
 from specguard.domain.conventions import ASSUMPTION_LOG
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import Assumption
+from specguard.domain.refusals import problems
 
 
 def _reason(error: ValidationError) -> str:
     """Say what is wrong with a line, from the first thing its validation reported."""
-    first = error.errors()[0]
-    if first["type"] == "json_invalid":
+    if error.errors()[0]["type"] == "json_invalid":
         # Pydantic's own text counts lines and columns within the one line it was given.
         return "not valid JSON"
-    return ": ".join([*(str(part) for part in first["loc"]), first["msg"]])
+    return problems(error)[0]
 
 
 def _parse(number: int, line: bytes) -> Assumption:

@@ -8,7 +8,6 @@ from collections.abc import Callable
 from typing import Annotated
 
 from pydantic import AfterValidator
-from pydantic_core import PydanticCustomError
 
 from specguard.domain.conventions import STATE_DIR
 
@@ -44,16 +43,14 @@ def _project_relative(value: str) -> str:
     compare a declared path with a changed one character for character.
 
     Raises:
-        PydanticCustomError: The entry cannot name a file inside the project; the message
-            quotes it and gives the reason.
+        ValueError: The entry cannot name a file inside the project; the message quotes it
+            and gives the reason.
     """
     text = value.strip().replace("\\", "/")
     path = posixpath.normpath(text)
     for reason, applies in _REFUSALS:
         if applies(text, path):
-            raise PydanticCustomError(
-                "touch_path", NOT_A_FILE_PATH, {"entry": repr(value), "reason": reason}
-            )
+            raise ValueError(NOT_A_FILE_PATH.format(entry=repr(value), reason=reason))
     return path
 
 
