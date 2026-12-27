@@ -2,7 +2,7 @@
 
 Methods are marked abstract so pyright accepts docstring-only bodies without the
 `...` placeholder that the project's anti-slop law forbids. Process and VCS ports live
-in domain/system_ports.py.
+in domain/system_ports.py; the per-user approval store is in domain/state_ports.py.
 """
 
 from abc import abstractmethod
@@ -32,21 +32,15 @@ class SourceReaderPort(Protocol):
 
 
 class SpecRepositoryPort(SourceReaderPort, Protocol):
-    """Persistence for specs, the active-spec pointer, approvals and assumptions."""
+    """Persistence for what lives in the project: spec files and the assumption log.
 
-    @abstractmethod
-    def load_active(self) -> LoadedSpec:
-        """Load and validate the active spec.
-
-        Raises:
-            NoActiveSpecError: No spec has been activated.
-            SpecNotFoundError: The active spec file is missing.
-            SpecValidationError: The spec file is malformed or invalid.
-        """
+    Which spec is active, and whether it is approved, is not project content: see
+    ApprovalStorePort.
+    """
 
     @abstractmethod
     def load_spec(self, spec_path: str) -> LoadedSpec:
-        """Load and validate the spec at spec_path without activating it.
+        """Load and validate the spec at spec_path.
 
         Raises:
             SpecNotFoundError: The file does not exist.
@@ -64,18 +58,6 @@ class SpecRepositoryPort(SourceReaderPort, Protocol):
         Returns:
             The project-relative path the spec was written to.
         """
-
-    @abstractmethod
-    def set_active(self, spec_path: str) -> None:
-        """Mark the existing spec at project-relative spec_path as the active contract."""
-
-    @abstractmethod
-    def approve(self, fingerprint: str) -> None:
-        """Record fingerprint as the spec version a human approved."""
-
-    @abstractmethod
-    def approved_fingerprint(self) -> str | None:
-        """Return the last approved fingerprint, or None if nothing was approved."""
 
     @abstractmethod
     def append_assumption(self, assumption: Assumption) -> None:

@@ -1,0 +1,40 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "approvals-leave-repo"
+title: "Approvals and the active pointer leave the repository"
+intent: "The active-spec pointer and every approval are read from and written to the per-user state store only: services receive the repository and the store as separate ports, wiring builds the store from SPECGUARD_STATE_DIR for the same resolved root, and .specguard/active and .specguard/approved are neither read nor written, so a clone never arrives approved and approving one spec keeps the others approved. Commands behave as before."
+touches:
+  - "src/specguard/domain/ports.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "src/specguard/adapters/wiring.py"
+  - "src/specguard/services/active_spec.py"
+  - "src/specguard/services/spec_service.py"
+  - "src/specguard/services/verifier_service.py"
+  - "src/specguard/services/assumption_service.py"
+  - ".gitignore"
+  - "tests/conftest.py"
+  - "tests/fakes.py"
+  - "tests/fake_state.py"
+  - "tests/test_state_isolation.py"
+  - "tests/test_approval.py"
+  - "tests/test_fs_repository.py"
+  - "tests/test_spec_service.py"
+  - "tests/test_verifier_service.py"
+  - "tests/test_assumption_service.py"
+  - "tests/test_spec_roundtrip.py"
+  - "tests/test_adapter_support.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "4c08b4f409603f902d35185004a3fcd1453e17b0"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

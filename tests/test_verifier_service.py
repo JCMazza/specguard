@@ -3,20 +3,20 @@
 import pytest
 
 from specguard.domain.exceptions import NoActiveSpecError
-from specguard.domain.models import Mode
+from specguard.domain.models import ApprovalRecord, Mode
 from specguard.domain.ports import VerificationRulePort
 from specguard.domain.results import RuleStatus
 from specguard.services.verifier_service import VerifierService
-from tests.builders import edits, make_loaded, make_spec
+from tests.builders import FINGERPRINT, SPEC_PATH, edits, make_loaded, make_spec
 from tests.fake_runners import FakeChangeSet
+from tests.fake_state import FakeApprovalStore, active_fakes
 from tests.fakes import ExplodingRule, FakeRepository, StaticRule
 
 
 def _verifier(*rules: VerificationRulePort, changed: tuple[str, ...] = ()) -> VerifierService:
     """Build a verifier over an active demo spec and a fixed change set."""
-    return VerifierService(
-        FakeRepository(active=make_loaded()), FakeChangeSet(edits(*changed)), rules
-    )
+    repo, store = active_fakes(make_loaded())
+    return VerifierService(repo, store, FakeChangeSet(edits(*changed)), rules)
 
 
 def test_rules_run_in_order_with_shared_context() -> None:
@@ -41,9 +41,26 @@ def test_any_failure_fails_report() -> None:
 def test_change_set_queried_with_spec_base_ref() -> None:
     """The change set is computed against the spec's own base_ref."""
     changes = FakeChangeSet()
-    repo = FakeRepository(active=make_loaded(make_spec().model_copy(update={"base_ref": "v1"})))
-    VerifierService(repo, changes, [StaticRule("r")]).verify(Mode.IMPLEMENTATION)
+    repo, store = active_fakes(make_loaded(make_spec().model_copy(update={"base_ref": "v1"})))
+    VerifierService(repo, store, changes, [StaticRule("r")]).verify(Mode.IMPLEMENTATION)
     assert changes.refs == ["v1"]
+
+
+def test_approval_must_match_this_spec_path_and_this_text() -> None:
+    """Rules see approved=True only when the store pins the active path at its current text."""
+    rule = StaticRule("r")
+    repo, store = active_fakes(make_loaded())
+    verifier = VerifierService(repo, store, FakeChangeSet(), [rule])
+    approvals = (
+        ("specs/other.spec.yaml", FINGERPRINT),
+        (SPEC_PATH, "text-approved-before-an-edit"),
+        (SPEC_PATH, FINGERPRINT),
+    )
+    verifier.verify(Mode.IMPLEMENTATION)
+    for path, fingerprint in approvals:
+        store.approve(path, ApprovalRecord(fingerprint=fingerprint))
+        verifier.verify(Mode.IMPLEMENTATION)
+    assert [ctx.approved for ctx in rule.seen] == [False, False, False, True]
 
 
 def test_crashing_rule_fails_closed_and_others_still_run(caplog: pytest.LogCaptureFixture) -> None:
@@ -60,11 +77,13 @@ def test_crashing_rule_fails_closed_and_others_still_run(caplog: pytest.LogCaptu
 def test_requires_at_least_one_rule() -> None:
     """A verifier with no rules would pass everything, so construction refuses it."""
     with pytest.raises(ValueError, match="at least one"):
-        VerifierService(FakeRepository(), FakeChangeSet(), [])
+        VerifierService(FakeRepository(), FakeApprovalStore(), FakeChangeSet(), [])
 
 
 def test_missing_active_spec_propagates() -> None:
     """Without an active spec, verification raises the domain error unchanged."""
-    verifier = VerifierService(FakeRepository(), FakeChangeSet(), [StaticRule("r")])
+    verifier = VerifierService(
+        FakeRepository(), FakeApprovalStore(), FakeChangeSet(), [StaticRule("r")]
+    )
     with pytest.raises(NoActiveSpecError):
         verifier.verify(Mode.IMPLEMENTATION)

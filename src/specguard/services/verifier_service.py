@@ -11,7 +11,9 @@ from specguard.domain.results import (
     VerificationContext,
     VerificationReport,
 )
+from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
+from specguard.services.active_spec import is_approved, load_active_spec
 
 logger = logging.getLogger(__name__)
 
@@ -22,13 +24,15 @@ class VerifierService:
     def __init__(
         self,
         repo: SpecRepositoryPort,
+        store: ApprovalStorePort,
         changes: ChangeSetPort,
         rules: Sequence[VerificationRulePort],
     ) -> None:
         """Create the service.
 
         Args:
-            repo: Source of the active spec.
+            repo: Spec files in the project.
+            store: Names the active spec and holds its approval.
             changes: Reports files changed since the spec's base ref, with line counts.
             rules: Strategies to run, in report order.
 
@@ -39,6 +43,7 @@ class VerifierService:
             msg = "VerifierService requires at least one verification rule."
             raise ValueError(msg)
         self._repo = repo
+        self._store = store
         self._changes = changes
         self._rules = tuple(rules)
 
@@ -48,9 +53,9 @@ class VerifierService:
         Raises:
             SpecGuardError: The spec cannot be loaded or the change set cannot be read.
         """
-        loaded = self._repo.load_active()
+        loaded = load_active_spec(self._repo, self._store)
         diff = self._changes.changes_since(loaded.spec.base_ref)
-        approved = self._repo.approved_fingerprint() == loaded.fingerprint
+        approved = is_approved(self._store, loaded)
         ctx = VerificationContext(loaded=loaded, diff=diff, mode=mode, approved=approved)
         results = tuple(self._evaluate(rule, ctx) for rule in self._rules)
         report = VerificationReport(spec_id=loaded.spec.id, mode=mode, results=results)

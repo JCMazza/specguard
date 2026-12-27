@@ -1,9 +1,16 @@
-"""Shared fixtures: real temporary git repositories, with and without an initial commit."""
+"""Shared fixtures and helpers: temporary git repositories and an isolated per-user state."""
 
 import subprocess
 from pathlib import Path
 
 import pytest
+
+from specguard.adapters.wiring import state_dir
+from specguard.infrastructure.fs_repository import FsSpecRepository
+from specguard.infrastructure.state_location import STATE_DIR_ENV
+from specguard.infrastructure.user_state import UserStateStore
+from specguard.services.spec_service import SpecService
+from tests.fake_runners import FakeChangeSet
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -23,6 +30,25 @@ def init_repo(path: Path, *, commit: bool) -> Path:
         git(path, "add", "-A")
         git(path, "commit", "-q", "-m", "baseline")
     return path
+
+
+def disk_spec_service(root: Path) -> tuple[SpecService, UserStateStore]:
+    """Build a SpecService on the real repository and state store for root, with a fake VCS."""
+    store = UserStateStore(state_dir(), root)
+    return SpecService(FsSpecRepository(root), store, FakeChangeSet()), store
+
+
+@pytest.fixture(autouse=True)
+def user_state_dir(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Point $SPECGUARD_STATE_DIR at a directory of this test's own, outside any project.
+
+    Autouse, so no test reads or writes the state of the person running the suite.
+    """
+    directory = tmp_path_factory.mktemp("user-state")
+    monkeypatch.setenv(STATE_DIR_ENV, str(directory))
+    return directory
 
 
 @pytest.fixture

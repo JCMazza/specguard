@@ -1,6 +1,7 @@
 """Composition root: the only place concrete adapters are bound to ports."""
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -8,7 +9,9 @@ from specguard.domain.ports import VerificationRulePort
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.infrastructure.git_changes import GitChangeSet
 from specguard.infrastructure.repo_scanner import GitRepoScanner
+from specguard.infrastructure.state_location import state_home
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
+from specguard.infrastructure.user_state import UserStateStore
 from specguard.rules.anti_slop_rule import AntiSlopRule
 from specguard.rules.diff_budget_rule import DiffBudgetRule
 from specguard.rules.invariant_cmd_rule import DEFAULT_TIMEOUT_S, InvariantCommandRule
@@ -47,6 +50,11 @@ def project_root() -> Path:
     return Path(os.environ.get(ROOT_ENV) or Path.cwd())
 
 
+def state_dir() -> Path:
+    """Return $SPECGUARD_STATE_DIR if set and non-empty, else this platform's per-user location."""
+    return state_home(sys.platform, os.environ, Path.home())
+
+
 def _rules(
     repo: FsSpecRepository, runner: SubprocessRunner, timeout_s: float
 ) -> tuple[VerificationRulePort, ...]:
@@ -64,18 +72,21 @@ def _rules(
 
 
 def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -> Services:
-    """Wire the filesystem, git and subprocess adapters into the services.
+    """Wire the filesystem, git, subprocess and per-user state adapters into the services.
 
     Args:
         root: Project root that specs, git and invariant commands operate in.
         invariant_timeout_s: Per-invariant command timeout.
     """
-    repo = FsSpecRepository(root)
-    runner = SubprocessRunner(root.resolve())
+    # Resolved once, so the state record is keyed by the very root every adapter works in.
+    resolved = root.resolve()
+    repo = FsSpecRepository(resolved)
+    store = UserStateStore(state_dir(), resolved)
+    runner = SubprocessRunner(resolved)
     changes = GitChangeSet(runner)
     return Services(
-        spec=SpecService(repo, changes),
-        assumptions=AssumptionService(repo),
-        verifier=VerifierService(repo, changes, _rules(repo, runner, invariant_timeout_s)),
-        framing=FramingService(GitRepoScanner(runner, root.resolve()), repo),
+        spec=SpecService(repo, store, changes),
+        assumptions=AssumptionService(repo, store),
+        verifier=VerifierService(repo, store, changes, _rules(repo, runner, invariant_timeout_s)),
+        framing=FramingService(GitRepoScanner(runner, resolved), repo),
     )

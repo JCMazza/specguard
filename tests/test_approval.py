@@ -9,13 +9,11 @@ from specguard.adapters.cli import app
 from specguard.adapters.wiring import ROOT_ENV
 from specguard.domain.models import Mode
 from specguard.domain.results import RuleStatus
-from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.rules.spec_integrity_rule import SpecIntegrityRule
 from specguard.services.spec_draft import SpecDraft
-from specguard.services.spec_service import SpecService
 from tests.builders import make_ctx
 from tests.cli_helpers import RUNNER, WIDE, run_cli
-from tests.fake_runners import FakeChangeSet
+from tests.conftest import disk_spec_service
 from tests.test_mcp_server import _call  # pyright: ignore[reportPrivateUsage]
 
 
@@ -35,15 +33,25 @@ def test_spec_integrity_gate(approved: bool, mode: Mode, status: RuleStatus) -> 
 
 def test_approval_pins_exact_text_and_survives_restarts(tmp_path: Path) -> None:
     """Approval is persisted, and any later edit to the spec invalidates it."""
-    service = SpecService(FsSpecRepository(tmp_path), FakeChangeSet())
+    service, _ = disk_spec_service(tmp_path)
     proposed = service.init_spec(SpecDraft("x", ("a.py",)), approve=False)
     assert not service.is_approved(proposed)
     service.approve(proposed)
-    fresh = SpecService(FsSpecRepository(tmp_path), FakeChangeSet())
+    fresh, _ = disk_spec_service(tmp_path)
     assert fresh.is_approved(fresh.active_spec())
     spec_file = tmp_path / "specs/x.spec.yaml"
     spec_file.write_text(spec_file.read_text("utf-8") + "# edited\n", encoding="utf-8")
     assert not fresh.is_approved(fresh.active_spec())
+
+
+def test_approving_one_spec_keeps_the_others_approved(tmp_path: Path) -> None:
+    """Each spec has its own approval, so switching back needs no second review."""
+    service, _ = disk_spec_service(tmp_path)
+    first = service.init_spec(SpecDraft("first", ("a.py",)), approve=True)
+    service.init_spec(SpecDraft("second", ("b.py",)), approve=True)
+    assert service.is_approved(service.activate(first.path, approve=False))
+    proposed = service.init_spec(SpecDraft("third", ("c.py",)), approve=False)
+    assert (service.is_approved(proposed), service.is_approved(first)) == (False, True)
 
 
 def test_cli_approve_shows_the_spec_and_asks(git_repo: Path) -> None:

@@ -4,23 +4,18 @@ import hashlib
 import logging
 from pathlib import Path
 
-from specguard.domain.conventions import SPEC_DIR, STATE_DIR
-from specguard.domain.exceptions import (
-    NoActiveSpecError,
-    SpecNotFoundError,
-    SpecValidationError,
-)
+from specguard.domain.conventions import SPEC_DIR
+from specguard.domain.exceptions import SpecNotFoundError, SpecValidationError
 from specguard.domain.models import Assumption, LoadedSpec
 from specguard.infrastructure.assumption_log import AssumptionLog
 from specguard.infrastructure.project_files import ProjectFiles
 from specguard.infrastructure.spec_parser import parse_spec
-from specguard.infrastructure.state_store import StateStore
 
 logger = logging.getLogger(__name__)
 
 
 class FsSpecRepository:
-    """Stores specs under specs/ and state (pointer, approval, assumptions) in .specguard/."""
+    """Stores specs under specs/ and the assumption log in .specguard/."""
 
     def __init__(self, root: Path) -> None:
         """Create a repository rooted at a project directory.
@@ -29,20 +24,10 @@ class FsSpecRepository:
             root: Project root; every path the repository touches must stay inside it.
         """
         self._files = ProjectFiles(root)
-        self._root = self._files.root
-        self._state = StateStore(self._root / STATE_DIR)
         self._log = AssumptionLog(self._files)
 
-    def load_active(self) -> LoadedSpec:
-        """Load the spec named by .specguard/active (see SpecRepositoryPort)."""
-        active = self._state.read_active()
-        if active is None:
-            msg = "No active spec. Run `specguard init <id>` first."
-            raise NoActiveSpecError(msg)
-        return self.load_spec(active)
-
     def load_spec(self, spec_path: str) -> LoadedSpec:
-        """Load and validate a spec by path without activating it (see SpecRepositoryPort)."""
+        """Load and validate a spec by path (see SpecRepositoryPort)."""
         rel = self._files.relative(spec_path)
         text = self.read_file(rel)
         if text is None:
@@ -70,24 +55,6 @@ class FsSpecRepository:
             raise SpecValidationError(msg) from exc
         logger.info("Wrote spec %s", rel)
         return rel
-
-    def set_active(self, spec_path: str) -> None:
-        """Point .specguard/active at an existing spec file (see SpecRepositoryPort)."""
-        rel = self._files.relative(spec_path)
-        if not (self._root / rel).is_file():
-            msg = f"Spec '{spec_path}' does not exist."
-            raise SpecNotFoundError(msg)
-        self._state.write_active(rel)
-        logger.info("Active spec set to %s", rel)
-
-    def approve(self, fingerprint: str) -> None:
-        """Record the approved spec fingerprint in .specguard/approved."""
-        self._state.write_approval(fingerprint)
-        logger.info("Approved spec fingerprint %s", fingerprint[:12])
-
-    def approved_fingerprint(self) -> str | None:
-        """Return the fingerprint stored in .specguard/approved, if any."""
-        return self._state.read_approval()
 
     def read_file(self, rel_path: str) -> str | None:
         """Read a project file as UTF-8, or None if unavailable (see SourceReaderPort)."""

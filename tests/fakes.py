@@ -3,7 +3,7 @@
 import hashlib
 from pathlib import Path
 
-from specguard.domain.exceptions import NoActiveSpecError, SpecNotFoundError, SpecValidationError
+from specguard.domain.exceptions import SpecNotFoundError, SpecValidationError
 from specguard.domain.models import Assumption, LoadedSpec
 from specguard.domain.results import RuleResult, RuleStatus, VerificationContext
 from specguard.infrastructure.spec_parser import parse_spec
@@ -13,25 +13,17 @@ class FakeRepository:
     """Dict-backed SpecRepositoryPort; `files` doubles as both specs and project files."""
 
     def __init__(
-        self, active: LoadedSpec | None = None, files: dict[str, str] | None = None
+        self, files: dict[str, str] | None = None, preloaded: LoadedSpec | None = None
     ) -> None:
-        """Start with an optional pre-loaded active spec and optional project files."""
-        self.active = active
-        self.active_path: str | None = None
+        """Start with optional project files and an optional spec served as it is."""
         self.files: dict[str, str] = dict(files or {})
+        self.preloaded = preloaded
         self.logged: list[Assumption] = []
-        self.approval: str | None = None
-
-    def load_active(self) -> LoadedSpec:
-        """Return the preset spec, or load the pointed-to file, or raise like the real repo."""
-        if self.active is not None:
-            return self.active
-        if self.active_path is None:
-            raise NoActiveSpecError("no active spec")
-        return self.load_spec(self.active_path)
 
     def load_spec(self, spec_path: str) -> LoadedSpec:
-        """Parse a stored file with the real parser."""
+        """Return the preloaded spec for its own path, else parse a stored file."""
+        if self.preloaded is not None and spec_path == self.preloaded.path:
+            return self.preloaded
         if spec_path not in self.files:
             raise SpecNotFoundError(spec_path)
         text = self.files[spec_path]
@@ -47,20 +39,6 @@ class FakeRepository:
             raise SpecValidationError(f"{path} exists")
         self.files[path] = content
         return path
-
-    def set_active(self, spec_path: str) -> None:
-        """Move the pointer only, like the real repository; loading validates later."""
-        if spec_path not in self.files:
-            raise SpecNotFoundError(spec_path)
-        self.active, self.active_path = None, spec_path
-
-    def approve(self, fingerprint: str) -> None:
-        """Remember the approved fingerprint."""
-        self.approval = fingerprint
-
-    def approved_fingerprint(self) -> str | None:
-        """Return the remembered fingerprint."""
-        return self.approval
 
     def read_file(self, rel_path: str) -> str | None:
         """Return a stored file or None."""

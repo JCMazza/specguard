@@ -11,13 +11,14 @@ from specguard.domain.models import MAX_SPEC_LINES
 from specguard.services.spec_draft import SpecDraft
 from specguard.services.spec_service import SpecService
 from tests.fake_runners import HEAD_SHA, FakeChangeSet
+from tests.fake_state import FakeApprovalStore
 from tests.fakes import FakeRepository
 
 
 def _service(repo: FakeRepository | None = None) -> tuple[SpecService, FakeRepository]:
     """Build a SpecService over a (fresh by default) fake repository and a HEAD-only VCS."""
     repo = repo or FakeRepository()
-    return SpecService(repo, FakeChangeSet()), repo
+    return SpecService(repo, FakeApprovalStore(), FakeChangeSet()), repo
 
 
 def _draft(spec_id: str = "x", touches: tuple[str, ...] = ("a.py",), **kw: str) -> SpecDraft:
@@ -33,7 +34,7 @@ def _draft(spec_id: str = "x", touches: tuple[str, ...] = ("a.py",), **kw: str) 
 
 def test_init_spec_writes_activates_and_stays_within_budget() -> None:
     """Creating a spec writes parseable YAML, activates it and stays within 50 lines."""
-    service, repo = _service()
+    service, _ = _service()
     loaded = service.init_spec(
         _draft("login", title='Title: with "quotes"', check_cmd="pytest -q"), approve=True
     )
@@ -42,7 +43,7 @@ def test_init_spec_writes_activates_and_stays_within_budget() -> None:
     assert loaded.spec.invariants[0].argv == ("pytest", "-q")
     assert loaded.line_count <= MAX_SPEC_LINES
     assert loaded.spec.base_ref == HEAD_SHA
-    assert repo.load_active() == loaded
+    assert service.active_spec() == loaded
 
 
 def test_draft_defaults_title_to_id_and_accepts_intent() -> None:
@@ -101,7 +102,7 @@ def test_active_spec_round_trip_and_missing() -> None:
 def test_init_spec_pins_requested_base_and_rejects_unknown_refs() -> None:
     """--base resolves through the VCS port; unknown refs fail before anything is written."""
     repo = FakeRepository()
-    service = SpecService(repo, FakeChangeSet(commits={"main": "b" * 40}))
+    service = SpecService(repo, FakeApprovalStore(), FakeChangeSet(commits={"main": "b" * 40}))
     assert service.init_spec(_draft(base="main"), approve=True).spec.base_ref == "b" * 40
     with pytest.raises(CommandExecutionError, match="'HEAD' does not resolve"):
         service.init_spec(_draft("other"), approve=True)

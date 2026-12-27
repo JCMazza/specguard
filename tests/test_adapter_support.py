@@ -10,7 +10,7 @@ from rich.logging import RichHandler
 
 from specguard.adapters.formatters import render_assumptions, render_error, render_report
 from specguard.adapters.logging_setup import PACKAGE_LOGGER, configure_logging, level_from_name
-from specguard.adapters.wiring import ROOT_ENV, build_services, project_root
+from specguard.adapters.wiring import ROOT_ENV, build_services, project_root, state_dir
 from specguard.domain.models import Assumption, Mode
 from specguard.domain.results import RuleResult, RuleStatus, VerificationReport
 
@@ -78,6 +78,24 @@ def test_project_root_prefers_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     assert project_root() == tmp_path
     monkeypatch.setenv(ROOT_ENV, "")
     assert project_root() == Path.cwd()
+
+
+def test_state_dir_prefers_env(user_state_dir: Path) -> None:
+    """$SPECGUARD_STATE_DIR names the per-user state directory outright."""
+    assert state_dir() == user_state_dir
+
+
+def test_services_share_one_record_however_the_root_is_spelled(
+    tmp_path: Path, user_state_dir: Path
+) -> None:
+    """The record is keyed by the resolved root, so an indirect path finds the same state."""
+    (tmp_path / "x.spec.toml").write_text(
+        'id = "x"\ntitle = "T"\nintent = "I"\ntouches = ["a"]\n', encoding="utf-8"
+    )
+    build_services(tmp_path).spec.activate("x.spec.toml", approve=True)
+    indirect = build_services(tmp_path / "sub" / "..").spec
+    assert indirect.is_approved(indirect.active_spec())
+    assert len(list((user_state_dir / "projects").iterdir())) == 1
 
 
 def test_build_services_wires_all_rules_in_report_order(tmp_path: Path) -> None:

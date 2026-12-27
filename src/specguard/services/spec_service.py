@@ -3,9 +3,11 @@
 import logging
 
 from specguard.domain.exceptions import SpecValidationError
-from specguard.domain.models import MAX_SPEC_LINES, LoadedSpec
+from specguard.domain.models import MAX_SPEC_LINES, ApprovalRecord, LoadedSpec
 from specguard.domain.ports import SpecRepositoryPort
+from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
+from specguard.services.active_spec import is_approved, load_active_spec
 from specguard.services.spec_draft import SpecDraft
 from specguard.services.spec_template import render_spec_yaml
 
@@ -16,16 +18,22 @@ class SpecService:
     """Creates and activates specs. All I/O goes through the injected ports."""
 
     def __init__(
-        self, repo: SpecRepositoryPort, changes: ChangeSetPort, max_lines: int = MAX_SPEC_LINES
+        self,
+        repo: SpecRepositoryPort,
+        store: ApprovalStorePort,
+        changes: ChangeSetPort,
+        max_lines: int = MAX_SPEC_LINES,
     ) -> None:
         """Create the service.
 
         Args:
-            repo: Spec persistence.
+            repo: Spec files in the project.
+            store: The user's active-spec pointer and approvals.
             changes: Resolves the starting commit recorded as base_ref.
             max_lines: Line budget enforced when a spec is created or activated.
         """
         self._repo = repo
+        self._store = store
         self._changes = changes
         self._max_lines = max_lines
 
@@ -63,9 +71,9 @@ class SpecService:
         """
         loaded = self._repo.load_spec(spec_path)
         self._check_budget(loaded.line_count, loaded.path)
-        self._repo.set_active(loaded.path)
+        self._store.set_active(loaded.path)
         if approve:
-            self._repo.approve(loaded.fingerprint)
+            self.approve(loaded)
         logger.info("Activated spec %s (%d lines)", loaded.spec.id, loaded.line_count)
         return loaded
 
@@ -73,13 +81,14 @@ class SpecService:
         """Approve exactly the spec version a human just reviewed.
 
         Taking the reviewed LoadedSpec (not re-reading the file) means an edit made
-        between review and approval is never approved by accident.
+        between review and approval is never approved by accident. Approvals are kept
+        per spec path, so approving one spec leaves every other approval in place.
         """
-        self._repo.approve(loaded.fingerprint)
+        self._store.approve(loaded.path, ApprovalRecord(fingerprint=loaded.fingerprint))
 
     def is_approved(self, loaded: LoadedSpec) -> bool:
         """Return True when a human approved exactly this spec text."""
-        return self._repo.approved_fingerprint() == loaded.fingerprint
+        return is_approved(self._store, loaded)
 
     def active_spec(self) -> LoadedSpec:
         """Return the active spec.
@@ -87,7 +96,7 @@ class SpecService:
         Raises:
             NoActiveSpecError: No spec has been activated.
         """
-        return self._repo.load_active()
+        return load_active_spec(self._repo, self._store)
 
     def _check_budget(self, line_count: int, label: str) -> None:
         """Raise if line_count exceeds the atomic line budget."""

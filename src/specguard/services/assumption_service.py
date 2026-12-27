@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import Assumption
 from specguard.domain.ports import SpecRepositoryPort
+from specguard.domain.state_ports import ApprovalStorePort
+from specguard.services.active_spec import load_active_spec
 
 Clock = Callable[[], datetime]
 
@@ -18,14 +20,18 @@ def utc_now() -> datetime:
 class AssumptionService:
     """Logs and lists assumptions. The clock is injected so tests are deterministic."""
 
-    def __init__(self, repo: SpecRepositoryPort, clock: Clock = utc_now) -> None:
+    def __init__(
+        self, repo: SpecRepositoryPort, store: ApprovalStorePort, clock: Clock = utc_now
+    ) -> None:
         """Create the service.
 
         Args:
-            repo: Persistence for the assumption log and the active spec.
+            repo: Persistence for the assumption log and spec files.
+            store: Names the active spec.
             clock: Source of timestamps.
         """
         self._repo = repo
+        self._store = store
         self._clock = clock
 
     def log(self, text: str) -> Assumption:
@@ -45,14 +51,14 @@ class AssumptionService:
         if not cleaned:
             msg = "Assumption text must not be empty."
             raise SpecValidationError(msg)
-        spec_id = self._repo.load_active().spec.id
+        spec_id = load_active_spec(self._repo, self._store).spec.id
         assumption = Assumption(spec_id=spec_id, text=cleaned, logged_at=self._clock())
         self._repo.append_assumption(assumption)
         return assumption
 
     def for_active(self) -> tuple[Assumption, ...]:
         """Return assumptions logged against the active spec, oldest first."""
-        return self.history(self._repo.load_active().spec.id)
+        return self.history(load_active_spec(self._repo, self._store).spec.id)
 
     def history(self, spec_id: str | None = None) -> tuple[Assumption, ...]:
         """Return assumptions, optionally filtered to one spec, oldest first."""

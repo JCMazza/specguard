@@ -7,15 +7,18 @@ import pytest
 from specguard.domain.exceptions import NoActiveSpecError, SpecValidationError
 from specguard.services.assumption_service import AssumptionService, utc_now
 from tests.builders import make_loaded
+from tests.fake_state import active_fakes
 from tests.fakes import FakeRepository
 
 FIXED = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 
 
 def _service(active: bool = True) -> tuple[AssumptionService, FakeRepository]:
-    """Build a service with a fixed clock over a fake repo, optionally with an active spec."""
-    repo = FakeRepository(active=make_loaded() if active else None)
-    return AssumptionService(repo, clock=lambda: FIXED), repo
+    """Build a service with a fixed clock over fakes, optionally with an active spec."""
+    repo, store = active_fakes(make_loaded())
+    if not active:
+        store.clear_active()
+    return AssumptionService(repo, store, clock=lambda: FIXED), repo
 
 
 def test_log_strips_stamps_and_persists() -> None:
@@ -57,4 +60,4 @@ def test_history_and_for_active_filter_by_spec() -> None:
 def test_default_clock_is_timezone_aware() -> None:
     """The production clock returns aware UTC timestamps."""
     assert utc_now().tzinfo is UTC
-    assert AssumptionService(FakeRepository(active=make_loaded())).log("a").logged_at.tzinfo
+    assert AssumptionService(*active_fakes(make_loaded())).log("a").logged_at.tzinfo
