@@ -62,7 +62,7 @@ class SpecRepositoryPort(SourceReaderPort, AssumptionReaderPort, Protocol):
 
         Raises:
             SpecNotFoundError: The file does not exist.
-            SpecValidationError: The spec is malformed, invalid or outside the project.
+            SpecValidationError: The spec is unreadable, malformed, invalid or outside the project.
         """
 
     @abstractmethod

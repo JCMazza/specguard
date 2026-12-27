@@ -1,25 +1,19 @@
 """Thin Typer CLI: parse arguments, call services, hand models to formatters.
 
-Exit codes: 0 success, 1 verification failed (or warned, under `check --strict`), 2 usage or
-spec error, 3 approval declined.
+Exit codes: 0 success, 1 verification failed (or warned, under `check --strict`), 2 a usage
+error or a failure the user can fix (one `error:` line on stderr), 3 approval declined.
 """
 
 import logging
-from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.console import Console
 
 from specguard.adapters import cli_contracts, formatters
-from specguard.adapters.cli_support import (
-    EXIT_FAILED,
-    CliOptions,
-    RootOpt,
-    VerboseOpt,
-    guarded,
-    services_for,
-)
+from specguard.adapters.cli_options import RootOpt, VerboseOpt
+from specguard.adapters.cli_support import EXIT_FAILED, CliOptions, services_for
+from specguard.adapters.error_boundary import guarded
 from specguard.adapters.frame_formatter import render_frame
 from specguard.adapters.logging_setup import configure_logging
 from specguard.domain.models import Mode
@@ -33,7 +27,7 @@ app = typer.Typer(
 
 
 @app.callback()
-def main(ctx: typer.Context, root: RootOpt = Path(), verbose: VerboseOpt = False) -> None:
+def main(ctx: typer.Context, root: RootOpt = None, verbose: VerboseOpt = False) -> None:
     """Referee coding agents against atomic spec contracts."""
     configure_logging(logging.DEBUG if verbose else logging.WARNING, rich=True)
     ctx.obj = CliOptions(root=root)

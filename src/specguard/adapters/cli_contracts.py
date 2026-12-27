@@ -11,11 +11,11 @@ from rich.console import Console
 from specguard.adapters.cli_support import (
     EXIT_DECLINED,
     confirmed,
-    guarded,
     person_at_terminal,
     require_person,
     services_for,
 )
+from specguard.adapters.error_boundary import guarded
 from specguard.adapters.one_line import exact
 from specguard.adapters.spec_panel import IN_PROGRESS, render_review
 from specguard.services.spec_draft import SpecDraft

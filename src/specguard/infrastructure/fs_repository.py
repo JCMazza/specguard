@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 
 from specguard.domain.conventions import SPEC_DIR
-from specguard.domain.exceptions import SpecNotFoundError, SpecValidationError
+from specguard.domain.exceptions import SpecGuardError, SpecNotFoundError, SpecValidationError
 from specguard.domain.models import Assumption, LoadedSpec
 from specguard.infrastructure.assumption_log import AssumptionLog
 from specguard.infrastructure.project_files import ProjectFiles
@@ -37,14 +37,20 @@ class FsSpecRepository:
         rel = self._files.relative(spec_path)
         text = self.read_file(rel)
         if text is None:
-            msg = f"Spec '{spec_path}' does not exist."
-            raise SpecNotFoundError(msg)
+            raise self._unloadable(spec_path, rel)
         spec = parse_spec(text, Path(rel).suffix, rel)
         logger.debug("Loaded spec %s from %s", spec.id, rel)
         fingerprint = hashlib.sha256(text.encode("utf-8")).hexdigest()
         return LoadedSpec(
             spec=spec, path=rel, line_count=len(text.splitlines()), fingerprint=fingerprint
         )
+
+    def _unloadable(self, spec_path: str, rel: str) -> SpecGuardError:
+        """Say whether a spec that could not be read is missing or is not text."""
+        if self._files.resolve(rel).exists():
+            readable = "is not a readable UTF-8 text file. Save it as UTF-8 text."
+            return SpecValidationError(f"Spec '{spec_path}' {readable}")
+        return SpecNotFoundError(f"Spec '{spec_path}' does not exist.")
 
     def save_spec(self, spec_id: str, content: str) -> str:
         """Write specs/<spec_id>.spec.yaml, refusing to overwrite (see SpecRepositoryPort)."""

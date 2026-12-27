@@ -1,0 +1,36 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "cli-clean-exits"
+title: "Every expected failure is one error line and exit 2"
+intent: "A command that fails for a reason the user can fix never prints a traceback and never exits 1, the code that means verification failed. The CLI error boundary turns an OSError or a UnicodeError into one 'error:' line on stderr and exit 2, with the traceback under -v; a pipe whose reader has gone still ends the run quietly. -C/--root falls back to SPECGUARD_ROOT and then to the working directory, as the MCP server does, and a root that is not an existing directory is refused in one line that names the path, by both entry points. A spec file that exists but is not UTF-8 text is called unreadable, not missing; a file behind a symbolic-link loop, or at a path with a NUL in it, reads as unavailable instead of crashing."
+touches:
+  - "src/specguard/adapters/cli.py"
+  - "src/specguard/adapters/cli_options.py"
+  - "src/specguard/adapters/cli_support.py"
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/adapters/error_boundary.py"
+  - "src/specguard/adapters/wiring.py"
+  - "src/specguard/adapters/root_check.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "src/specguard/infrastructure/project_files.py"
+  - "src/specguard/domain/ports.py"
+  - "tests/test_cli_errors.py"
+  - "tests/test_error_boundary.py"
+  - "tests/test_project_root.py"
+  - "tests/test_unreadable_files.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "94e4a23e8efaf3523ae3e6debfe34c777242f40a"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

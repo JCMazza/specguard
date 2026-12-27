@@ -1,18 +1,15 @@
-"""CLI plumbing kept out of cli.py: options, services, the error boundary, human presence."""
+"""CLI plumbing kept out of cli.py: exit codes, services, human presence."""
 
-import functools
 import os
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Annotated
+from typing import IO
 
 import typer
-from rich.console import Console
 
-from specguard.adapters import formatters
-from specguard.adapters.wiring import Services, build_services
+from specguard.adapters.wiring import Services, build_services, project_root
 from specguard.domain.exceptions import SpecGuardError
 
 EXIT_FAILED = 1
@@ -21,21 +18,16 @@ EXIT_DECLINED = 3
 # For CI only: lets a job without a terminal record the approval its pipeline stands for.
 HEADLESS_APPROVAL_ENV = "SPECGUARD_ALLOW_HEADLESS_APPROVAL"
 
-RootOpt = Annotated[
-    Path, typer.Option("--root", "-C", help="Project root.", exists=True, file_okay=False)
-]
-VerboseOpt = Annotated[bool, typer.Option("--verbose", "-v", help="Debug logging to stderr.")]
-
 
 @dataclass(frozen=True)
 class CliOptions:
     """Global options parsed by the top-level callback and stored on the Typer context.
 
     Attributes:
-        root: Project root directory.
+        root: Project root given with -C/--root, or None for the default one.
     """
 
-    root: Path = Path()
+    root: Path | None = None
 
 
 class HeadlessApprovalError(SpecGuardError):
@@ -94,25 +86,5 @@ def confirmed(question: str) -> bool:
 
 
 def services_for(ctx: typer.Context) -> Services:
-    """Build the wired services for the project root chosen on the command line."""
-    return build_services(ctx.ensure_object(CliOptions).root)
-
-
-def guarded[**P](command: Callable[P, None]) -> Callable[P, None]:
-    """Wrap a command so expected SpecGuardErrors print one line and exit with code 2.
-
-    This is the CLI's single error boundary; unexpected exceptions still surface as
-    tracebacks because they indicate bugs. functools.wraps keeps the signature that
-    Typer introspects to build options.
-    """
-
-    @functools.wraps(command)
-    def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
-        """Invoke the command, translating domain errors into a clean exit."""
-        try:
-            command(*args, **kwargs)
-        except SpecGuardError as exc:
-            formatters.render_error(Console(stderr=True), exc)
-            raise typer.Exit(EXIT_ERROR) from exc
-
-    return wrapper
+    """Build the wired services for the root given on the command line, or the default one."""
+    return build_services(project_root(ctx.ensure_object(CliOptions).root))

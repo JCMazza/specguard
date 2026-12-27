@@ -1,6 +1,7 @@
 """Confined, size-aware access to files inside the project root."""
 
 import logging
+import os
 from collections.abc import Iterable
 from pathlib import Path, PurePath
 
@@ -25,6 +26,16 @@ def is_foreign(roots: Iterable[PurePath], rel_path: str) -> bool:
     return not any((root / rel_path).is_relative_to(root) for root in roots)
 
 
+def _real(path: Path) -> Path:
+    """Follow symbolic links as Path.resolve() does, on every Python version alike.
+
+    On Python 3.12 resolve() raises RuntimeError for a link that leads back to itself.
+    realpath returns such a link as it is, and reading through it then fails like any
+    other unreadable file.
+    """
+    return Path(os.path.realpath(path))
+
+
 def _escape(rel_path: str) -> SpecValidationError:
     """Build the refusal for a path that leads out of the project."""
     return SpecValidationError(f"Path '{rel_path}' escapes the project root.")
@@ -39,7 +50,7 @@ class ProjectFiles:
         Args:
             root: Project root; every path must resolve inside it.
         """
-        self.root = root.resolve()
+        self.root = _real(root)
         # A person may spell the root as they gave it, through a link or a mapped drive.
         self._spellings = (self.root, root.absolute())
         # Many files share a directory, so each directory is resolved once (resolve()
@@ -57,11 +68,11 @@ class ProjectFiles:
             raise _escape(rel_path)
         candidate = self.root / rel_path
         if candidate.name in {"", ".", ".."}:
-            target = candidate.resolve()
+            target = _real(candidate)
         else:
             target = self._resolve_dir(candidate.parent) / candidate.name
             if target.is_symlink():
-                target = target.resolve()
+                target = _real(target)
         if not target.is_relative_to(self.root):
             raise _escape(rel_path)
         return target
@@ -81,7 +92,8 @@ class ProjectFiles:
                 return None
             # utf-8-sig drops a leading byte-order mark, which would otherwise break parsing.
             return target.read_text(encoding="utf-8-sig")
-        except (OSError, UnicodeDecodeError, SpecGuardError):
+        except (OSError, ValueError, SpecGuardError):
+            # ValueError: bytes that are not UTF-8, or a path with a NUL in it.
             logger.debug("Unreadable project file %s", rel_path, exc_info=True)
             return None
 
@@ -89,5 +101,5 @@ class ProjectFiles:
         """Resolve a directory once per instance."""
         resolved = self._dirs.get(directory)
         if resolved is None:
-            resolved = self._dirs[directory] = directory.resolve()
+            resolved = self._dirs[directory] = _real(directory)
         return resolved

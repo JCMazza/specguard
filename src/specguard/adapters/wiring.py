@@ -5,6 +5,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from specguard.adapters.root_check import existing_root
 from specguard.domain.ports import LockedFilesPort, VerificationRulePort
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.infrastructure.git_changes import GitChangeSet
@@ -48,9 +49,18 @@ class Services:
     framing: FramingService
 
 
-def project_root() -> Path:
-    """Return $SPECGUARD_ROOT if set and non-empty, else the working directory."""
-    return Path(os.environ.get(ROOT_ENV) or Path.cwd())
+def project_root(chosen: Path | None = None) -> Path:
+    """Return the directory to work in, resolved.
+
+    Args:
+        chosen: The root an entry point was given outright (the CLI's -C/--root).
+            Without one it is $SPECGUARD_ROOT if set and non-empty, else the working
+            directory.
+
+    Raises:
+        ProjectRootError: That is not an existing directory.
+    """
+    return existing_root(chosen or Path(os.environ.get(ROOT_ENV) or Path.cwd()))
 
 
 def state_dir() -> Path:
