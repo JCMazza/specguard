@@ -2,7 +2,7 @@
 
 import posixpath
 
-from specguard.domain.conventions import is_state
+from specguard.domain.conventions import is_contract, is_state
 
 
 def normalize(path: str) -> str:
@@ -17,10 +17,11 @@ def normalize(path: str) -> str:
 
 
 def is_bookkeeping(path: str, spec_path: str) -> bool:
-    """Return True for the spec file itself and specguard's own state files.
+    """Return True for the active spec, every other spec file and specguard's own state files.
 
     Editing these is part of the workflow, so they never count as scope creep
-    or against a diff budget.
+    or against a diff budget. `init` starts a spec while another spec's file is
+    still uncommitted; counted here, that file would be judged as the new spec's work.
     """
     normalized = normalize(path)
-    return normalized == normalize(spec_path) or is_state(normalized)
+    return normalized == normalize(spec_path) or is_contract(normalized) or is_state(normalized)
