@@ -1,9 +1,15 @@
-"""Shared fixtures: real temporary git repositories, with and without an initial commit."""
+"""Shared fixtures: real temporary git repositories, and why a symlink test may skip."""
 
 import subprocess
 from pathlib import Path
 
 import pytest
+
+# One reason for every test that needs symlinks, so a skip always says how to stop skipping.
+NO_SYMLINKS = (
+    "this account cannot create symlinks (on Windows, enable Developer Mode); "
+    "the symlink branch of ProjectFiles.resolve stays uncovered, so the coverage gate fails"
+)
 
 
 def git(cwd: Path, *args: str) -> str:

@@ -6,6 +6,7 @@ import pytest
 
 from specguard.domain.exceptions import SpecValidationError
 from specguard.infrastructure.fs_repository import FsSpecRepository
+from tests.conftest import NO_SYMLINKS
 
 YAML = "id: demo\ntitle: T\nintent: I\ntouches: [a.py]\n"
 
@@ -86,10 +87,7 @@ def test_symlinks_out_of_the_root_are_refused(tmp_path: Path) -> None:
         (root / "linked_dir").symlink_to(outside, target_is_directory=True)
         (root / "pkg" / "dangling.py").symlink_to(outside / "missing.py")
     except OSError:  # Windows without the symlink privilege
-        pytest.skip(
-            "this account cannot create symlinks (on Windows, enable Developer Mode); "
-            "the symlink branch of ProjectFiles.resolve stays uncovered, so the coverage gate fails"
-        )
+        pytest.skip(NO_SYMLINKS)
     repo = FsSpecRepository(root)
     assert repo.read_file("pkg/link.py") is None
     assert repo.read_file("linked_dir/secret.py") is None

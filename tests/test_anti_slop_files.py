@@ -9,6 +9,7 @@ from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.rules.anti_slop_rule import AntiSlopRule
 from specguard.rules.limits import MAX_READ_BYTES
 from tests.builders import make_ctx, make_spec
+from tests.conftest import NO_SYMLINKS
 from tests.fakes import FakeRepository
 
 CLEAN = "def add(a: int, b: int) -> int:\n    return a + b\n"
@@ -66,7 +67,7 @@ def test_a_declared_link_out_of_the_project_fails_closed(tmp_path: Path) -> None
         (root / "inner.py").symlink_to(root / "impl.py")
         (root / "dangling.py").symlink_to(outside / "missing.py")
     except OSError:  # Windows without the symlink privilege
-        pytest.skip("this OS account may not create symlinks")
+        pytest.skip(NO_SYMLINKS)
     touches = ("out.py", "vendor/impl.py", "inner.py", "dangling.py")
     result = AntiSlopRule(FsSpecRepository(root)).evaluate(make_ctx(make_spec(touches)))
     blocked = tuple(f"{name}: {UNREADABLE}" for name in touches[:2])
