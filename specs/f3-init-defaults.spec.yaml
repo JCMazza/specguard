@@ -1,0 +1,33 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "f3-init-defaults"
+title: "init chooses a check command that fits the project"
+intent: "specguard init without --check-cmd writes the test command of the touched files' language (else of the project's files), says which and why, and refuses in one line when none or several apply; an unquoted backtick or $( in a command is refused on every path; a routine MCP refusal is one log line."
+touches:
+  - "src/specguard/services/check_command.py"
+  - "src/specguard/services/spec_draft.py"
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/domain/shell_syntax.py"
+  - "src/specguard/adapters/mcp_support.py"
+  - "tests/test_check_command.py"
+  - "tests/test_init_check_command.py"
+  - "tests/test_command_refusals.py"
+  - "tests/test_shell_syntax.py"
+  - "tests/test_mcp_support.py"
+  - "tests/test_mcp_stdio.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q` exits 0"
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "a33fc470db9d6fc89fb114e6e30172e1e9b0232e"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

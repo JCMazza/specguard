@@ -49,4 +49,4 @@ def test_drafts_take_keyword_arguments_only() -> None:
     """No field is positional, and only the optional ones have defaults."""
     required = [field.name for field in fields(SpecDraft) if field.default is MISSING]
     assert all(field.kw_only for field in fields(SpecDraft))
-    assert required == ["spec_id", "touches", "intent"]
+    assert required == ["spec_id", "touches", "intent", "check_cmd"]

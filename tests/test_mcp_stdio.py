@@ -96,3 +96,9 @@ def test_a_routine_refusal_is_one_line_for_the_agent_and_in_the_log(start: Start
     logged = "INFO specguard.adapters.mcp_support: get_active_spec refused: No active spec"
     assert start.refusal.startswith("No active spec in project root")
     assert (logged in start.stderr, "Traceback" in start.stderr) == (True, False)
+
+
+def test_fastmcp_adds_no_line_of_its_own_to_a_routine_refusal(start: Start) -> None:
+    """One refusal, one log line: FastMCP's `Error calling tool` would only repeat it."""
+    assert start.stderr.count("get_active_spec") == 1
+    assert "Error calling tool" not in start.stderr

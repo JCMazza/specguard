@@ -1,13 +1,14 @@
 """Cold-start framing: turn a one-line idea into a grounded, triage-ready TaskFrame."""
 
 import logging
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 
 from specguard.domain.conventions import CONTRACT_PATTERNS, SPEC_DIR, is_contract, is_state
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.framing import CandidateFile, TaskFrame
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.system_ports import RepoScannerPort
+from specguard.services.check_command import CheckCommand, choose_check_command
 from specguard.services.keywords import extract_keywords, split_identifier
 from specguard.services.matching import KeywordIndex
 from specguard.services.ranking import read_budget, score_file, top_candidates
@@ -99,3 +100,11 @@ class FramingService:
             return ()
         source = self._reader.read_source(path, MAX_SOURCE_BYTES)
         return index.hits(symbol_tokens(path, source or ""))
+
+    def check_command(self, given: str | None, touches: Sequence[str]) -> CheckCommand:
+        """Settle a new spec's check command: the one given, else the one its files call for.
+
+        Raises:
+            SpecValidationError: None was given, and the files call for none or for several.
+        """
+        return choose_check_command(self._scanner, given, touches)

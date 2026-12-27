@@ -68,6 +68,13 @@ def test_a_refusal_is_logged_in_one_line_with_its_reason(
     ]
 
 
+def test_a_refusal_tells_fastmcp_to_log_it_for_debugging_only(root: Path) -> None:
+    """FastMCP logs `Error calling tool` at the level the error carries; ERROR is its default."""
+    with pytest.raises(ToolError) as refused:
+        guarded(mcp_server.get_active_spec)()
+    assert refused.value.log_level == logging.DEBUG
+
+
 def test_a_bug_is_not_dressed_up_as_a_refusal() -> None:
     """Only expected specguard errors are translated; anything else surfaces as it is."""
 
