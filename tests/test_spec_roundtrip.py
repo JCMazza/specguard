@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from specguard.domain.exceptions import NoActiveSpecError, SpecNotFoundError, SpecValidationError
-from tests.builders import make_draft
+from tests.builders import YAML_BASE, make_draft
 from tests.conftest import disk_spec_service
 
 
@@ -37,7 +37,7 @@ def test_rejected_spec_never_replaces_the_active_one(tmp_path: Path) -> None:
     """An over-budget or invalid spec is refused and the previous active spec stays active."""
     service, _ = disk_spec_service(tmp_path)
     good = service.init_spec(make_draft("good"))
-    big = "id: big\ntitle: t\nintent: i\ntouches: [a.py]\n" + "# pad\n" * 60
+    big = "id: big\ntitle: t\nintent: i\ntouches: [a.py]\n" + YAML_BASE + "# pad\n" * 60
     (tmp_path / "big.spec.yaml").write_text(big, encoding="utf-8")
     (tmp_path / "bad.spec.yaml").write_text("id: bad\n", encoding="utf-8")
     for path, reason in (("big.spec.yaml", "limit is 50"), ("bad.spec.yaml", "invalid spec")):

@@ -39,8 +39,8 @@ def test_spec_requires_at_least_one_touch() -> None:
 
 def test_spec_forbids_unknown_fields() -> None:
     """Typos in spec keys fail loudly instead of being silently ignored."""
-    raw = {"id": "x", "title": "t", "intent": "i", "touches": ["a"], "surprise": 1}
-    with pytest.raises(ValidationError):
+    raw = {**make_spec().model_dump(), "surprise": 1}
+    with pytest.raises(ValidationError, match="surprise"):
         AtomicSpec.model_validate(raw)
 
 
@@ -52,9 +52,9 @@ def test_models_are_frozen() -> None:
 
 
 def test_spec_defaults() -> None:
-    """base_ref defaults to HEAD, invariants to none, and the policy to lenient settings."""
+    """Invariants default to none and the policy to lenient settings; base_ref has no default."""
     spec = make_spec()
-    assert spec.base_ref == "HEAD"
+    assert AtomicSpec.model_fields["base_ref"].is_required()
     assert spec.invariants == ()
     assert spec.policy == Policy(require_tests=False, max_changed_files=None, max_diff_lines=None)
     assert spec.policy.locked_patterns == ("*.locked.test.*",)

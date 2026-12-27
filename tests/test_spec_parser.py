@@ -4,9 +4,10 @@ import pytest
 
 from specguard.domain.exceptions import SpecValidationError
 from specguard.infrastructure.spec_parser import SUPPORTED_SUFFIXES, parse_spec
+from tests.builders import TOML_BASE, YAML_BASE
 
-YAML = "id: demo\ntitle: T\nintent: I\ntouches: [a.py]\n"
-TOML = 'id = "demo"\ntitle = "T"\nintent = "I"\ntouches = ["a.py"]\n'
+YAML = "id: demo\ntitle: T\nintent: I\ntouches: [a.py]\n" + YAML_BASE
+TOML = 'id = "demo"\ntitle = "T"\nintent = "I"\ntouches = ["a.py"]\n' + TOML_BASE
 
 
 @pytest.mark.parametrize(("text", "suffix"), [(YAML, ".yaml"), (YAML, ".YML"), (TOML, ".toml")])

@@ -11,14 +11,14 @@ from tests.fake_runners import HEAD_SHA, FakeChangeSet
 from tests.fake_state import FakeApprovalStore
 from tests.fakes import FakeLockedFiles, FakeRepository
 
-OLD_SHA = "b" * 40
+OLD_SHA, GONE_SHA = "b" * 40, "c" * 40
 PINNED = (LockedFile(path="tests/a.locked.test.py", sha256="1"),)
-COMMITS = {"HEAD": HEAD_SHA, HEAD_SHA: HEAD_SHA, "main": HEAD_SHA, "old": OLD_SHA, OLD_SHA: OLD_SHA}
+COMMITS = {"HEAD": HEAD_SHA, "old": OLD_SHA}
 
 
 def _based_on(base_ref: str) -> LoadedSpec:
     """Return a loaded spec whose diff base is base_ref."""
-    return make_loaded(make_spec().model_copy(update={"base_ref": base_ref}))
+    return make_loaded(make_spec(base_ref=base_ref))
 
 
 def _service(
@@ -47,19 +47,16 @@ def test_a_review_says_whether_exactly_this_text_is_approved(
     assert (review.loaded, review.approved) == (loaded, approved)
 
 
-@pytest.mark.parametrize(
-    ("base_ref", "is_head"),
-    [("HEAD", True), (HEAD_SHA, True), ("main", True), ("old", False), (OLD_SHA, False)],
-)
+@pytest.mark.parametrize(("base_ref", "is_head"), [(HEAD_SHA, True), (OLD_SHA, False)])
 def test_a_review_says_whether_the_base_is_the_current_head(base_ref: str, is_head: bool) -> None:
-    """The base is compared by commit, so a sha, a branch and HEAD itself all agree."""
+    """The pinned base is compared with the commit that HEAD names when the review is made."""
     assert _service().review(_based_on(base_ref)).base_is_head is is_head
 
 
-@pytest.mark.parametrize("commits", [{}, {"HEAD": HEAD_SHA}, {"gone": HEAD_SHA}])
+@pytest.mark.parametrize("commits", [{}, {"HEAD": HEAD_SHA}, {"detached": GONE_SHA}])
 def test_a_base_that_cannot_be_compared_is_not_called_the_head(commits: dict[str, str]) -> None:
-    """With no history, or a base git does not know, the review claims nothing."""
-    assert _service(commits=commits).review(_based_on("gone")).base_is_head is False
+    """With no history, a base git does not know, or no HEAD, the review claims nothing."""
+    assert _service(commits=commits).review(_based_on(GONE_SHA)).base_is_head is False
 
 
 @pytest.mark.parametrize(

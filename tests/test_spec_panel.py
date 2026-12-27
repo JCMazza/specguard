@@ -35,7 +35,7 @@ def _printed(review: SpecReview, approval: str | None = None) -> list[str]:
 def test_the_panel_shows_everything_an_approval_covers() -> None:
     """Id, title, file, base, status, intent, files, commands as they run, and the policy."""
     spec = make_spec(("src/app.py", "tests/test_app.py"), (CHECK,))
-    lines = _printed(_review(spec.model_copy(update={"base_ref": HEAD_SHA})))
+    lines = _printed(_review(spec))
     assert "spec: demo" in lines[0]
     assert lines[1:-1] == [
         "Title: Demo",
@@ -113,8 +113,8 @@ def test_the_approval_line_states_the_record_or_the_moment(
 
 def test_a_base_that_is_not_the_current_head_is_called_out_with_the_legacy_file() -> None:
     """A stale base and a leftover 0.3 approval file are both stated, the note after the panel."""
-    stale = make_spec().model_copy(update={"base_ref": "release-1.0"})
+    stale = make_spec(base_ref="b" * 40)
     lines = _printed(_review(stale, base_is_head=False, legacy_approval_file=True))
-    assert "Base: release-1.0 (NOT the current HEAD)" in lines
+    assert f"Base: {stale.base_ref} (NOT the current HEAD)" in lines
     assert lines[-1] == LEGACY_NOTE
     assert LEGACY_NOTE not in _printed(_review())

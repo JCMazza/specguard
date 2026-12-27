@@ -13,6 +13,7 @@ from specguard.adapters.logging_setup import PACKAGE_LOGGER, configure_logging, 
 from specguard.adapters.wiring import ROOT_ENV, build_services, project_root, state_dir
 from specguard.domain.models import Assumption, Mode
 from specguard.domain.results import RuleResult, RuleStatus, VerificationReport
+from tests.builders import TOML_BASE
 
 
 def _capture() -> Console:
@@ -89,9 +90,8 @@ def test_services_share_one_record_however_the_root_is_spelled(
     tmp_path: Path, user_state_dir: Path
 ) -> None:
     """The record is keyed by the resolved root, so an indirect path finds the same state."""
-    (tmp_path / "x.spec.toml").write_text(
-        'id = "x"\ntitle = "T"\nintent = "I"\ntouches = ["a"]\n', encoding="utf-8"
-    )
+    spec = 'id = "x"\ntitle = "T"\nintent = "I"\ntouches = ["a"]\n' + TOML_BASE
+    (tmp_path / "x.spec.toml").write_text(spec, encoding="utf-8")
     direct = build_services(tmp_path)
     direct.approval.approve(
         direct.approval.review(direct.spec.activate("x.spec.toml", keep_approval=True))

@@ -16,13 +16,13 @@ from specguard.domain.results import RuleResult, RuleStatus, VerificationReport
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.services.approval_service import SpecReview
 from specguard.services.framing_service import FramingService
-from tests.builders import make_loaded, make_spec
+from tests.builders import YAML_BASE, make_loaded, make_spec
 from tests.cli_helpers import init_committed_spec, run_cli
 from tests.fake_runners import FakeRepoScanner
 from tests.fakes import FakeRepository
 
 ESCAPE = "\x1b[2J\x1b]0;pwned\x07"
-SPEC = "id: crlf\ntitle: t\nintent: i\ntouches: [a.py]\n"
+SPEC = "id: crlf\ntitle: t\nintent: i\ntouches: [a.py]\n" + YAML_BASE
 
 
 def test_corrupt_assumption_line_is_a_clean_error(git_repo: Path) -> None:
@@ -64,7 +64,7 @@ def test_crlf_spec_loads_with_the_same_fingerprint_as_lf(tmp_path: Path) -> None
     (tmp_path / "crlf.spec.yaml").write_bytes(SPEC.replace("\n", "\r\n").encode())
     repo = FsSpecRepository(tmp_path)
     lf, crlf = repo.load_spec("lf.spec.yaml"), repo.load_spec("crlf.spec.yaml")
-    assert (crlf.spec, crlf.line_count, crlf.fingerprint) == (lf.spec, 4, lf.fingerprint)
+    assert (crlf.spec, crlf.line_count, crlf.fingerprint) == (lf.spec, 5, lf.fingerprint)
 
 
 def test_version_falls_back_when_not_installed() -> None:

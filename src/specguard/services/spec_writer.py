@@ -33,10 +33,9 @@ def write_spec(
         SpecValidationError: Invalid draft, over budget, or the spec already exists.
         CommandExecutionError: draft.base does not resolve to a commit.
     """
-    spec = draft.to_spec()
     # Pin the sha now: if the agent later commits its work, HEAD moves but the
     # recorded base does not, so the gates still see every change.
-    spec = spec.model_copy(update={"base_ref": changes.resolve_commit(draft.base)})
+    spec = draft.to_spec(changes.resolve_commit(draft.base))
     content = render_spec_yaml(spec, max_lines)
     check_line_budget(len(content.splitlines()), spec.id, max_lines)
     return repo.save_spec(spec.id, content)

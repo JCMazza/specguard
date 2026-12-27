@@ -4,12 +4,15 @@ Every model is a frozen Pydantic model, so values handed across layers cannot be
 mutated after validation. This module is pure data: no I/O, no framework imports.
 """
 
+from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
+from typing import cast
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from specguard.domain.base import FrozenModel
+from specguard.domain.commit_id import CommitId
 from specguard.domain.conventions import SLUG_PATTERN
 from specguard.domain.invariant import Invariant
 from specguard.domain.policy import Policy
@@ -36,7 +39,8 @@ class AtomicSpec(FrozenModel):
         intent: The single observable behaviour the change must deliver.
         touches: Files the implementation is required to modify.
         invariants: Commands that must succeed once the work is done.
-        base_ref: Git ref the working tree is compared against.
+        base_ref: Full id of the commit the working tree is compared against. Required,
+            and never a ref: a branch or HEAD would move once the work is committed.
         policy: Optional gate settings; defaults are lenient.
     """
 
@@ -45,8 +49,17 @@ class AtomicSpec(FrozenModel):
     intent: str = Field(min_length=1)
     touches: tuple[str, ...] = Field(min_length=1)
     invariants: tuple[Invariant, ...] = ()
-    base_ref: str = "HEAD"
+    base_ref: CommitId
     policy: Policy = Policy()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _missing_base_ref_is_unpinned(cls, data: object) -> object:
+        """Read an absent base_ref as an empty one, so that its error says how to pin it."""
+        if not isinstance(data, Mapping):
+            return data
+        fields = cast("Mapping[str, object]", data)
+        return fields if "base_ref" in fields else {**fields, "base_ref": ""}
 
 
 class LoadedSpec(FrozenModel):

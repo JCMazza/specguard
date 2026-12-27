@@ -23,7 +23,8 @@ class SpecDraft:
             Required: a contract that states no behaviour proves nothing.
         check_cmd: Command for the starter invariant.
         title: Human title (defaults to the id).
-        base: Ref whose commit becomes base_ref (resolved by SpecService).
+        base: Ref whose commit becomes base_ref. It is resolved once, when the spec is
+            written, so a branch name pins the commit at the branch's tip.
     """
 
     spec_id: str
@@ -33,8 +34,11 @@ class SpecDraft:
     title: str | None = None
     base: str = "HEAD"
 
-    def to_spec(self) -> AtomicSpec:
+    def to_spec(self, base_ref: str) -> AtomicSpec:
         """Validate the draft into an AtomicSpec with one starter invariant.
+
+        Args:
+            base_ref: Full id of the commit that `base` resolved to.
 
         Raises:
             SpecValidationError: Names the first invalid field, a blank intent included.
@@ -47,6 +51,7 @@ class SpecDraft:
                 intent=self.intent.strip(),
                 touches=tuple(self.touches),
                 invariants=(check,),
+                base_ref=base_ref,
             )
         except ValidationError as exc:
             first = exc.errors()[0]

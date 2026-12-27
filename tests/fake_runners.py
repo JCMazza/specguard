@@ -23,7 +23,7 @@ class FakeCommandRunner:
 
 
 class FakeChangeSet:
-    """Returns a fixed change set, resolves refs from a table, and records queries."""
+    """Returns a fixed change set, resolves refs and ids from a table, and records queries."""
 
     def __init__(
         self, changes: Sequence[FileChange] = (), commits: dict[str, str] | None = None
@@ -34,10 +34,11 @@ class FakeChangeSet:
         self.refs: list[str] = []
 
     def resolve_commit(self, ref: str) -> str:
-        """Return the configured sha for ref, or raise like GitChangeSet."""
-        if ref not in self.commits:
+        """Return the sha configured for ref, or ref itself if it is one, or raise like git."""
+        known = {sha: sha for sha in self.commits.values()} | self.commits
+        if ref not in known:
             raise CommandExecutionError(f"Base ref '{ref}' does not resolve to a commit.")
-        return self.commits[ref]
+        return known[ref]
 
     def changes_since(self, base_ref: str) -> tuple[FileChange, ...]:
         """Record base_ref and return the configured changes."""

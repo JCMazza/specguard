@@ -9,7 +9,7 @@ from specguard.domain.exceptions import (
 )
 from specguard.domain.models import MAX_SPEC_LINES, ApprovalRecord, LoadedSpec
 from specguard.services.spec_service import SpecService
-from tests.builders import make_draft
+from tests.builders import YAML_BASE, make_draft
 from tests.fake_runners import HEAD_SHA, FakeChangeSet
 from tests.fake_state import FakeApprovalStore, UnwritableStore
 from tests.fakes import FakeRepository
@@ -94,9 +94,9 @@ def test_init_spec_leaves_no_file_when_a_later_step_fails(
 
 def test_activate_rejects_hand_written_bloated_spec() -> None:
     """Activating an over-budget hand-written spec fails with its line count."""
-    body = "id: big\ntitle: t\nintent: i\ntouches: [a.py]\n" + "# pad\n" * 60
+    body = "id: big\ntitle: t\nintent: i\ntouches: [a.py]\n" + YAML_BASE + "# pad\n" * 60
     service, _ = _service(FakeRepository(files={"specs/big.spec.yaml": body}))
-    with pytest.raises(SpecValidationError, match="64 lines"):
+    with pytest.raises(SpecValidationError, match="65 lines"):
         service.activate("specs/big.spec.yaml", keep_approval=True)
 
 

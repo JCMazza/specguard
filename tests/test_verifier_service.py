@@ -40,10 +40,10 @@ def test_any_failure_fails_report() -> None:
 
 def test_change_set_queried_with_spec_base_ref() -> None:
     """The change set is computed against the spec's own base_ref."""
-    changes = FakeChangeSet()
-    repo, store = active_fakes(make_loaded(make_spec().model_copy(update={"base_ref": "v1"})))
+    changes, base = FakeChangeSet(), "b" * 40
+    repo, store = active_fakes(make_loaded(make_spec(base_ref=base)))
     VerifierService(repo, store, changes, [StaticRule("r")]).verify(Mode.IMPLEMENTATION)
-    assert changes.refs == ["v1"]
+    assert changes.refs == [base]
 
 
 def test_approval_must_match_this_spec_path_and_this_text() -> None:

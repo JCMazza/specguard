@@ -12,23 +12,29 @@ from specguard.domain.models import (
 )
 from specguard.domain.results import FileChange, VerificationContext
 from specguard.services.spec_draft import SpecDraft
+from tests.fake_runners import HEAD_SHA
 
 SPEC_PATH = "specs/demo.spec.yaml"
 FINGERPRINT = "demo-fingerprint"
+# The line that pins a hand-written spec, to append to its other fields.
+YAML_BASE = f"base_ref: {HEAD_SHA}\n"
+TOML_BASE = f'base_ref = "{HEAD_SHA}"\n'
 
 
 def make_spec(
     touches: Sequence[str] = ("src/app.py",),
     invariants: Sequence[Invariant] = (),
     spec_id: str = "demo",
+    base_ref: str = HEAD_SHA,
 ) -> AtomicSpec:
-    """Build a valid spec that touches src/app.py and declares no invariants by default."""
+    """Build a valid spec: it touches src/app.py, has no invariants and starts at HEAD_SHA."""
     return AtomicSpec(
         id=spec_id,
         title="Demo",
         intent="Do one thing.",
         touches=tuple(touches),
         invariants=tuple(invariants),
+        base_ref=base_ref,
     )
 
 

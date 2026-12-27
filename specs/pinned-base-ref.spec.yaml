@@ -1,0 +1,42 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "pinned-base-ref"
+title: "A spec's base_ref is a full commit id, never a ref that can move"
+intent: "A spec's base_ref has no default and must be a full commit id (40 or 64 lowercase hex characters). The domain model rejects HEAD, a branch, a tag, an abbreviated id and a missing base_ref with 'base_ref must be a full commit id; run `git rev-parse HEAD` and paste the result.', so use, show, approve, check and the MCP tools all refuse a base that can move under the gates. init keeps writing the resolved commit id, and every spec under specs/ still loads."
+touches:
+  - "src/specguard/domain/commit_id.py"
+  - "src/specguard/domain/models.py"
+  - "src/specguard/services/spec_draft.py"
+  - "src/specguard/services/spec_writer.py"
+  - "tests/builders.py"
+  - "tests/fake_runners.py"
+  - "tests/test_pinned_base.py"
+  - "tests/test_models.py"
+  - "tests/test_spec_draft.py"
+  - "tests/test_spec_parser.py"
+  - "tests/test_fs_repository.py"
+  - "tests/test_robustness.py"
+  - "tests/test_state_isolation.py"
+  - "tests/test_cli.py"
+  - "tests/test_approve_flow.py"
+  - "tests/test_adapter_support.py"
+  - "tests/test_spec_roundtrip.py"
+  - "tests/test_spec_service.py"
+  - "tests/test_approval_service.py"
+  - "tests/test_verifier_service.py"
+  - "tests/test_spec_panel.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "85dc238847380900f0369a31c2ddef1491157d9a"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

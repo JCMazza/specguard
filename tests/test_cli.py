@@ -5,6 +5,7 @@ from pathlib import Path
 
 from specguard.adapters.cli import app
 from specguard.adapters.cli_support import EXIT_FAILED
+from tests.builders import TOML_BASE
 from tests.cli_helpers import (
     DONE,
     INTENT,
@@ -90,7 +91,7 @@ def test_assumptions_all_lists_every_spec(git_repo: Path) -> None:
 
 def test_use_and_show(git_repo: Path) -> None:
     """A hand-written TOML spec can be activated with `use` and displayed with `show`."""
-    spec = 'id = "t"\ntitle = "Toml spec"\nintent = "I"\ntouches = ["a.py"]\n'
+    spec = 'id = "t"\ntitle = "Toml spec"\nintent = "I"\ntouches = ["a.py"]\n' + TOML_BASE
     (git_repo / "t.spec.toml").write_text(spec, encoding="utf-8")
     assert "Toml spec" in run_cli(git_repo, "use", "t.spec.toml")[1]
     assert "Toml spec" in run_cli(git_repo, "show")[1]

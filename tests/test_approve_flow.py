@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from specguard.adapters.cli_support import EXIT_DECLINED, HEADLESS_APPROVAL_ENV
+from tests.builders import TOML_BASE
 from tests.cli_helpers import INTENT, init_committed_spec, run_as_person, run_cli
 
 CALC = "specs/calc.spec.yaml"
@@ -32,7 +33,7 @@ def test_init_shows_the_contract_and_the_next_step_but_does_not_approve(git_repo
 
 def test_use_only_activates(git_repo: Path) -> None:
     """A spec file nobody approved is activated unapproved, whoever runs `use`."""
-    spec = 'id = "t"\ntitle = "Toml spec"\nintent = "I"\ntouches = ["a.py"]\n'
+    spec = 'id = "t"\ntitle = "Toml spec"\nintent = "I"\ntouches = ["a.py"]\n' + TOML_BASE
     (git_repo / "t.spec.toml").write_text(spec, encoding="utf-8")
     code, out = run_as_person(git_repo, "use", "t.spec.toml")
     assert (code, "Approval: NOT APPROVED" in out) == (0, True)

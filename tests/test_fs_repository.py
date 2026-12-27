@@ -8,8 +8,9 @@ import pytest
 from specguard.domain.exceptions import SpecNotFoundError, SpecValidationError
 from specguard.domain.models import Assumption
 from specguard.infrastructure.fs_repository import FsSpecRepository
+from tests.builders import TOML_BASE, YAML_BASE
 
-YAML = "id: demo\ntitle: T\nintent: I\ntouches: [a.py]\n"
+YAML = "id: demo\ntitle: T\nintent: I\ntouches: [a.py]\n" + YAML_BASE
 
 
 def test_save_and_load_round_trip(tmp_path: Path) -> None:
@@ -18,15 +19,14 @@ def test_save_and_load_round_trip(tmp_path: Path) -> None:
     path = repo.save_spec("demo", YAML)
     loaded = repo.load_spec(path)
     assert path == "specs/demo.spec.yaml"
-    assert (loaded.spec.id, loaded.path, loaded.line_count) == ("demo", path, 4)
+    assert (loaded.spec.id, loaded.path, loaded.line_count) == ("demo", path, 5)
     assert [entry.name for entry in tmp_path.iterdir()] == ["specs"]
 
 
 def test_loads_hand_written_toml_spec(tmp_path: Path) -> None:
     """Hand-written TOML specs anywhere in the project can be loaded."""
-    (tmp_path / "x.spec.toml").write_text(
-        'id = "t"\ntitle = "T"\nintent = "I"\ntouches = ["a"]\n', encoding="utf-8"
-    )
+    spec = 'id = "t"\ntitle = "T"\nintent = "I"\ntouches = ["a"]\n' + TOML_BASE
+    (tmp_path / "x.spec.toml").write_text(spec, encoding="utf-8")
     assert FsSpecRepository(tmp_path).load_spec("x.spec.toml").spec.id == "t"
 
 

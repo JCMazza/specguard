@@ -33,8 +33,9 @@ def _plant(root: Path, name: str, content: str) -> None:
 
 def test_approval_files_shipped_in_a_repository_are_ignored(git_repo: Path) -> None:
     """A spec that arrives with its own pointer and approval file is neither active nor run."""
-    fingerprint = hashlib.sha256(PLANTED_TEXT.encode("utf-8")).hexdigest()
-    _plant(git_repo, PLANTED, PLANTED_TEXT)
+    text = f"{PLANTED_TEXT}base_ref: {git(git_repo, 'rev-parse', 'HEAD').strip()}\n"
+    fingerprint = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    _plant(git_repo, PLANTED, text)
     _plant(git_repo, ".specguard/active", f"{PLANTED}\n")
     _plant(git_repo, ".specguard/approved", f"{fingerprint}\n")
     code, out = run_cli(git_repo, "check")
@@ -111,10 +112,9 @@ def test_a_failed_init_leaves_no_spec_and_can_be_repeated(
     """When state cannot be written, init removes its spec file instead of stranding it."""
     user_state_dir.rmdir()
     user_state_dir.write_text("a file where the directory should be", encoding="utf-8")
-    command = ("init", "calc", "-t", "calc.py", *INTENT)
-    code, out = run_cli(git_repo, *command)
+    code, out = run_cli(git_repo, *INIT_TWO)
     assert (code, "Cannot write specguard state" in " ".join(out.split())) == (2, True)
-    assert not (git_repo / "specs" / "calc.spec.yaml").exists()
+    assert not (git_repo / "specs" / "two.spec.yaml").exists()
     user_state_dir.unlink()
-    assert run_cli(git_repo, *command)[0] == 0
+    assert run_cli(git_repo, *INIT_TWO)[0] == 0
     assert "Approval: NOT APPROVED" in run_cli(git_repo, "show")[1]
