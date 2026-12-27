@@ -4,11 +4,14 @@ Services are rebuilt on every call so the server always sees the current
 $SPECGUARD_ROOT and the latest files on disk.
 """
 
+import functools
 import os
 from collections.abc import Callable
 
+import fastmcp
 from fastmcp import FastMCP
 
+from specguard import __version__
 from specguard.adapters.logging_setup import configure_logging, level_from_name
 from specguard.adapters.mcp_manual import (
     INSTRUCTIONS,
@@ -20,6 +23,7 @@ from specguard.adapters.mcp_manual import (
     Title,
     Touches,
 )
+from specguard.adapters.mcp_support import guarded
 from specguard.adapters.wiring import build_services, project_root
 from specguard.domain.framing import TaskFrame
 from specguard.domain.models import Assumption, Mode
@@ -29,7 +33,8 @@ from specguard.services.spec_draft import SpecDraft
 
 LOG_LEVEL_ENV = "SPECGUARD_LOG_LEVEL"
 
-mcp = FastMCP(name="specguard", instructions=INSTRUCTIONS)
+# Without a version FastMCP reports its own, and a client would log the wrong product.
+mcp = FastMCP(name="specguard", version=__version__, instructions=INSTRUCTIONS)
 
 
 def frame_task(rough_idea: RoughIdea) -> TaskFrame:
@@ -92,16 +97,22 @@ def verify_implementation() -> VerificationReport:
 
 
 # Register plain typed functions (rather than decorating) so they stay directly callable
-# and fully typed; FastMCP derives each tool's schema from the signature and docstring.
+# and fully typed; FastMCP derives each tool's schema from the signature and docstring,
+# which the error boundary preserves.
 for _tool in (frame_task, init_spec, get_active_spec, log_assumption, verify_implementation):
-    mcp.tool(_tool)
+    mcp.tool(guarded(_tool))
 
 
 def main(run: Callable[[], None] | None = None) -> None:
     """Console entry point: serve over stdio, logging to stderr only.
 
+    FastMCP's start-up banner is left out: it puts an advert into the user's MCP log, and
+    drawing it asks PyPI for the latest FastMCP and caches the answer in the user's home.
+
     Args:
         run: Server loop to start; defaults to the stdio server (tests pass a fake).
     """
     configure_logging(level_from_name(os.environ.get(LOG_LEVEL_ENV)), rich=False)
-    (run or mcp.run)()
+    # The banner is what runs the check; the setting keeps it off wherever else FastMCP may.
+    fastmcp.settings.check_for_updates = "off"
+    (run or functools.partial(mcp.run, show_banner=False))()

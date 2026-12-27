@@ -1,12 +1,10 @@
 """MCP tools tested in-process through a real fastmcp Client (no mocks)."""
 
-import logging
 from pathlib import Path
 
 import pytest
 from fastmcp.exceptions import ToolError
 
-from specguard.adapters import mcp_server
 from specguard.adapters.wiring import ROOT_ENV
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from tests.cli_helpers import init_committed_spec
@@ -96,25 +94,3 @@ def test_agents_cannot_switch_off_gates_with_a_mode(project: Path) -> None:
     """The MCP tool takes no mode: authoring mode (locked tests editable) is human-only."""
     with pytest.raises(ToolError):
         call("verify_implementation", {"mode": "authoring"})
-
-
-def test_domain_errors_are_tool_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Domain errors reach the agent as MCP tool errors that name the agent's next step."""
-    monkeypatch.setenv(ROOT_ENV, str(tmp_path))
-    with pytest.raises(ToolError, match="No active spec in project root") as caught:
-        call("get_active_spec")
-    assert str(caught.value).endswith("MCP: call frame_task, then init_spec.")
-
-
-def test_main_serves_with_logs_on_stderr_only(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """main() honours SPECGUARD_LOG_LEVEL, and what is logged while serving stays off stdout."""
-    logger = logging.getLogger("specguard")
-    monkeypatch.setenv(mcp_server.LOG_LEVEL_ENV, "debug")
-    mcp_server.main(run=lambda: logger.debug("serving"))
-    captured = capsys.readouterr()
-    # The handler writes to this test's captured stderr, which is closed when the test ends.
-    logger.handlers.clear()
-    assert logger.level == logging.DEBUG
-    assert (captured.out, "DEBUG specguard: serving" in captured.err) == ("", True)

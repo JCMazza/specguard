@@ -1,0 +1,26 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "mcp-quiet-server"
+title: "specguard-mcp starts as itself, quietly, and refuses in one line"
+intent: "specguard-mcp reports the name specguard and specguard's own version to MCP clients, starts without FastMCP's banner and with FastMCP's update check switched off so that nothing is fetched or written into the user's home, keeps ordinary log lines on stderr, and turns a routine domain error (no active spec, spec already exists, invalid touches) into a tool error that is exactly the error's one-line message, logged in one line with no traceback; any other exception still surfaces as the bug it is."
+touches:
+  - "src/specguard/adapters/mcp_server.py"
+  - "src/specguard/adapters/mcp_support.py"
+  - "tests/test_mcp_server.py"
+  - "tests/test_mcp_support.py"
+  - "tests/test_mcp_stdio.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "cd47b3fb10be308816dc58df789ff5dc20a3baee"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
