@@ -41,22 +41,33 @@ def test_invariants_pass_and_forward_argv_and_timeout() -> None:
     assert runner.calls == [(("pytest", "-q"), 7), (("ruff", "check", "."), 7)]
 
 
-def test_invariants_describe_each_failure_kind() -> None:
-    """Each failure names its command and exit code, with the output it left indented below."""
+def test_a_pass_names_every_invariant_that_ran() -> None:
+    """A passing gate lists each invariant with its command, so a reader sees what ran."""
+    spec = make_spec(invariants=(_inv("unit", "uv run pytest -q"), _inv("lint", "ruff check .")))
+    result = InvariantCommandRule(FakeCommandRunner()).evaluate(make_ctx(spec))
+    assert (result.status, result.message) == (RuleStatus.PASS, "All 2 invariant(s) hold.")
+    assert result.findings == ("unit: exit 0 (uv run pytest -q)", "lint: exit 0 (ruff check .)")
+
+
+def test_a_failure_lists_only_the_invariants_that_failed() -> None:
+    """Every invariant runs; the findings describe the failed ones, in declaration order."""
     runner = FakeCommandRunner(
         {
-            ("a",): CommandResult(exit_code=1, stdout="first\n", stderr="last err\n"),
-            ("b",): CommandResult(exit_code=3),
-            ("c",): CommandResult(exit_code=124, stdout="starting server\n", timed_out=True),
+            ("a",): CommandResult(
+                exit_code=1, stdout="2 failed\n", stderr="\x1b[33mwarning\x1b[0m\n"
+            ),
+            ("b",): CommandResult(exit_code=-9),
+            ("c",): CommandResult(exit_code=124, timed_out=True),
         }
     )
-    invariants = tuple(_inv(n, n) for n in ("a", "b", "c", "ok"))
+    invariants = tuple(_inv(n, n) for n in ("a", "ok", "b", "c"))
     result = InvariantCommandRule(runner).evaluate(make_ctx(make_spec(invariants=invariants)))
-    assert result.status is RuleStatus.FAIL
+    assert (result.status, result.message) == (RuleStatus.FAIL, "3 invariant(s) failed.")
+    assert [argv for argv, _ in runner.calls] == [("a",), ("ok",), ("b",), ("c",)]
     assert result.findings == (
-        "a: exit 1 (a)\n    first\n    last err",
-        "b: exit 3 (b)",
-        "c: timed out (c)\n    starting server",
+        "a: exit 1 (a)\n    2 failed\n    warning",
+        "b: killed by signal 9 (b)",
+        "c: timed out (c)",
     )
 
 

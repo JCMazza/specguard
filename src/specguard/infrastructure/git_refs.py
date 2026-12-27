@@ -1,13 +1,16 @@
 """Says why a ref names no commit, so that the advice fits the repository at hand."""
 
-from specguard.domain.commit_id import is_full_id
-from specguard.domain.exceptions import CommandExecutionError
-from specguard.domain.system_ports import CommandRunnerPort
+from pathlib import Path
 
-_UNREADABLE = (
-    "git cannot read the project: {detail}. "
-    "Run specguard inside a git repository, or pass -C <repository>."
-)
+from specguard.domain.commit_id import is_full_id
+from specguard.domain.outside_git import outside_git
+from specguard.domain.results import CommandResult
+from specguard.infrastructure.git_cli import GitCli, failure, failure_detail
+from specguard.infrastructure.state_location import display_path
+from specguard.infrastructure.subprocess_runner import EXIT_NOT_FOUND
+from specguard.infrastructure.work_tree import enclosing_work_tree
+
+_NOT_STARTED = "git could not be started ({detail}). Install git; check the project root exists."
 _UNKNOWN_ID = (
     "Base commit {ref} is not in this repository. Check the id for a typing mistake, or "
     "fetch the branch that holds the commit."
@@ -27,38 +30,47 @@ _NO_COMMITS = (
 
 
 def commit_query(ref: str) -> tuple[str, ...]:
-    """Return the git command that prints the commit ref names, or fails.
+    """Return the git subcommand that prints the commit ref names, or exits with status 1.
 
     ^{commit} rejects refs that exist but are not commits (e.g. annotated-tag trees).
     """
-    return ("git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    return ("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
 
 
-def unresolved(runner: CommandRunnerPort, ref: str, timeout_s: float) -> CommandExecutionError:
-    """Build the error for a ref that commit_query could not resolve.
+def why_unresolved(git: GitCli, root: Path, ref: str, result: CommandResult) -> str:
+    """Say why commit_query did not name a commit, and what to do next.
 
     Args:
-        runner: Executes git in the project root.
+        git: Runs git in the project root.
+        root: The resolved project root.
         ref: What was asked for: a full commit id, a branch, HEAD.
-        timeout_s: Timeout for each git call.
+        result: How git answered commit_query(ref).
     """
-    place = runner.run(("git", "rev-parse", "--is-inside-work-tree"), timeout_s)
-    if not place.ok:
-        detail = " ".join(place.stderr.split()) or "it did not answer"
-        return CommandExecutionError(_UNREADABLE.format(detail=detail))
+    detail = failure_detail(result)
+    if detail:
+        return _no_answer(root, result, detail)
     explain = _missing_id if is_full_id(ref) else _missing_name
-    return CommandExecutionError(explain(runner, timeout_s).format(ref=ref))
+    return explain(git).format(ref=ref)
 
 
-def _missing_id(runner: CommandRunnerPort, timeout_s: float) -> str:
+def _no_answer(root: Path, result: CommandResult, detail: str) -> str:
+    """Describe a lookup that failed before git could say whether the ref exists."""
+    if result.exit_code == EXIT_NOT_FOUND:
+        return _NOT_STARTED.format(detail=detail)
+    if enclosing_work_tree(root) is None:
+        return outside_git(display_path(root))
+    return str(failure("rev-parse", result))
+
+
+def _missing_id(git: GitCli) -> str:
     """Explain a full id: it was written down when the commit existed, so it is not here.
 
     It was mistyped, or the history that holds it was not fetched.
     """
-    shallow = runner.run(("git", "rev-parse", "--is-shallow-repository"), timeout_s)
-    return _CUT_OFF if shallow.stdout.strip() == "true" else _UNKNOWN_ID
+    shallow = git.probe("rev-parse", "--is-shallow-repository") == "true"
+    return _CUT_OFF if shallow else _UNKNOWN_ID
 
 
-def _missing_name(runner: CommandRunnerPort, timeout_s: float) -> str:
+def _missing_name(git: GitCli) -> str:
     """Explain a name: an initial commit is the advice only where HEAD has none."""
-    return _UNKNOWN_NAME if runner.run(commit_query("HEAD"), timeout_s).ok else _NO_COMMITS
+    return _NO_COMMITS if git.probe(*commit_query("HEAD")) is None else _UNKNOWN_NAME

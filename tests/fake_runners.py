@@ -1,11 +1,14 @@
 """In-memory fakes for the command-runner and change-set ports. No unittest.mock."""
 
 from collections.abc import Sequence
+from pathlib import Path
 
 from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import CommandResult, FileChange
+from specguard.infrastructure.git_cli import git_argv
 
 HEAD_SHA = "a" * 40
+WORK_TREE = git_argv("rev-parse", "--is-inside-work-tree", "--show-cdup", "--show-toplevel")
 
 
 class FakeCommandRunner:
@@ -20,6 +23,19 @@ class FakeCommandRunner:
         """Record the call and return the scripted result, or exit 0."""
         self.calls.append((tuple(argv), timeout_s))
         return self.results.get(tuple(argv), CommandResult(exit_code=0))
+
+
+def work_tree_answer(inside: str, way_up: str, top: Path | str) -> CommandResult:
+    """Script git's three answers: is the root inside the work tree, the way up, its path."""
+    return CommandResult(exit_code=0, stdout=f"{inside}\n{way_up}\n{top}\n")
+
+
+def fake_git(
+    root: Path, results: dict[tuple[str, ...], CommandResult] | None = None
+) -> FakeCommandRunner:
+    """Script a git whose repository and work tree are root, plus the given results."""
+    (root / ".git").mkdir(exist_ok=True)
+    return FakeCommandRunner({WORK_TREE: work_tree_answer("true", "", root), **(results or {})})
 
 
 class FakeChangeSet:

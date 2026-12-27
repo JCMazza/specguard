@@ -2,6 +2,7 @@
 
 import logging
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -106,3 +107,12 @@ def test_main_switches_off_an_update_check_the_environment_asked_for() -> None:
     probe = [sys.executable, "-c", BEFORE_AND_AFTER_MAIN]
     done = subprocess.run(probe, env=asked, capture_output=True, text=True, check=True)
     assert done.stdout.split() == ["prerelease", "off"]
+
+
+@pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM])
+def test_signals_are_handled_while_the_server_runs(signum: signal.Signals) -> None:
+    """main() takes over the ending signals, Ctrl+C included, and hands them back at the end."""
+    before = signal.getsignal(signum)
+    serving: list[bool] = []
+    mcp_server.main(run=lambda: serving.append(signal.getsignal(signum) != before))
+    assert (serving, signal.getsignal(signum)) == ([True], before)

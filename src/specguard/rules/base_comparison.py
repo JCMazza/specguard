@@ -53,16 +53,14 @@ class BaseComparison:
     def gained_code(self, change: FileChange, base_ref: str) -> bool:
         """Return True when the file has more lines of code than at the base commit.
 
-        A file that is new, or whose text cannot be read, is judged by git's line counts.
+        A file whose text cannot be read is judged by git's line counts, and a new file had
+        no code before.
         """
-        now, before = self._now(change), self._before(change, base_ref)
-        grew = change.untracked or change.added > change.deleted
+        now = self._now(change)
         if now is None:
-            return grew and not change.untracked
-        lines = len(code_lines(change.path, now))
-        if before is None:
-            return grew and lines > 0
-        return lines > len(code_lines(change.path, before))
+            return change.added > change.deleted
+        before = self._before(change, base_ref) or ""
+        return len(code_lines(change.path, now)) > len(code_lines(change.path, before))
 
     def _now(self, change: FileChange) -> str | None:
         """Return the file's present text; None if it is gone, unreadable, too large or binary."""

@@ -32,18 +32,23 @@ class ChangeSetPort(Protocol):
         """Resolve a ref such as HEAD or a branch name to a full commit id.
 
         Raises:
-            CommandExecutionError: ref does not name a commit (e.g. no commits yet).
+            CommandExecutionError: ref does not name a commit, or the repository cannot
+                be read; the message says which, and what to do about it.
         """
 
     @abstractmethod
     def changes_since(self, base_ref: str) -> tuple[FileChange, ...]:
         """Return every file changed since base_ref, sorted by path, with line counts.
 
-        Paths are relative to the project root, which may be a repository subdirectory.
-        Covers committed, staged, unstaged and untracked (non-ignored) changes.
+        Paths are relative to the project root, which may be a repository subdirectory,
+        and each path appears once. Covers committed, staged, unstaged and untracked
+        (non-ignored) changes, including edits and deletions that index flags hide from
+        the VCS's own diff. An untracked directory that is itself a repository is one
+        path ending in '/', because the VCS does not list the files inside it.
 
         Raises:
-            CommandExecutionError: base_ref does not resolve or the VCS call fails.
+            CommandExecutionError: base_ref does not resolve, a VCS call fails, or the
+                VCS is set up to inspect a directory tree other than the project's.
         """
 
 
@@ -54,8 +59,10 @@ class BaseReaderPort(Protocol):
     def read_at(self, commit: str, rel_path: str) -> str | None:
         """Return the text of rel_path at commit.
 
-        None means there is nothing to compare with: the commit has no such file, or the
-        file is too large to hold.
+        None means the commit has no such file, so there is nothing to compare with.
+
+        Raises:
+            CommandExecutionError: The VCS call fails in any other way.
         """
 
 
@@ -64,7 +71,7 @@ class RepoScannerPort(Protocol):
 
     @abstractmethod
     def list_files(self) -> tuple[str, ...]:
-        """Return sorted project-relative paths: tracked and untracked, never ignored ones."""
+        """Return sorted project-relative file paths: tracked and untracked, never ignored."""
 
 
 class FileDigestPort(Protocol):

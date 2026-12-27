@@ -5,8 +5,7 @@ from pathlib import Path
 from specguard.domain.results import CommandResult
 from specguard.infrastructure.git_cli import git_argv
 from specguard.infrastructure.repo_scanner import GitRepoScanner
-from specguard.infrastructure.subprocess_runner import SubprocessRunner
-from tests.conftest import git
+from tests.conftest import git, git_runner
 from tests.fake_runners import FakeCommandRunner
 
 LS_FILES = git_argv("ls-files", "-z", "--cached", "--others", "--exclude-standard")
@@ -25,8 +24,17 @@ def test_git_lists_tracked_and_untracked_but_not_ignored(git_repo: Path) -> None
     _write(git_repo, ".gitignore", "src/cart.py", "build.log")
     (git_repo / ".gitignore").write_text("*.log\n", encoding="utf-8")
     git(git_repo, "add", ".gitignore")
-    scanner = GitRepoScanner(SubprocessRunner(git_repo), git_repo)
+    scanner = GitRepoScanner(git_runner(git_repo), git_repo)
     assert scanner.list_files() == (".gitignore", "README.md", "src/cart.py")
+
+
+def test_nested_repository_is_not_offered_as_a_file(git_repo: Path) -> None:
+    """Git prints a directory with its own .git as one entry; only real files are listed."""
+    _write(git_repo, "vendor/lib.py")
+    git(git_repo / "vendor", "init", "-q")
+    scanner = GitRepoScanner(git_runner(git_repo), git_repo)
+    assert git(git_repo, "ls-files", "--others") == "vendor/\n"
+    assert scanner.list_files() == ("README.md",)
 
 
 def test_walk_fallback_skips_hidden_and_vendored_paths(tmp_path: Path) -> None:
@@ -41,7 +49,7 @@ def test_walk_fallback_skips_hidden_and_vendored_paths(tmp_path: Path) -> None:
         "pkg/__pycache__/m.pyc",
         "README.md",
     )
-    scanner = GitRepoScanner(SubprocessRunner(tmp_path), tmp_path)
+    scanner = GitRepoScanner(git_runner(tmp_path), tmp_path)
     assert scanner.list_files() == ("README.md", "src/a.py", "src/b.py")
 
 
@@ -55,7 +63,7 @@ def test_walk_fallback_cap_is_deterministic(tmp_path: Path) -> None:
 
 
 def test_git_listing_is_complete_sorted_and_deduplicated(tmp_path: Path) -> None:
-    """Git listings are never truncated: an alphabetical cut-off hid late files from framing."""
+    """Every path git prints is kept: the walk's cap does not apply to a git listing."""
     listing = "c.py\0a.py\0b.py\0a.py\0"
     runner = FakeCommandRunner({LS_FILES: CommandResult(exit_code=0, stdout=listing)})
     files = GitRepoScanner(runner, tmp_path, max_files=2).list_files()

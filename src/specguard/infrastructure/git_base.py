@@ -1,8 +1,7 @@
 """BaseReaderPort implementation: file content straight from git's object store."""
 
 from specguard.domain.system_ports import CommandRunnerPort
-from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, git_argv
-from specguard.infrastructure.subprocess_runner import MAX_OUTPUT_BYTES
+from specguard.infrastructure.git_cli import FATAL, GIT_TIMEOUT_S, GitCli, failure
 
 
 class GitBaseReader:
@@ -12,20 +11,19 @@ class GitBaseReader:
         """Create the reader.
 
         Args:
-            runner: Executes git commands in the project root.
+            runner: Executes git in the project root and returns its output whole.
             timeout_s: Timeout for each git call.
         """
-        self._runner = runner
-        self._timeout_s = timeout_s
+        self._git = GitCli(runner, timeout_s)
 
     def read_at(self, commit: str, rel_path: str) -> str | None:
         """Return the text of rel_path at commit, or None (see BaseReaderPort)."""
         # ./ makes git look the path up from the project root, which may be a subdirectory.
-        blob = f"{commit}:./{rel_path}"
-        size = self._runner.run(git_argv("cat-file", "-s", blob), self._timeout_s)
-        # The runner keeps only the end of a longer output, and half a file compares as an edit.
-        if not size.ok or int(size.stdout) > MAX_OUTPUT_BYTES:
+        result = self._git.run("cat-file", "blob", f"{commit}:./{rel_path}")
+        if result.exit_code == FATAL:
             return None
-        content = self._runner.run(git_argv("cat-file", "blob", blob), self._timeout_s)
-        # A byte-order mark is dropped here as it is when the working file is read.
-        return content.stdout.removeprefix("\ufeff") if content.ok else None
+        if not result.ok:
+            raise failure("cat-file", result)
+        # Read as the working file is: no byte-order mark, and every line end is LF.
+        text = result.stdout.removeprefix("\ufeff")
+        return text.replace("\r\n", "\n").replace("\r", "\n")

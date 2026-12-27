@@ -6,6 +6,7 @@ and what they approved. These functions are the one place the two are combined.
 
 from specguard.domain.exceptions import NoActiveSpecError
 from specguard.domain.models import ApprovalRecord, LoadedSpec
+from specguard.domain.outside_git import outside_git
 from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.state_ports import ApprovalStorePort
 
@@ -16,11 +17,6 @@ _NEXT_STEP = (
 _NESTED = (
     ", a sub-directory of the git repository '{top}'. "
     'If the spec belongs to the whole repository, pass -C "{top}"'
-)
-_OUTSIDE_GIT = (
-    "Project root '{root}' is not in a git repository, and specguard checks work against a "
-    "commit. Run it in your repository or pass -C <repository>; for a new project, run "
-    "`git init` and make a first commit."
 )
 
 
@@ -33,7 +29,7 @@ def no_active_spec(repo: SpecRepositoryPort) -> NoActiveSpecError:
     """
     top = repo.enclosing_repository
     if top is None:
-        return NoActiveSpecError(_OUTSIDE_GIT.format(root=repo.root))
+        return NoActiveSpecError(outside_git(repo.root))
     nested = "" if top == repo.root else _NESTED.format(top=top)
     return NoActiveSpecError(f"No active spec in project root '{repo.root}'{nested}. {_NEXT_STEP}")
 

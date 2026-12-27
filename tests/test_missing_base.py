@@ -6,10 +6,8 @@ import pytest
 
 from specguard.adapters.cli_support import EXIT_ERROR
 from specguard.domain.exceptions import CommandExecutionError
-from specguard.infrastructure.git_changes import GitChangeSet
-from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from tests.cli_helpers import INTENT, run_as_person, run_cli
-from tests.conftest import git, init_repo
+from tests.conftest import change_set, git, init_repo
 
 SPEC = "specs/calc.spec.yaml"
 GONE = "0123456789abcdef0123456789abcdef01234567"
@@ -77,10 +75,8 @@ def test_outside_a_repository_nothing_is_said_about_the_commit(
 ) -> None:
     """No claim is made about a repository that is not there; a fresh one just lacks the id."""
     plain = tmp_path_factory.mktemp("plain")
-    changes = GitChangeSet(SubprocessRunner(plain))
-    with pytest.raises(
-        CommandExecutionError, match=r"^git cannot read the project: fatal: not a git"
-    ):
+    changes = change_set(plain)
+    with pytest.raises(CommandExecutionError, match="is not in a git repository"):
         changes.resolve_commit(GONE)
     init_repo(plain, commit=False)
     with pytest.raises(CommandExecutionError) as refused:

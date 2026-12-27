@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from specguard.adapters.root_check import existing_root, working_directory
+from specguard.infrastructure.environment import child_environment
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.infrastructure.git_base import GitBaseReader
 from specguard.infrastructure.git_changes import GitChangeSet
@@ -68,6 +69,16 @@ def state_dir() -> Path:
     return state_home(sys.platform, os.environ, Path.home())
 
 
+def _runners(root: Path) -> tuple[SubprocessRunner, SubprocessRunner]:
+    """Return the runner for git and the one for invariant commands, both working in root.
+
+    Git's output is parsed, so it has to arrive whole; only command output is capped. A git
+    hook's GIT_DIR and friends must aim neither of them at the hook's own repository.
+    """
+    env = child_environment(os.environ)
+    return SubprocessRunner(root, max_output_bytes=None, env=env), SubprocessRunner(root, env=env)
+
+
 def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -> Services:
     """Wire the filesystem, git, subprocess and per-user state adapters into the services.
 
@@ -79,12 +90,12 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
         StateError: The state directory is relative or inside the project.
     """
     repo, resolved = FsSpecRepository(root), root.resolve()
-    runner = SubprocessRunner(resolved)
     store = UserStateStore(outside_project(state_dir(), resolved), resolved)
-    changes, scanner = GitChangeSet(runner), GitRepoScanner(runner, resolved)
+    git, runner = _runners(resolved)
+    changes, scanner = GitChangeSet(git, resolved), GitRepoScanner(git, resolved)
     locked = LockedSnapshotService(scanner, repo)
     commands = InvariantCommandRule(runner, invariant_timeout_s)
-    rules = gates(repo, GitBaseReader(runner), locked, commands)
+    rules = gates(repo, GitBaseReader(git), locked, commands)
     return Services(
         spec=SpecService(repo, store, changes),
         approval=ApprovalService(repo, store, changes, locked, log=repo),

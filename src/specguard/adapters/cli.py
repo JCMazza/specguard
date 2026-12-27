@@ -25,6 +25,7 @@ from specguard.adapters.consoles import shown_on_terminal, stdout_console, toler
 from specguard.adapters.error_boundary import guarded
 from specguard.adapters.frame_formatter import render_frame
 from specguard.adapters.logging_setup import configure_logging
+from specguard.adapters.signals import cli_signals
 from specguard.domain.models import Mode
 
 MODE_HELP = (
@@ -56,6 +57,7 @@ def main(
     level = logging.DEBUG if verbose else logging.WARNING
     configure_logging(level, rich=shown_on_terminal(sys.stderr))
     ctx.obj = CliOptions(root=root)
+    ctx.with_resource(cli_signals())
 
 
 @command

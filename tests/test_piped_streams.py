@@ -42,7 +42,7 @@ def test_a_log_record_on_a_piped_stderr_is_one_plain_line(git_repo: Path) -> Non
     result = RUNNER.invoke(app, ["-C", str(git_repo), "-v", "check"], env=NARROW)
     (record,) = [line for line in result.stderr.splitlines() if "'--numstat'" in line]
     assert PLAIN_RECORD.match(record)
-    assert record.endswith("'--'] (timeout 30.0s)")
+    assert record.endswith(" (timeout 30.0s)")
     assert "\x1b" not in result.stderr
 
 

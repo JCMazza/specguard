@@ -3,6 +3,7 @@
 Also why a symlink test may skip.
 """
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -10,8 +11,11 @@ import pytest
 
 from specguard.adapters.cli_support import HEADLESS_APPROVAL_ENV
 from specguard.adapters.wiring import state_dir
+from specguard.infrastructure.environment import child_environment
 from specguard.infrastructure.fs_repository import FsSpecRepository
+from specguard.infrastructure.git_changes import GitChangeSet
 from specguard.infrastructure.state_location import STATE_DIR_ENV
+from specguard.infrastructure.subprocess_runner import SubprocessRunner
 from specguard.infrastructure.user_state import UserStateStore
 from specguard.services.approval_service import ApprovalService
 from specguard.services.spec_service import SpecService
@@ -26,8 +30,13 @@ NO_SYMLINKS = (
 
 
 def git(cwd: Path, *args: str) -> str:
-    """Run a git command in cwd, failing the test on error, and return stdout."""
-    proc = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+    """Run a git command in cwd, failing the test on error, and return stdout.
+
+    The variables a git hook exports are dropped, as specguard drops them, so a suite
+    started from a hook works on its temporary repositories and never on the caller's.
+    """
+    argv, env = ["git", *args], child_environment(os.environ)
+    proc = subprocess.run(argv, cwd=cwd, env=env, check=True, capture_output=True, text=True)
     return proc.stdout
 
 
@@ -42,6 +51,16 @@ def init_repo(path: Path, *, commit: bool) -> Path:
         git(path, "add", "-A")
         git(path, "commit", "-q", "-m", "baseline")
     return path
+
+
+def git_runner(root: Path) -> SubprocessRunner:
+    """Build the runner production gives git: whole output, no inherited repository location."""
+    return SubprocessRunner(root, max_output_bytes=None, env=child_environment(os.environ))
+
+
+def change_set(root: Path) -> GitChangeSet:
+    """Build a GitChangeSet on real git, wired as in production."""
+    return GitChangeSet(git_runner(root), root)
 
 
 def disk_spec_service(root: Path) -> tuple[SpecService, UserStateStore]:

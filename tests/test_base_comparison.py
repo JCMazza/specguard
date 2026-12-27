@@ -56,7 +56,7 @@ def test_a_new_file_of_comments_is_no_work_unless_it_is_a_marker(path: str, exte
         (EDIT, None, OLD, True),
         (EDIT, OLD, None, True),
         (EDIT, "# a\n", None, False),
-        (FileChange(path="a.py", added=1, deleted=1), OLD, None, False),
+        (FileChange(path="a.py", binary=True), OLD, None, True),
         (
             FileChange(path="a.py", added=1, deleted=3),
             "x = 1\ny = 2\n",
@@ -69,7 +69,7 @@ def test_a_new_file_of_comments_is_no_work_unless_it_is_a_marker(path: str, exte
 def test_gaining_code_is_counted_in_lines_of_code_where_there_is_text(
     change: FileChange, now: str | None, before: str | None, gained: bool
 ) -> None:
-    """Without both texts git's line counts decide, as far as they go."""
+    """A new file gains all it holds; without a present text git's line counts decide."""
     files = [{} if text is None else {"a.py": text} for text in (now, before)]
     assert comparison(*files).gained_code(change, HEAD_SHA) is gained
 

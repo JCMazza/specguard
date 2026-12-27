@@ -1,98 +1,97 @@
 """ChangeSetPort implementation backed by git (numstat vs base ref + untracked files)."""
 
 import logging
+from pathlib import Path
 
 from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import FileChange
 from specguard.domain.system_ports import CommandRunnerPort
-from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, git_argv
-from specguard.infrastructure.git_refs import commit_query, unresolved
+from specguard.infrastructure.dropped_files import possibly_changed
+from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, GitCli
+from specguard.infrastructure.git_refs import commit_query, why_unresolved
+from specguard.infrastructure.hidden_changes import HiddenChanges
+from specguard.infrastructure.work_tree import require_project_work_tree
 
 logger = logging.getLogger(__name__)
 
+# Followed by the base commit, this compares it with the working tree, so committed,
+# staged and unstaged edits all count. --no-renames turns a rename into delete + add.
+# --relative keeps paths relative to the project root even when it is a subdirectory of
+# the repository, matching `ls-files` and the spec's touches. --ignore-submodules=none
+# overrides diff.ignoreSubmodules, so configuration cannot hide a submodule change.
+NUMSTAT = ("diff", "--numstat", "-z", "--no-renames", "--relative", "--ignore-submodules=none")
 
-def _count(field: str) -> int:
-    """Parse a numstat count; git prints '-' for binary files, which carry no lines."""
-    return 0 if field == "-" else int(field)
+
+def _change(record: str) -> FileChange:
+    """Build a FileChange from one "added<TAB>deleted<TAB>path" numstat record."""
+    added, deleted, path = record.split("\t", 2)
+    if added == "-":
+        # Git counts no lines for binary content, nor for text under a `-diff` or
+        # `binary` attribute, so the record says only that the file changed.
+        return FileChange(path=path, binary=True)
+    return FileChange(path=path, added=int(added), deleted=int(deleted))
 
 
 def parse_numstat(output: str) -> list[FileChange]:
     """Parse `git diff --numstat -z --no-renames` output into FileChanges.
 
-    Each record is "added<TAB>deleted<TAB>path" terminated by NUL; NUL framing keeps
-    paths containing tabs, newlines or quotes intact.
+    Records are terminated by NUL, which keeps paths containing tabs, newlines or
+    quotes intact.
     """
-    changes: list[FileChange] = []
-    for record in filter(None, output.split("\0")):
-        added, deleted, path = record.split("\t", 2)
-        changes.append(FileChange(path=path, added=_count(added), deleted=_count(deleted)))
-    return changes
-
-
-def flagged_paths(listing: str) -> list[str]:
-    """Parse `git ls-files -v -z`: tag 'S' is skip-worktree, a lowercase tag assume-unchanged."""
-    return [r[2:] for r in filter(None, listing.split("\0")) if r[0] == "S" or r[0].islower()]
+    return [_change(record) for record in output.split("\0") if record]
 
 
 class GitChangeSet:
     """Reports files changed since base_ref. Requires base_ref to resolve to a commit."""
 
-    def __init__(self, runner: CommandRunnerPort, timeout_s: float = GIT_TIMEOUT_S) -> None:
+    def __init__(
+        self, runner: CommandRunnerPort, root: Path, timeout_s: float = GIT_TIMEOUT_S
+    ) -> None:
         """Create the change set.
 
         Args:
-            runner: Executes git commands in the project root.
+            runner: Executes git in the project root and returns its output whole.
+            root: Absolute project root: where the repository is looked for, and where
+                flagged files are checked on disk.
             timeout_s: Timeout for each git call.
         """
-        self._runner = runner
-        self._timeout_s = timeout_s
+        self._git = GitCli(runner, timeout_s)
+        self._root = root
+        self._hidden = HiddenChanges(self._git, root)
 
     def changes_since(self, base_ref: str) -> tuple[FileChange, ...]:
         """Tracked changes since base_ref plus untracked, non-ignored files (see port)."""
         self.resolve_commit(base_ref)
-        # `git diff <base>` compares the base with the working tree, so committed,
-        # staged and unstaged edits all count. Renames become delete + add.
-        # --relative keeps paths relative to the project root even when it is a
-        # subdirectory of the repository, matching `ls-files` and the spec's touches.
-        numstat = self._git("diff", "--numstat", "-z", "--no-renames", "--relative", base_ref, "--")
-        untracked = self._git("ls-files", "-z", "--others", "--exclude-standard")
-        changes = parse_numstat(numstat)
-        changes += [FileChange(path=p, untracked=True) for p in filter(None, untracked.split("\0"))]
-        changes += self._hidden_changes(base_ref, {change.path for change in changes})
+        require_project_work_tree(self._git, self._root)
+        changes = self._visible_changes(base_ref)
+        changes += self._hidden.find({change.path for change in changes})
         logger.debug("%d changed file(s) since %s", len(changes), base_ref)
         return tuple(sorted(changes, key=lambda change: change.path))
 
-    def _hidden_changes(self, base_ref: str, known: set[str]) -> list[FileChange]:
-        """Edits git diff cannot see: flagged skip-worktree or assume-unchanged files.
+    def _visible_changes(self, base_ref: str) -> list[FileChange]:
+        """Return what git itself reports: its diff against base_ref and its untracked files."""
+        numstat = self._git.output(*NUMSTAT, base_ref, "--")
+        listing = self._git.output("ls-files", "-z", "--others", "--exclude-standard")
+        tracked = parse_numstat(numstat)
+        untracked = [path for path in listing.split("\0") if path]
+        # A path in both lists left the index (`git rm --cached`) while its file stayed
+        # on disk: git calls it deleted and brand new at once, whatever its content.
+        dropped = {change.path for change in tracked} & set(untracked)
+        changes = [change for change in tracked if change.path not in dropped]
+        changes += [FileChange(path=p, untracked=True) for p in untracked if p not in dropped]
+        suspects = possibly_changed(self._git, self._root, base_ref, dropped)
+        return changes + [c for path in suspects for c in self._unindexed(base_ref, path)]
 
-        An agent could flag a locked test and then edit it invisibly. Flagged files are
-        rare, so each is compared by content hash with its version at base_ref.
-        """
-        flagged = flagged_paths(self._git("ls-files", "-v", "-z"))
-        hidden = [p for p in flagged if p not in known and self._differs(base_ref, p)]
-        return [FileChange(path=path) for path in hidden]
-
-    def _differs(self, base_ref: str, path: str) -> bool:
-        """Return True if the file on disk differs from (or is absent at) base_ref."""
-        current = self._runner.run(("git", "hash-object", "--", path), self._timeout_s)
-        if not current.ok:
-            return False  # Not on disk (e.g. outside a sparse checkout): nothing was edited.
-        at_base = ("git", "rev-parse", "--verify", "--quiet", f"{base_ref}:./{path}")
-        base = self._runner.run(at_base, self._timeout_s)
-        return not base.ok or base.stdout.strip() != current.stdout.strip()
+    def _unindexed(self, base_ref: str, path: str) -> list[FileChange]:
+        """Measure a file the index dropped against base_ref's copy; nothing if identical."""
+        blob = f"{base_ref}:./{path}"
+        numstat = self._git.output("diff", "--numstat", "-z", "--no-renames", blob, "--", path)
+        # Git names this record relative to the repository, not to the project root.
+        return [change.model_copy(update={"path": path}) for change in parse_numstat(numstat)]
 
     def resolve_commit(self, ref: str) -> str:
-        """Return the full sha of ref, failing fast with guidance when there is none."""
-        result = self._runner.run(commit_query(ref), self._timeout_s)
+        """Return the full sha of ref, or explain why git cannot name that commit."""
+        result = self._git.run(*commit_query(ref))
         if not result.ok:
-            raise unresolved(self._runner, ref, self._timeout_s)
+            raise CommandExecutionError(why_unresolved(self._git, self._root, ref, result))
         return result.stdout.strip()
-
-    def _git(self, *args: str) -> str:
-        """Run a git subcommand and return stdout, raising on any failure."""
-        result = self._runner.run(git_argv(*args), self._timeout_s)
-        if not result.ok:
-            detail = "timed out" if result.timed_out else result.stderr.strip()
-            msg = f"git {args[0]} failed: {detail}"
-            raise CommandExecutionError(msg)
-        return result.stdout

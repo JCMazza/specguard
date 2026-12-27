@@ -70,6 +70,12 @@ def test_colour_codes_are_removed_before_a_line_is_read() -> None:
     assert (shown[0], shown[1]) == (" FAIL  a.ts", PASSED[0])
 
 
+def test_no_other_control_code_survives_either() -> None:
+    """Character sets, a bell and an unfinished sequence say nothing about the failure."""
+    assert _lines("done\x1b(B\x1b[m\nbe\x07ep\x00 \x1b\n\x1b[?25h\n") == ("done", "beep")
+    assert _lines("\x1b]0;a title without an end\nerror: boom\n") == ("error: boom",)
+
+
 def test_an_enormous_line_is_cut() -> None:
     """A minified bundle in an error message cannot fill an agent's context."""
     exact, longer = "x" * MAX_LINE_CHARS, "y" * 5000

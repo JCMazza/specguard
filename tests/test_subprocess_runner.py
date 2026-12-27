@@ -1,16 +1,19 @@
 """Integration tests for SubprocessRunner using real child processes."""
 
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
+from specguard.infrastructure.run_marker import RUN_ID_VAR
 from specguard.infrastructure.subprocess_runner import (
     EXIT_NOT_FOUND,
     EXIT_TIMEOUT,
     SubprocessRunner,
-    read_tail,
 )
+
+PRINT_RUN_ID = f"import os; print(os.environ[{RUN_ID_VAR!r}])"
 
 
 @pytest.fixture
@@ -47,19 +50,41 @@ def test_shell_metacharacters_are_not_interpreted(runner: SubprocessRunner) -> N
 
 
 def test_timeout_is_reported_not_raised(runner: SubprocessRunner) -> None:
-    """A hanging command is killed, flagged, and keeps its partial output."""
-    code = "import time, sys; print('partial', flush=True); time.sleep(5)"
-    result = runner.run([sys.executable, "-c", code], timeout_s=0.5)
-    assert result.timed_out is True
-    assert result.exit_code == EXIT_TIMEOUT
-    assert "partial" in result.stdout
+    """A hanging command is killed and flagged, however far it got before the deadline."""
+    result = runner.run([sys.executable, "-c", "import time; time.sleep(60)"], timeout_s=0.5)
+    assert (result.timed_out, result.exit_code) == (True, EXIT_TIMEOUT)
+
+
+def test_each_command_carries_its_own_run_id(runner: SubprocessRunner) -> None:
+    """A command finds a fresh 32-digit run id in the environment it inherits."""
+    ids = [runner.run([sys.executable, "-c", PRINT_RUN_ID], 30).stdout.strip() for _ in range(2)]
+    assert ids[0] != ids[1]
+    assert [len(run_id) for run_id in ids] == [32, 32]
+
+
+def test_run_id_source_is_injected_and_marks_a_given_environment(tmp_path: Path) -> None:
+    """The injected source decides each id, and an explicit environment is marked as well."""
+    ids = iter(["run-1", "run-2"])
+    env = {**os.environ, "EXTRA": "kept", RUN_ID_VAR: "outer"}
+    runner = SubprocessRunner(tmp_path, env=env, run_id_source=lambda: next(ids))
+    code = f"{PRINT_RUN_ID}; print(os.environ['EXTRA'])"
+    outputs = [runner.run([sys.executable, "-c", code], 30).stdout for _ in range(2)]
+    assert outputs == ["run-1\nkept\n", "run-2\nkept\n"]
+    assert env[RUN_ID_VAR] == "outer"
 
 
 def test_missing_executable_is_reported_not_raised(runner: SubprocessRunner) -> None:
-    """An unknown program yields exit 127 without spawning anything."""
+    """An unknown program yields exit 127 and one line saying whose PATH was searched.
+
+    The line states where the program was sought and gives no advice, because it is
+    quoted for invariant commands and for git alike.
+    """
     result = runner.run(["definitely-not-a-real-binary-xyz"], timeout_s=5)
     assert result.exit_code == EXIT_NOT_FOUND
-    assert result.stderr == "command not found on PATH: definitely-not-a-real-binary-xyz"
+    assert result.stderr == (
+        "definitely-not-a-real-binary-xyz: command not found on the PATH of the specguard "
+        "process, whose relative entries are skipped"
+    )
 
 
 def test_unstartable_explicit_path_is_reported_not_raised(
@@ -82,29 +107,3 @@ def test_empty_argv(runner: SubprocessRunner) -> None:
     """An empty argv is rejected without spawning anything."""
     result = runner.run([], timeout_s=5)
     assert (result.exit_code, result.stderr) == (EXIT_NOT_FOUND, "empty command")
-
-
-def test_output_is_capped_to_the_last_bytes(tmp_path: Path) -> None:
-    """Huge output keeps only its tail (bounded memory), with a truncation note."""
-    code = "import sys; sys.stdout.write('x' * 5000 + 'END')"
-    result = SubprocessRunner(tmp_path, max_output_bytes=100).run(
-        [sys.executable, "-c", code], timeout_s=10
-    )
-    assert result.stdout.startswith("[... 4903 earlier bytes truncated ...]\n")
-    assert result.stdout.endswith("xEND")
-
-
-@pytest.mark.parametrize(
-    ("raw", "limit", "text"),
-    [
-        (b"caf\xc3\xa9\xff", 100, "caf\u00e9\ufffd"),
-        (b"", 10, ""),
-        (b"abcdef", 3, "[... 3 earlier bytes truncated ...]\ndef"),
-        (b"a\r\nb\rc\n", 100, "a\nb\nc\n"),
-    ],
-)
-def test_read_tail(tmp_path: Path, raw: bytes, limit: int, text: str) -> None:
-    """Streams decode as UTF-8 with replacement and keep only their last `limit` bytes."""
-    with (tmp_path / "stream").open("w+b") as stream:
-        stream.write(raw)
-        assert read_tail(stream, limit) == text

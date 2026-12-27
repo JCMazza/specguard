@@ -1,0 +1,27 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "process-cleanup"
+title: "A command's processes are cleaned up, also when it exits at once or is interrupted"
+intent: "Every command runs with a unique SPECGUARD_RUN_ID in its environment. When it exits, times out, is interrupted with Ctrl+C or waiting fails, the command, every descendant seen while it ran and every process whose environment carries that id are killed, so a background process started by a launcher that returns at once no longer survives. psutil only, one code path on every OS; processes that deny access or are gone are skipped. Descendant scans start after 50 ms and back off to once a second. A process that clears its environment and detaches before a scan sees it remains a documented limit."
+touches:
+  - "src/specguard/infrastructure/process_tree.py"
+  - "src/specguard/infrastructure/subprocess_runner.py"
+  - "tests/process_helpers.py"
+  - "tests/test_process_tree.py"
+  - "tests/test_process_cleanup.py"
+  - "tests/test_subprocess_runner.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "1fb11332f1060cd4bbc3108c2c78eb55164df4c0"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

@@ -15,6 +15,7 @@ from specguard import __version__
 from specguard.adapters import mcp_manual as manual
 from specguard.adapters.logging_setup import configure_logging, level_from_name
 from specguard.adapters.mcp_support import guarded
+from specguard.adapters.signals import server_signals
 from specguard.adapters.wiring import build_services, project_root
 from specguard.domain.framing import TaskFrame
 from specguard.domain.models import Mode
@@ -107,13 +108,13 @@ for _tool in (frame_task, init_spec, get_active_spec, log_assumption, verify_imp
 def main(run: Callable[[], None] | None = None) -> None:
     """Console entry point: serve over stdio, logging to stderr only.
 
-    FastMCP's start-up banner is left out: it puts an advert into the user's MCP log, and
-    drawing it asks PyPI for the latest FastMCP and caches the answer in the user's home.
+    FastMCP's start-up banner and update check are off: they put an advert into the user's
+    MCP log, ask PyPI for the latest FastMCP and cache the answer in the user's home.
 
     Args:
         run: Server loop to start; defaults to the stdio server (tests pass a fake).
     """
     configure_logging(level_from_name(os.environ.get(LOG_LEVEL_ENV)), rich=False)
-    # The banner is what runs the check; the setting keeps it off wherever else FastMCP may.
     fastmcp.settings.check_for_updates = "off"
-    (run or functools.partial(mcp.run, show_banner=False))()
+    with server_signals():
+        (run or functools.partial(mcp.run, show_banner=False))()

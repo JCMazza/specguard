@@ -1,0 +1,32 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "hidden-deletions"
+title: "Deleted or dropped files cannot hide from the change set"
+intent: "A file flagged skip-worktree or assume-unchanged that the base commit has but that is missing or cannot be hashed on disk is reported as a change; presence is checked in-process so absent files start no git process, and a skip-worktree file is exempt only while git's sparse checkout is on. A path dropped from the index with git rm --cached is reported once, measured against the base, and not at all when its content is unchanged."
+touches:
+  - "src/specguard/infrastructure/hidden_changes.py"
+  - "src/specguard/infrastructure/git_changes.py"
+  - "src/specguard/infrastructure/git_cli.py"
+  - "src/specguard/domain/system_ports.py"
+  - "src/specguard/adapters/wiring.py"
+  - "tests/conftest.py"
+  - "tests/test_hidden_changes.py"
+  - "tests/test_dropped_from_index.py"
+  - "tests/test_git_changes.py"
+  - "tests/test_git_changes_errors.py"
+  - "tests/test_git_cli.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "a31bced1b479d0c48bba926689feeb4129a1bc1a"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

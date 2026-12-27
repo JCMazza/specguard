@@ -14,16 +14,23 @@ _FROM_FAILURE = 10
 _GAP = "[...]"
 _CLOSING = MAX_LINES - _FROM_FAILURE - 1
 
-# Colour and cursor sequences (CSI), then window titles and hyperlinks (OSC).
-_ESCAPES = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+# In order: window titles and hyperlinks (OSC) up to their BEL or ST terminator, colour and
+# cursor sequences (CSI), and the short ones that select a character set or reset a terminal.
+_ESCAPES = re.compile(
+    r"\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)?|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]"
+)
+# What is left of them, and every other character that moves a cursor or rings a bell.
+_CONTROL = re.compile(r"[\x00-\x08\x0e-\x1b\x7f-\x9f]")
 # How test runners head a failure: TAP (node), go test, then pytest, jest and vitest, and a
 # Rust panic. A bare "error" is left out: passing tests log it too.
 _NAMES_FAILURE = re.compile(r"^\s*(?:not ok|--- FAIL|FAIL(?:ED)?)\b|\bpanicked at\b")
 
 
 def _readable(text: str) -> list[str]:
-    """Return the lines of text that hold something, without colour, tabs or loose ends."""
-    lines = (line.expandtabs().rstrip() for line in _ESCAPES.sub("", text).splitlines())
+    """Return the lines of text that hold something, without control codes or loose ends."""
+    lines = (
+        _CONTROL.sub("", line).expandtabs().rstrip() for line in _ESCAPES.sub("", text).splitlines()
+    )
     return [line for line in lines if line]
 
 

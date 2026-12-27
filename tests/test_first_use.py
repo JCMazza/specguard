@@ -45,14 +45,13 @@ def test_outside_a_repository_every_command_says_so_first(
     assert run_cli(plain, command) == (EXIT_ERROR, f"error: {OUTSIDE.format(root=plain)}\n")
 
 
-def test_init_outside_a_repository_gives_git_s_reason_and_writes_nothing(
+def test_init_outside_a_repository_says_the_same_and_writes_nothing(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> None:
-    """The advice about a first commit is for a repository that lacks one."""
-    plain = tmp_path_factory.mktemp("plain")
-    code, out = run_cli(plain, *INIT)
-    assert (code, "git cannot read the project: fatal: not a git repository" in out) == (2, True)
-    assert ("initial commit" in out, list(plain.iterdir())) == (False, [])
+    """The advice about HEAD's first commit is for a repository that lacks one."""
+    plain = tmp_path_factory.mktemp("plain").resolve()
+    assert run_cli(plain, *INIT) == (EXIT_ERROR, f"error: {OUTSIDE.format(root=plain)}\n")
+    assert list(plain.iterdir()) == []
 
 
 def test_a_sub_directory_without_a_spec_names_the_repository_around_it(package: Path) -> None:
