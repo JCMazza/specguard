@@ -6,7 +6,7 @@ from specguard.rules.result import result
 
 UNAPPROVED = (
     "Spec is not approved: it was proposed by an agent or edited since approval. "
-    "Review it, then run `specguard approve`."
+    "The user reviews it, then runs `specguard approve`."
 )
 
 

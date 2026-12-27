@@ -1,0 +1,23 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "review-a3-mcp-surface"
+title: "The unapproved-spec message says who approves, for agents and people alike"
+intent: "The spec-integrity gate's message for an unapproved spec says the user reviews the spec and runs `specguard approve`, so an agent that reads it in a verify_implementation result is not told to approve its own proposal, and a person at the CLI still learns the next step."
+touches:
+  - "src/specguard/rules/spec_integrity_rule.py"
+  - "tests/test_unapproved_wording.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "88c5f2c18d87f995324c07ca364ab5b45a3f87da"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
