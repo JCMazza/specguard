@@ -32,6 +32,7 @@ _BASE = {True: "current HEAD", False: "NOT the current HEAD"}
 # limit. A reviewer must not have to know the defaults to notice a weakened contract.
 _GATE_OFF = {
     ("require_tests", "false"): "tests-added gate only warns",
+    ("strict_scope", "false"): "changes outside touches only warn",
     ("max_changed_files", "null"): "no limit on changed files",
     ("max_diff_lines", "null"): "no limit on changed lines",
     ("locked_patterns", "[]"): "locked-test gate disabled",

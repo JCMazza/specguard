@@ -11,7 +11,7 @@ from tests.builders import make_loaded, make_spec
 from tests.fake_runners import HEAD_SHA
 
 CHECK = Invariant(id="tests", description="The suite passes.", command='pytest -q -k "a b"')
-STRICT = Policy(require_tests=True, max_changed_files=5, max_diff_lines=100)
+STRICT = Policy(require_tests=True, strict_scope=True, max_changed_files=5, max_diff_lines=100)
 
 
 def _review(spec: AtomicSpec | None = None, *, approved: bool = False, **facts: bool) -> SpecReview:
@@ -51,6 +51,7 @@ def test_the_panel_shows_everything_an_approval_covers() -> None:
         "    runs: pytest -q -k 'a b'",
         "Policy:",
         "  require_tests: false  (tests-added gate only warns)",
+        "  strict_scope: false  (changes outside touches only warn)",
         "  max_changed_files: null  (no limit on changed files)",
         "  max_diff_lines: null  (no limit on changed lines)",
         '  locked_patterns: ["*.locked.test.*"]',
@@ -71,12 +72,8 @@ def test_values_that_switch_a_gate_off_are_labelled_and_strict_ones_are_not() ->
     disabled = _printed(_governed_by(Policy(locked_patterns=())))
     strict = _printed(_governed_by(STRICT))
     assert "  locked_patterns: []  (locked-test gate disabled)" in disabled
-    assert strict[-6:-2] == [
-        "  require_tests: true",
-        "  max_changed_files: 5",
-        "  max_diff_lines: 100",
-        '  locked_patterns: ["*.locked.test.*"]',
-    ]
+    assert strict[-8:-5] == ["Policy:", "  require_tests: true", "  strict_scope: true"]
+    assert [line for line in strict[-7:-2] if line.endswith(")")] == []
 
 
 def test_no_value_can_forge_a_line_of_the_panel() -> None:

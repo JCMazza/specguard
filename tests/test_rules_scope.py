@@ -2,6 +2,8 @@
 
 import pytest
 
+from specguard.domain.models import AtomicSpec
+from specguard.domain.policy import Policy
 from specguard.domain.results import RuleStatus
 from specguard.rules.line_limit_rule import LineLimitRule
 from specguard.rules.touched_files_rule import TouchedFilesRule
@@ -54,15 +56,26 @@ def test_touched_files_normalises_paths(declared: str) -> None:
     assert TouchedFilesRule().evaluate(ctx).status is RuleStatus.PASS
 
 
-def test_touched_files_warns_on_scope_creep() -> None:
-    """Changes outside the declared scope warn rather than fail."""
-    ctx = make_ctx(changed=("src/app.py", "src/other.py"))
+def _scoped(*, strict: bool) -> AtomicSpec:
+    """Return the demo spec with strict_scope switched on or off."""
+    return make_spec().model_copy(update={"policy": Policy(strict_scope=strict)})
+
+
+@pytest.mark.parametrize(("strict", "status"), [(False, RuleStatus.WARN), (True, RuleStatus.FAIL)])
+def test_a_change_outside_scope_warns_or_fails_as_the_policy_says(
+    strict: bool, status: RuleStatus
+) -> None:
+    """Scope creep warns by default and fails under strict_scope; both name the files."""
+    ctx = make_ctx(_scoped(strict=strict), changed=("src/app.py", "tests/conftest.py", "b.py"))
     result = TouchedFilesRule().evaluate(ctx)
-    assert result.status is RuleStatus.WARN
-    assert result.findings == ("src/other.py",)
+    assert (result.status, result.findings) == (status, ("b.py", "tests/conftest.py"))
+    assert result.message.startswith("Files changed outside spec scope")
+    assert ("strict_scope" in result.message) is strict
 
 
-def test_touched_files_ignores_spec_and_state_files() -> None:
-    """Editing the spec itself or .specguard/ state is not scope creep."""
+@pytest.mark.parametrize("strict", [False, True])
+def test_touched_files_ignores_spec_and_state_files(strict: bool) -> None:
+    """Editing the spec itself or the assumption log is never scope creep, strict or not."""
     changed = ("src/app.py", SPEC_PATH, ".specguard/assumptions.jsonl")
-    assert TouchedFilesRule().evaluate(make_ctx(changed=changed)).status is RuleStatus.PASS
+    ctx = make_ctx(_scoped(strict=strict), changed=changed)
+    assert TouchedFilesRule().evaluate(ctx).status is RuleStatus.PASS
