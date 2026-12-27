@@ -1,0 +1,25 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "pure-domain"
+title: "The domain imports from an allowlist and matches contracts the same on every OS"
+intent: "The pure-domain law is an allowlist of import roots, so sys, logging, sqlite3, urllib and builtins.open are refused like os and pathlib; it also refuses fnmatch.fnmatch and fnmatch.filter, which apply the host's case rules. is_contract matches case-insensitively on every OS, as the spec loader and is_code already do."
+touches:
+  - "tests/law_checks.py"
+  - "tests/test_law_checks.py"
+  - "src/specguard/domain/conventions.py"
+  - "tests/test_ranking.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "acb02941c5f6287c69c11af40d7a0a6dd4614096"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

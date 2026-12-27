@@ -2,8 +2,15 @@
 
 import ast
 
-_BANNED_IN_DOMAIN = "typer fastmcp subprocess rich os pathlib io socket shutil tempfile"
-DOMAIN_BANNED = frozenset(_BANNED_IN_DOMAIN.split())
+# Import roots the pure domain may use: itself, its model library, and standard-library
+# modules that do no I/O. Anything else has to be argued onto this list.
+_ALLOWED_IN_DOMAIN = (
+    "specguard pydantic typing abc enum datetime collections shlex posixpath fnmatch"
+)
+DOMAIN_ALLOWED = frozenset(_ALLOWED_IN_DOMAIN.split())
+# Names an allowed module exports that still depend on the host: both apply os.path.normcase,
+# so they ignore case on Windows only.
+HOST_DEPENDENT = frozenset({"fnmatch.fnmatch", "fnmatch.filter"})
 LAYERS = frozenset({"domain", "rules", "services", "infrastructure", "adapters"})
 # Which layers each layer may import. Adapters as a whole may import every layer (wiring.py
 # is the composition root), but the entry adapters only translate a command line or an MCP
@@ -42,17 +49,35 @@ def imported_modules(tree: ast.AST) -> list[str]:
     return names
 
 
-def domain_violations(tree: ast.AST) -> list[str]:
-    """Find I/O or framework imports and open() calls, which the pure domain must not use."""
-    found = [m for m in imported_modules(tree) if m.split(".")[0] in DOMAIN_BANNED]
+def _dotted_names(tree: ast.AST) -> set[str]:
+    """Return `module.name` for every from-import and every `name.attribute` expression."""
+    found: set[str] = set()
     for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "open"
-        ):
-            found.append(f"line {node.lineno}: open()")
+        if isinstance(node, ast.ImportFrom):
+            found |= {f"{node.module}.{alias.name}" for alias in node.names}
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            found.add(f"{node.value.id}.{node.attr}")
     return found
+
+
+def _open_calls(tree: ast.AST) -> list[int]:
+    """Return the line of every call to the open() builtin."""
+    calls = (node for node in ast.walk(tree) if isinstance(node, ast.Call))
+    return [c.lineno for c in calls if isinstance(c.func, ast.Name) and c.func.id == "open"]
+
+
+def domain_violations(tree: ast.AST) -> list[str]:
+    """Find what the pure domain must not use.
+
+    That is an import outside DOMAIN_ALLOWED, a HOST_DEPENDENT name, or a call to open().
+    """
+    modules = [m for m in imported_modules(tree) if m.split(".")[0] not in DOMAIN_ALLOWED]
+    names = sorted(HOST_DEPENDENT & _dotted_names(tree))
+    return [
+        *(f"import {module}: not in DOMAIN_ALLOWED" for module in modules),
+        *(f"{name}: depends on the host OS" for name in names),
+        *(f"line {line}: open()" for line in _open_calls(tree)),
+    ]
 
 
 def _crosses(module: str, allowed: frozenset[str]) -> bool:

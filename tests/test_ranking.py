@@ -79,4 +79,5 @@ def test_code_and_exclusion_filters() -> None:
     """Only source files are read; spec contracts and specguard state are never candidates."""
     assert (is_code("a/b.TS"), is_code("README.md")) == (True, False)
     assert is_contract("specs/cart.spec.yaml") and is_state(".specguard/assumptions.jsonl")
+    assert is_contract("specs/Cart.SPEC.YAML")
     assert not (is_contract("src/spec_service.py") or is_state("src/.specguard.py"))

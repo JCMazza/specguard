@@ -10,6 +10,14 @@ DOMAIN_CASES = [
     ("pathlib", "import pathlib", "import posixpath"),
     ("io", "from io import StringIO", "from enum import Enum"),
     ("open", "open('x')", "len('x')"),
+    ("builtins-open", "import builtins\nbuiltins.open('x')", "from typing import Protocol"),
+    ("sys", "import sys", "import shlex"),
+    ("logging", "import logging", "from abc import abstractmethod"),
+    ("database", "import sqlite3", "from datetime import datetime"),
+    ("network", "import urllib.request", "from collections.abc import Sequence"),
+    ("relative", "from . import os", "from specguard.domain.base import FrozenModel"),
+    ("host-case-match", "from fnmatch import fnmatch", "from fnmatch import fnmatchcase"),
+    ("host-case-filter", "import fnmatch\nfnmatch.filter(a, b)", "import fnmatch\nfnmatch.x(a)"),
 ]
 
 
