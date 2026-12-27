@@ -30,7 +30,7 @@ def test_expected_errors_exit_2_without_traceback(git_repo: Path, args: tuple[st
 def test_no_active_spec_names_the_root_that_was_searched(git_repo: Path) -> None:
     """Run from the wrong directory, the error shows which project specguard looked in."""
     code, out = run_cli(git_repo, "check")
-    searched = f"No active spec in project root '{git_repo.resolve()}'. CLI: `specguard init <id>`"
+    searched = f"No active spec in project root '{git_repo.resolve()}'. CLI: `specguard init"
     assert code == EXIT_ERROR
     assert " ".join(searched.split()) in " ".join(out.split())
 
@@ -44,10 +44,11 @@ def test_init_without_initial_commit_is_a_clean_error(empty_git_repo: Path) -> N
 
 
 def test_init_with_unknown_base_is_a_clean_error(git_repo: Path) -> None:
-    """An unknown --base names the bad ref."""
+    """An unknown --base names the bad ref; a repository with history needs no first commit."""
     code, out = run_cli(git_repo, "init", "calc", "-t", "calc.py", *INTENT, "--base", "nope")
     assert code == EXIT_ERROR
-    assert "'nope' does not resolve" in out
+    assert "'nope' does not resolve to a commit: this repository has no such branch" in out
+    assert "initial commit" not in out
 
 
 def test_blank_assumption_is_rejected(git_repo: Path) -> None:

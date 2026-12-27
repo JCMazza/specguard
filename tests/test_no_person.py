@@ -14,7 +14,10 @@ from tests.cli_helpers import INTENT, init_committed_spec, run_as_person, run_cl
 # What the `specguard` console script runs.
 RUN = "from specguard.adapters.cli import app; app()"
 INIT = ("init", "calc", "-t", "calc.py", *INTENT, "--check-cmd", "git --version")
-REFUSAL = "Approval needs an interactive terminal. Ask the user to run `specguard approve`."
+REFUSAL = (
+    "Approval needs an interactive terminal, and this command has none. A person runs "
+    "`specguard approve` directly in a terminal; an agent asks the user to do so."
+)
 # Writes what a process makes of its own standard input to the file named as its argument.
 PROBE = (
     "import pathlib, sys; from specguard.adapters.terminal import is_terminal; "

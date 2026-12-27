@@ -8,7 +8,7 @@ from specguard.domain.conventions import (
     MAX_SPEC_LINES,
     is_filed_contract,
 )
-from specguard.domain.exceptions import SpecValidationError
+from specguard.domain.exceptions import DirtyTreeError, SpecValidationError
 from specguard.domain.models import AtomicSpec
 from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.system_ports import ChangeSetPort
@@ -54,7 +54,7 @@ def _require_clean_tree(changes: ChangeSetPort) -> None:
     let through here is what the gates leave out for a spec that lies in SPEC_DIR.
 
     Raises:
-        SpecValidationError: Names the first leftover paths and says how to clear them.
+        DirtyTreeError: Names the first leftover paths and says how to clear them.
         CommandExecutionError: The version control cannot list the changes.
     """
     changed = (change.path for change in changes.changes_since("HEAD"))
@@ -68,7 +68,7 @@ def _require_clean_tree(changes: ChangeSetPort) -> None:
             f"Uncommitted changes would be counted as this spec's work: {listed}. "
             "Commit them or run `git stash -u`, then create the spec again."
         )
-        raise SpecValidationError(msg)
+        raise DirtyTreeError(msg)
 
 
 def pin_draft(changes: ChangeSetPort, draft: SpecDraft, *, allow_dirty: bool) -> AtomicSpec:

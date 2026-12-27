@@ -19,6 +19,7 @@ class FakeRepository:
     ) -> None:
         """Start with optional project files and an optional spec served as it is."""
         self.root = "/project"
+        self.enclosing_repository: str | None = "/project"
         self.files: dict[str, str] = dict(files or {})
         self.preloaded = preloaded
         self.logged: list[Assumption] = []

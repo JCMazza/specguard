@@ -21,7 +21,8 @@ def stand_in_digest(path: Path, read_link: Callable[[Path], Path] = Path.readlin
     """
     try:
         target = read_link(path)
-    except (FileNotFoundError, NotADirectoryError):
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        # ValueError is Python's answer to a NUL, which no path on any OS can hold.
         return None
     except OSError:
         # Not a link, or a path the OS refuses to look up. Both count as existing: a

@@ -14,6 +14,7 @@ from specguard.services.spec_service import SpecService
 from tests.builders import SPEC_PATH, edits, make_ctx, make_draft, make_spec
 from tests.cli_helpers import INTENT, run_as_person, run_cli
 from tests.conftest import git
+from tests.fake_base import UNCOMPARED
 from tests.fake_runners import FakeChangeSet
 from tests.fake_state import FakeApprovalStore
 from tests.fakes import FakeRepository
@@ -79,7 +80,7 @@ def test_an_earlier_specs_file_is_neither_scope_creep_nor_part_of_the_budget() -
     spec = make_spec().model_copy(update={"policy": Policy(max_changed_files=1)})
     diff = (FileChange(path="src/app.py", added=2), FileChange(path=EARLIER, untracked=True))
     ctx = make_ctx(spec, diff=diff)
-    scope = TouchedFilesRule().evaluate(ctx)
+    scope = TouchedFilesRule(UNCOMPARED).evaluate(ctx)
     budget = DiffBudgetRule(FakeRepository({EARLIER: "id: earlier\n" * 16})).evaluate(ctx)
     assert (scope.status, scope.findings) == (RuleStatus.PASS, ())
     assert (budget.status, budget.message) == (
@@ -90,10 +91,8 @@ def test_an_earlier_specs_file_is_neither_scope_creep_nor_part_of_the_budget() -
 
 def _start_and_do(root: Path, spec_id: str) -> None:
     """Create and approve a spec that touches README.md, then do its work."""
-    code, _ = run_cli(
-        root, "init", spec_id, "-t", "README.md", *INTENT, "--check-cmd", "git --version"
-    )
-    assert (code, run_as_person(root, "approve", "--yes")[0]) == (0, 0)
+    init = ("init", spec_id, "-t", "README.md", *INTENT, "--check-cmd", "git --version")
+    assert run_cli(root, *init)[0] == run_as_person(root, "approve", "--yes")[0] == 0
     (root / "README.md").write_text(f"work for {spec_id}\n", encoding="utf-8")
 
 

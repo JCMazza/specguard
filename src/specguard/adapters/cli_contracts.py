@@ -12,6 +12,7 @@ from specguard.adapters.cli_options import switch
 from specguard.adapters.cli_support import (
     EXIT_DECLINED,
     confirmed,
+    create_spec,
     person_at_terminal,
     require_person,
     services_for,
@@ -20,6 +21,7 @@ from specguard.adapters.consoles import stdout_console
 from specguard.adapters.error_boundary import guarded
 from specguard.adapters.one_line import exact
 from specguard.adapters.spec_panel import IN_PROGRESS, render_review
+from specguard.services.check_command import CheckCommand
 from specguard.services.spec_draft import SpecDraft
 
 ALLOW_DIRTY_HELP = "Start although files have uncommitted changes; they count as this spec's work."
@@ -48,15 +50,23 @@ def init(
 ) -> None:
     """Create an atomic spec (<= 50 lines) pinned to a base commit and activate it, unapproved."""
     services = services_for(ctx)
-    cmd = services.framing.check_command(check_cmd, touch)
+    chosen = services.framing.check_command(check_cmd, touch)
+    command = chosen.command
     draft = SpecDraft(
-        spec_id=spec_id, touches=touch, intent=intent, check_cmd=cmd.command, title=title, base=base
+        spec_id=spec_id, touches=touch, intent=intent, check_cmd=command, title=title, base=base
     )
-    loaded = services.spec.init_spec(draft, allow_dirty=allow_dirty)
+    loaded = create_spec(services, draft, allow_dirty=allow_dirty)
     render_review(stdout_console(), services.approval.review(loaded))
-    if cmd.reason:
-        typer.echo(CHOSEN.format(command=cmd.command, reason=exact(cmd.reason)))
+    _echo_defaults(chosen, services.placement.nested_root())
     typer.echo("Review it, then run `specguard approve`.")
+
+
+def _echo_defaults(chosen: CheckCommand, nested_root: str | None) -> None:
+    """Say what init settled without being told: the check command and a root inside a repo."""
+    if chosen.reason:
+        typer.echo(CHOSEN.format(command=chosen.command, reason=exact(chosen.reason)))
+    if nested_root:
+        typer.echo(exact(nested_root))
 
 
 @guarded

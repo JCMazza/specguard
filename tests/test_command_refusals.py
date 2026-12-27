@@ -12,7 +12,7 @@ from tests.cli_helpers import INTENT, init_committed_spec, run_as_person, run_cl
 from tests.mcp_helpers import Arguments, call
 
 CALC = "specs/calc.spec.yaml"
-INVALID = "Invalid spec 'calc': command: Value error"
+INVALID = "Invalid spec 'calc': command"
 NO_SHELL = (
     "{word!r} is shell syntax: commands run without a shell; "
     'use `sh -c "..."` or `env NAME=value ...` (quote the word to pass it literally)'
@@ -33,7 +33,7 @@ def test_cli_init_refuses_it_and_writes_no_spec(git_repo: Path, line: str, word:
     """The refusal names the word and the `sh -c` way out, on one line."""
     code, out = run_cli(git_repo, "init", "calc", "-t", "calc.py", *INTENT, "--check-cmd", line)
     assert (code, out.count("\n"), (git_repo / CALC).exists()) == (EXIT_ERROR, 1, False)
-    assert out == f"error: {INVALID}, {NO_SHELL.format(word=word)}\n"
+    assert out == f"error: {INVALID}: {NO_SHELL.format(word=word)}\n"
 
 
 @every_shell_line
@@ -45,7 +45,7 @@ def test_mcp_init_spec_refuses_it_and_writes_no_spec(
     proposal: Arguments = {"spec_id": "calc", "touches": ["calc.py"], "intent": INTENT[1]}
     with pytest.raises(ToolError) as refused:
         call("init_spec", {**proposal, "check_cmd": line})
-    assert str(refused.value) == f"{INVALID}, {NO_SHELL.format(word=word)}"
+    assert str(refused.value) == f"{INVALID}: {NO_SHELL.format(word=word)}"
     assert not (git_repo / CALC).exists()
 
 
@@ -58,10 +58,8 @@ def test_a_spec_edited_by_hand_is_refused_by_every_command_that_reads_it(
     spec = git_repo / CALC
     approved = spec.read_text("utf-8")
     spec.write_text(approved.replace('"git --version"', json.dumps(line)), encoding="utf-8")
-    refusal = (
-        f"error: {CALC}: invalid spec - invariants.0.command: Value error, "
-        f"{NO_SHELL.format(word=word)}\n"
-    )
+    where = f"{CALC}: invalid spec - invariants.0.command"
+    refusal = f"error: {where}: {NO_SHELL.format(word=word)}\n"
     answers = [
         run_cli(git_repo, "use", CALC),
         run_cli(git_repo, "show"),

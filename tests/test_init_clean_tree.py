@@ -22,7 +22,6 @@ REFUSAL = (
     "Uncommitted changes would be counted as this spec's work: {listed}. "
     "Commit them or run `git stash -u`, then create the spec again."
 )
-LOG = ".specguard/assumptions.jsonl"
 INIT = ("init", "billing", "-t", "src/auth.py", *INTENT, "--check-cmd", "git --version")
 PROPOSAL: Arguments = {
     "spec_id": "billing",
@@ -65,7 +64,7 @@ def test_the_refusal_names_five_leftovers_and_counts_the_rest(count: int, rest: 
 
 def test_spec_files_and_specguard_state_are_not_leftovers() -> None:
     """An earlier spec, one filed below specs/ and the assumption log never block a new spec."""
-    bookkeeping = ("specs/earlier.spec.yaml", "specs/auth/DRAFT.SPEC.TOML", LOG)
+    bookkeeping = ("specs/a.spec.yaml", "specs/auth/B.SPEC.TOML", ".specguard/assumptions.jsonl")
     service, repo, _ = _service(*bookkeeping)
     assert service.init_spec(make_draft()).path in repo.files
 
@@ -92,7 +91,8 @@ def test_cli_init_refuses_leftovers_until_they_are_committed(git_repo: Path) -> 
     _leave_work_behind(git_repo)
     code, out = run_cli(git_repo, *INIT)
     refusal = REFUSAL.format(listed="README.md, tests/test_auth.py")
-    assert (code, " ".join(out.split())) == (EXIT_ERROR, f"error: {refusal}")
+    option = "To count them as this spec's work, add --allow-dirty."
+    assert (code, " ".join(out.split())) == (EXIT_ERROR, f"error: {refusal} {option}")
     assert not (git_repo / "specs").exists()
     git(git_repo, "add", "-A")
     git(git_repo, "commit", "-q", "-m", "task A")
@@ -113,7 +113,8 @@ def test_an_agent_cannot_start_a_spec_on_leftovers(
     """Over MCP the refusal stands, there is no override, and the tool says who decides."""
     monkeypatch.setenv(ROOT_ENV, str(git_repo))
     _leave_work_behind(git_repo)
-    with pytest.raises(ToolError):
+    with pytest.raises(ToolError) as refused:
         call("init_spec", {**PROPOSAL, **extra})
+    assert "allow-dirty" not in str(refused.value)
     assert not (git_repo / "specs").exists()
     assert "uncommitted changes" in read_manual().tools["init_spec"].description

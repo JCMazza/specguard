@@ -72,13 +72,15 @@ def test_a_shallow_clone_is_named_with_the_command_that_completes_it(
     assert "(NOT the current HEAD)" in run_cli(clone, "show")[1]
 
 
-def test_outside_a_repository_the_advice_is_to_make_one(
+def test_outside_a_repository_nothing_is_said_about_the_commit(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> None:
-    """Nothing is claimed about a repository that is not there; a fresh one just lacks the id."""
+    """No claim is made about a repository that is not there; a fresh one just lacks the id."""
     plain = tmp_path_factory.mktemp("plain")
     changes = GitChangeSet(SubprocessRunner(plain))
-    with pytest.raises(CommandExecutionError, match="is a git repository with an initial commit"):
+    with pytest.raises(
+        CommandExecutionError, match=r"^git cannot read the project: fatal: not a git"
+    ):
         changes.resolve_commit(GONE)
     init_repo(plain, commit=False)
     with pytest.raises(CommandExecutionError) as refused:

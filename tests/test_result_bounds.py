@@ -13,6 +13,7 @@ from specguard.domain.results import RuleStatus
 from specguard.rules.result import MAX_FINDING_CHARS, MAX_FINDINGS, result
 from specguard.rules.touched_files_rule import TouchedFilesRule
 from tests.builders import make_ctx, make_spec
+from tests.fake_base import UNCOMPARED
 
 # An un-ignored build directory: what a formatter run or `npm install` leaves behind.
 BUILD_OUTPUT = [f"node_modules/pkg{number:04}/index.js" for number in range(3000)]
@@ -49,7 +50,9 @@ def test_one_enormous_finding_is_clipped_and_says_by_how_much() -> None:
 def test_a_flood_of_changed_files_leaves_a_report_an_agent_can_still_read() -> None:
     """The real scope gate, the scorecard and the JSON an MCP client receives all stay small."""
     spec = make_spec(touches=["src/app.py"])
-    verdict = TouchedFilesRule().evaluate(make_ctx(spec, changed=["src/app.py", *BUILD_OUTPUT]))
+    verdict = TouchedFilesRule(UNCOMPARED).evaluate(
+        make_ctx(spec, changed=["src/app.py", *BUILD_OUTPUT])
+    )
     report = VerificationReport(spec_id="demo", mode=Mode.IMPLEMENTATION, results=(verdict,))
     assert verdict.findings[-1] == "... and 2950 more"
     out = io.StringIO()

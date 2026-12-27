@@ -47,6 +47,18 @@ class ChangeSetPort(Protocol):
         """
 
 
+class BaseReaderPort(Protocol):
+    """Reads project files as a commit holds them, to compare the working tree with."""
+
+    @abstractmethod
+    def read_at(self, commit: str, rel_path: str) -> str | None:
+        """Return the text of rel_path at commit.
+
+        None means there is nothing to compare with: the commit has no such file, or the
+        file is too large to hold.
+        """
+
+
 class RepoScannerPort(Protocol):
     """Lists the project's files so prompts can be grounded in real code."""
 

@@ -11,7 +11,9 @@ import typer
 
 from specguard.adapters.terminal import is_terminal
 from specguard.adapters.wiring import Services, build_services, project_root
-from specguard.domain.exceptions import SpecGuardError
+from specguard.domain.exceptions import DirtyTreeError, SpecGuardError
+from specguard.domain.models import LoadedSpec
+from specguard.services.spec_draft import SpecDraft
 
 EXIT_FAILED = 1
 EXIT_ERROR = 2
@@ -54,13 +56,17 @@ def person_at_terminal() -> bool:
 def require_person(present: bool) -> None:
     """Refuse an approval nobody is there to give.
 
-    The message does not name the override: an agent reading it should ask, not set it.
+    A person or an agent may read the message, so it tells each what to do. It does not
+    name the override: an agent should ask, not set it.
 
     Raises:
         HeadlessApprovalError: present is False.
     """
     if not present:
-        msg = "Approval needs an interactive terminal. Ask the user to run `specguard approve`."
+        msg = (
+            "Approval needs an interactive terminal, and this command has none. A person runs "
+            "`specguard approve` directly in a terminal; an agent asks the user to do so."
+        )
         raise HeadlessApprovalError(msg)
 
 
@@ -85,3 +91,16 @@ def confirmed(question: str, answers: IO[str] | None) -> bool:
 def services_for(ctx: typer.Context) -> Services:
     """Build the wired services for the root given on the command line, or the default one."""
     return build_services(project_root(ctx.ensure_object(CliOptions).root))
+
+
+def create_spec(services: Services, draft: SpecDraft, *, allow_dirty: bool) -> LoadedSpec:
+    """Create the drafted spec, telling a person refused for leftovers how to keep them.
+
+    Only the CLI has the option, so only the CLI names it: an agent on the MCP server
+    gets the service's own message.
+    """
+    try:
+        return services.spec.init_spec(draft, allow_dirty=allow_dirty)
+    except DirtyTreeError as exc:
+        option = "To count them as this spec's work, add --allow-dirty."
+        raise DirtyTreeError(f"{exc} {option}") from exc
