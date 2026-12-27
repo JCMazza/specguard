@@ -1,0 +1,42 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "git-errors-environment"
+title: "Git failures say what is wrong, and a redirected repository fails closed"
+intent: "When the base cannot be resolved the error names the cause and the next step: git could not be started, the root is not inside a git repository, there is no commit yet, or the ref is unknown (suggesting git fetch --unshallow in a shallow clone). A work tree redirected by core.worktree or GIT_WORK_TREE fails the check instead of measuring another directory. Git and invariant commands do not inherit GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE or the other variables that tell git where a repository is. The work-tree check does not depend on how git spells a path; an untouched flagged symbolic link or submodule is not a change; untouched files dropped from the index are recognised without a git process each."
+touches:
+  - "src/specguard/infrastructure/git_repository.py"
+  - "src/specguard/infrastructure/environment.py"
+  - "src/specguard/infrastructure/git_changes.py"
+  - "src/specguard/infrastructure/git_cli.py"
+  - "src/specguard/infrastructure/git_objects.py"
+  - "src/specguard/infrastructure/hidden_changes.py"
+  - "src/specguard/infrastructure/dropped_files.py"
+  - "src/specguard/infrastructure/subprocess_runner.py"
+  - "src/specguard/domain/system_ports.py"
+  - "src/specguard/adapters/wiring.py"
+  - "tests/conftest.py"
+  - "tests/fake_runners.py"
+  - "tests/test_hidden_changes.py"
+  - "tests/test_flagged_links.py"
+  - "tests/test_git_objects.py"
+  - "tests/test_dropped_from_index.py"
+  - "tests/test_git_repository.py"
+  - "tests/test_git_environment.py"
+  - "tests/test_git_changes_errors.py"
+  - "tests/test_git_cli.py"
+  - "tests/test_repo_scanner.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "dba6979d709277dbbd5ae6ea5aca5738a98564d4"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

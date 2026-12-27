@@ -6,7 +6,9 @@ from pathlib import Path
 from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import FileChange
 from specguard.domain.system_ports import CommandRunnerPort
+from specguard.infrastructure.dropped_files import possibly_changed
 from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, GitCli
+from specguard.infrastructure.git_repository import explain_unresolved, require_project_work_tree
 from specguard.infrastructure.hidden_changes import HiddenChanges
 
 logger = logging.getLogger(__name__)
@@ -48,17 +50,20 @@ class GitChangeSet:
 
         Args:
             runner: Executes git in the project root and returns its output whole.
-            root: Project root, where flagged files are looked for on disk.
+            root: Absolute project root: where the repository is looked for, and where
+                flagged files are checked on disk.
             timeout_s: Timeout for each git call.
         """
         self._git = GitCli(runner, timeout_s)
+        self._root = root
         self._hidden = HiddenChanges(self._git, root)
 
     def changes_since(self, base_ref: str) -> tuple[FileChange, ...]:
         """Tracked changes since base_ref plus untracked, non-ignored files (see port)."""
         self.resolve_commit(base_ref)
+        require_project_work_tree(self._git, self._root)
         changes = self._visible_changes(base_ref)
-        changes += self._hidden.find(base_ref, {change.path for change in changes})
+        changes += self._hidden.find({change.path for change in changes})
         logger.debug("%d changed file(s) since %s", len(changes), base_ref)
         return tuple(sorted(changes, key=lambda change: change.path))
 
@@ -73,7 +78,8 @@ class GitChangeSet:
         dropped = {change.path for change in tracked} & set(untracked)
         changes = [change for change in tracked if change.path not in dropped]
         changes += [FileChange(path=p, untracked=True) for p in untracked if p not in dropped]
-        return changes + [c for path in sorted(dropped) for c in self._unindexed(base_ref, path)]
+        suspects = possibly_changed(self._git, self._root, base_ref, dropped)
+        return changes + [c for path in suspects for c in self._unindexed(base_ref, path)]
 
     def _unindexed(self, base_ref: str, path: str) -> list[FileChange]:
         """Measure a file the index dropped against base_ref's copy; nothing if identical."""
@@ -83,13 +89,9 @@ class GitChangeSet:
         return [change.model_copy(update={"path": path}) for change in parse_numstat(numstat)]
 
     def resolve_commit(self, ref: str) -> str:
-        """Return the full sha of ref, failing fast with guidance when there is none."""
+        """Return the full sha of ref, or explain why git cannot name that commit."""
         # ^{commit} rejects refs that exist but are not commits (e.g. annotated-tag trees).
         result = self._git.run("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
         if not result.ok:
-            msg = (
-                f"Base ref '{ref}' does not resolve to a commit. Make sure the project is "
-                "a git repository with an initial commit (git add -A && git commit -m baseline)."
-            )
-            raise CommandExecutionError(msg)
+            raise CommandExecutionError(explain_unresolved(self._git, self._root, ref, result))
         return result.stdout.strip()

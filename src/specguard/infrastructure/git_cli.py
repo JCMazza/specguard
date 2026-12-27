@@ -41,7 +41,7 @@ class GitCli:
         """
         result = self.run(*args)
         if not result.ok:
-            raise _failure(args[0], result)
+            raise failure(args[0], result)
         return result.stdout
 
     def probe(self, *args: str) -> str | None:
@@ -58,11 +58,15 @@ class GitCli:
         if result.ok:
             return result.stdout.strip()
         if result.exit_code != 1:
-            raise _failure(args[0], result)
+            raise failure(args[0], result)
         return None
 
 
-def _failure(subcommand: str, result: CommandResult) -> CommandExecutionError:
+def failure_detail(result: CommandResult) -> str:
+    """Return one line saying why a git call failed, or '' if git itself said nothing."""
+    return "timed out" if result.timed_out else " ".join(result.stderr.split())
+
+
+def failure(subcommand: str, result: CommandResult) -> CommandExecutionError:
     """Describe a git call that produced no usable answer."""
-    detail = "timed out" if result.timed_out else result.stderr.strip()
-    return CommandExecutionError(f"git {subcommand} failed: {detail}")
+    return CommandExecutionError(f"git {subcommand} failed: {failure_detail(result)}")

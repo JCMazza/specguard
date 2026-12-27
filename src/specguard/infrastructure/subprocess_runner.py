@@ -8,7 +8,7 @@ import io
 import logging
 import subprocess
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import IO
 
@@ -46,16 +46,23 @@ def read_all(stream: IO[bytes]) -> str:
 class SubprocessRunner:
     """Runs argv in cwd. Never raises for failing, missing or hanging commands."""
 
-    def __init__(self, cwd: Path, max_output_bytes: int | None = MAX_OUTPUT_BYTES) -> None:
+    def __init__(
+        self,
+        cwd: Path,
+        max_output_bytes: int | None = MAX_OUTPUT_BYTES,
+        env: Mapping[str, str] | None = None,
+    ) -> None:
         """Create a runner.
 
         Args:
             cwd: Working directory for every command.
             max_output_bytes: Bytes kept from the end of stdout and of stderr. None keeps
                 both streams whole and unaltered, which output that is parsed requires.
+            env: Environment for every command. None inherits this process's own.
         """
         self._cwd = cwd
         self._max_output_bytes = max_output_bytes
+        self._env = env
 
     def run(self, argv: Sequence[str], timeout_s: float) -> CommandResult:
         """Execute argv and capture its result (see CommandRunnerPort)."""
@@ -73,11 +80,7 @@ class SubprocessRunner:
         """Run argv with output in temp files, which grandchildren cannot hold hostage."""
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
             try:
-                # No shell (arguments are inert) and no stdin: under specguard-mcp our
-                # stdin is the JSON-RPC stream.
-                proc = subprocess.Popen(
-                    argv, cwd=self._cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=err
-                )
+                proc = self._start(argv, out, err)
             except OSError as exc:
                 logger.warning("Command could not start: %s (%s)", label, exc)
                 return CommandResult(
@@ -92,6 +95,13 @@ class SubprocessRunner:
                 stderr=self._decode(err),
                 timed_out=timed_out,
             )
+
+    def _start(self, argv: list[str], out: IO[bytes], err: IO[bytes]) -> subprocess.Popen[bytes]:
+        """Start argv with no shell, so its arguments are inert, and with no stdin."""
+        # Under specguard-mcp our own stdin is the JSON-RPC stream; a child must not read it.
+        return subprocess.Popen(
+            argv, cwd=self._cwd, env=self._env, stdin=subprocess.DEVNULL, stdout=out, stderr=err
+        )
 
     def _decode(self, stream: IO[bytes]) -> str:
         """Decode a captured stream: all of it without a cap, otherwise its tail."""

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from specguard.domain.ports import VerificationRulePort
+from specguard.infrastructure.environment import child_environment
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.infrastructure.git_changes import GitChangeSet
 from specguard.infrastructure.repo_scanner import GitRepoScanner
@@ -71,9 +72,11 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
         invariant_timeout_s: Per-invariant command timeout.
     """
     repo = FsSpecRepository(root)
-    runner = SubprocessRunner(root.resolve())
+    # A git hook's GIT_DIR and friends must not aim git or the commands at its repository.
+    env = child_environment(os.environ)
+    runner = SubprocessRunner(root.resolve(), env=env)
     # Git listings are parsed, so they have to arrive whole; only command output is capped.
-    git = SubprocessRunner(root.resolve(), max_output_bytes=None)
+    git = SubprocessRunner(root.resolve(), max_output_bytes=None, env=env)
     changes = GitChangeSet(git, root.resolve())
     return Services(
         spec=SpecService(repo, changes),

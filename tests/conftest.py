@@ -1,17 +1,24 @@
 """Shared fixtures: real temporary git repositories, with and without an initial commit."""
 
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from specguard.infrastructure.environment import child_environment
 from specguard.infrastructure.git_changes import GitChangeSet
 from specguard.infrastructure.subprocess_runner import SubprocessRunner
 
 
 def git(cwd: Path, *args: str) -> str:
-    """Run a git command in cwd, failing the test on error, and return stdout."""
-    proc = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+    """Run a git command in cwd, failing the test on error, and return stdout.
+
+    The variables a git hook exports are dropped, as specguard drops them, so a suite
+    started from a hook works on its temporary repositories and never on the caller's.
+    """
+    argv, env = ["git", *args], child_environment(os.environ)
+    proc = subprocess.run(argv, cwd=cwd, env=env, check=True, capture_output=True, text=True)
     return proc.stdout
 
 
@@ -28,9 +35,14 @@ def init_repo(path: Path, *, commit: bool) -> Path:
     return path
 
 
+def git_runner(root: Path) -> SubprocessRunner:
+    """Build the runner production gives git: whole output, no inherited repository location."""
+    return SubprocessRunner(root, max_output_bytes=None, env=child_environment(os.environ))
+
+
 def change_set(root: Path) -> GitChangeSet:
-    """Build a GitChangeSet on real git, wired as in production: output arrives whole."""
-    return GitChangeSet(SubprocessRunner(root, max_output_bytes=None), root)
+    """Build a GitChangeSet on real git, wired as in production."""
+    return GitChangeSet(git_runner(root), root)
 
 
 @pytest.fixture

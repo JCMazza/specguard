@@ -10,11 +10,12 @@ from specguard.infrastructure.git_changes import GitChangeSet
 from specguard.infrastructure.git_cli import git_argv
 from specguard.infrastructure.hidden_changes import FlaggedEntry, flagged_entries
 from tests.conftest import change_set, git
-from tests.fake_runners import FakeCommandRunner
+from tests.fake_runners import fake_git
 
 FLAGS = ["--skip-worktree", "--assume-unchanged"]
 LOCKED = "login.locked.test.py"
-FLAGGED = git_argv("ls-files", "-v", "-z")
+FLAGGED = git_argv("ls-files", "-v", "-s", "-z")
+BLOB = "b" * 40
 SPARSE = git_argv("config", "--type=bool", "core.sparseCheckout")
 
 
@@ -34,11 +35,14 @@ def _commit(root: Path, *names: str) -> None:
 
 def test_parse_ls_files_flags() -> None:
     """'S' and 's' are skip-worktree, other lowercase tags assume-unchanged; the rest unflagged."""
-    listing = "H a.py\0S b.py\0h c.py\0s d.py\0M e.py\0"
-    assert flagged_entries(listing) == [
-        FlaggedEntry(path="b.py", skip_worktree=True),
-        FlaggedEntry(path="c.py", skip_worktree=False),
-        FlaggedEntry(path="d.py", skip_worktree=True),
+    tags = {"a.py": "H", "b.py": "S", "tab\tname": "h", "d": "s", "e.py": "M"}
+    listing = "".join(f"{tag} 100644 {BLOB} 0\t{path}\0" for path, tag in tags.items())
+    gitlink = f"h 160000 {BLOB} 0\tvendor/lib\0"
+    assert flagged_entries(listing + gitlink) == [
+        FlaggedEntry(path="b.py", skip_worktree=True, mode="100644", object_id=BLOB),
+        FlaggedEntry(path="tab\tname", skip_worktree=False, mode="100644", object_id=BLOB),
+        FlaggedEntry(path="d", skip_worktree=True, mode="100644", object_id=BLOB),
+        FlaggedEntry(path="vendor/lib", skip_worktree=False, mode="160000", object_id=BLOB),
     ]
 
 
@@ -94,25 +98,20 @@ def test_sparse_checkout_exempts_only_the_files_it_left_out(git_repo: Path) -> N
 
 def test_files_left_out_by_a_sparse_checkout_start_no_git_process(tmp_path: Path) -> None:
     """Presence is checked in-process: 2,000 excluded files cost one config lookup, not 2,000."""
-    listing = "".join(f"S pkg/module_{number}.py\0" for number in range(2000))
-    runner = FakeCommandRunner(
-        {
-            FLAGGED: CommandResult(exit_code=0, stdout=listing),
-            SPARSE: CommandResult(exit_code=0, stdout="true\n"),
-        }
+    listing = "".join(f"S 100644 {BLOB} 0\tpkg/module_{number}.py\0" for number in range(2000))
+    sparse = CommandResult(exit_code=0, stdout="true\n")
+    runner = fake_git(
+        tmp_path, {FLAGGED: CommandResult(exit_code=0, stdout=listing), SPARSE: sparse}
     )
     assert GitChangeSet(runner, tmp_path).changes_since("HEAD") == ()
     subcommands = [argv[len(git_argv())] for argv, _ in runner.calls]
-    assert subcommands == ["rev-parse", "diff", "ls-files", "ls-files", "config"]
+    assert subcommands == ["rev-parse", "rev-parse", "diff", "ls-files", "ls-files", "config"]
 
 
 def test_a_failed_lookup_is_an_error_not_an_unchanged_file(tmp_path: Path) -> None:
     """If git cannot say whether sparse checkout is on, nothing is silently exempted."""
-    runner = FakeCommandRunner(
-        {
-            FLAGGED: CommandResult(exit_code=0, stdout="S left-out.py\0"),
-            SPARSE: CommandResult(exit_code=128, stderr="fatal: bad boolean config value\n"),
-        }
-    )
+    flagged = CommandResult(exit_code=0, stdout=f"S 100644 {BLOB} 0\tleft-out.py\0")
+    broken = CommandResult(exit_code=128, stderr="fatal: bad boolean config value\n")
+    runner = fake_git(tmp_path, {FLAGGED: flagged, SPARSE: broken})
     with pytest.raises(CommandExecutionError, match="git config failed: fatal: bad boolean"):
         GitChangeSet(runner, tmp_path).changes_since("HEAD")

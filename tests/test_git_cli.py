@@ -7,9 +7,9 @@ import pytest
 from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import CommandResult
 from specguard.infrastructure.git_changes import GitChangeSet
-from specguard.infrastructure.git_cli import GitCli, git_argv
+from specguard.infrastructure.git_cli import GitCli, failure_detail, git_argv
 from tests.conftest import change_set, git
-from tests.fake_runners import FakeCommandRunner
+from tests.fake_runners import FakeCommandRunner, fake_git
 
 PREFIX = ("git", "--no-replace-objects", "-c", "core.fsmonitor=false")
 # The fsmonitor hook protocol: print a token, a NUL, then the changed paths. This one
@@ -36,14 +36,15 @@ def test_git_argv_puts_the_shared_prefix_before_the_subcommand() -> None:
 
 
 def test_every_git_call_carries_the_prefix(tmp_path: Path) -> None:
-    """Ref, diff, listing and per-file hash lookups all go through git_argv."""
-    flagged = CommandResult(exit_code=0, stdout="h a.py\0")
-    runner = FakeCommandRunner({git_argv("ls-files", "-v", "-z"): flagged})
+    """Ref, diff, listing and hash lookups all go through git_argv."""
+    flagged = CommandResult(exit_code=0, stdout=f"h 100644 {'b' * 40} 0\ta.py\0")
+    runner = fake_git(tmp_path, {git_argv("ls-files", "-v", "-s", "-z"): flagged})
     (tmp_path / "a.py").write_text("a = 1\n", encoding="utf-8")
     GitChangeSet(runner, tmp_path).changes_since("HEAD")
     subcommands = [argv[len(PREFIX)] for argv, _ in runner.calls]
     assert all(argv[: len(PREFIX)] == PREFIX for argv, _ in runner.calls)
-    assert subcommands == ["rev-parse", "diff", "ls-files", "ls-files", "hash-object", "rev-parse"]
+    assert subcommands[:2] == ["rev-parse", "rev-parse"]
+    assert subcommands[2:] == ["diff", "ls-files", "ls-files", "hash-object"]
 
 
 def test_git_cli_returns_results_and_raises_only_when_output_is_required() -> None:
@@ -54,6 +55,16 @@ def test_git_cli_returns_results_and_raises_only_when_output_is_required() -> No
     assert cli.output("status") == ""
     with pytest.raises(CommandExecutionError, match="git show failed: fatal: no such thing"):
         cli.output("show", "x")
+
+
+def test_failure_detail_is_one_line() -> None:
+    """Git's multi-line advice is folded into one line; a timeout needs no stderr."""
+    advice = "fatal: detected dubious ownership\nTo add an exception, call:\n\n\tgit config x\n"
+    assert failure_detail(CommandResult(exit_code=128, stderr=advice)) == (
+        "fatal: detected dubious ownership To add an exception, call: git config x"
+    )
+    assert failure_detail(CommandResult(exit_code=124, timed_out=True)) == "timed out"
+    assert failure_detail(CommandResult(exit_code=1)) == ""
 
 
 def test_probe_takes_exit_1_as_no_and_any_other_failure_as_an_error() -> None:

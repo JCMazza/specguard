@@ -31,7 +31,8 @@ class ChangeSetPort(Protocol):
         """Resolve a ref such as HEAD or a branch name to a full commit id.
 
         Raises:
-            CommandExecutionError: ref does not name a commit (e.g. no commits yet).
+            CommandExecutionError: ref does not name a commit, or the repository cannot
+                be read; the message says which, and what to do about it.
         """
 
     @abstractmethod
@@ -45,7 +46,8 @@ class ChangeSetPort(Protocol):
         path ending in '/', because the VCS does not list the files inside it.
 
         Raises:
-            CommandExecutionError: base_ref does not resolve or the VCS call fails.
+            CommandExecutionError: base_ref does not resolve, a VCS call fails, or the
+                VCS is set up to inspect a directory tree other than the project's.
         """
 
 

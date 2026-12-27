@@ -1,10 +1,20 @@
-"""Changes `git diff` cannot see: files flagged skip-worktree or assume-unchanged."""
+"""Changes `git diff` cannot see: entries flagged skip-worktree or assume-unchanged."""
 
+import stat
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from specguard.domain.results import FileChange
 from specguard.infrastructure.git_cli import GitCli
+from specguard.infrastructure.git_objects import (
+    files_matching,
+    lstat_mode,
+    same_commit,
+    same_target,
+)
+
+SYMLINK, GITLINK = "120000", "160000"
 
 
 @dataclass(frozen=True)
@@ -15,66 +25,81 @@ class FlaggedEntry:
         path: Project-relative path.
         skip_worktree: True for the flag a sparse checkout puts on the files it leaves
             out; False when the entry is only marked assume-unchanged.
+        mode: What git tracks at the path: 120000 is a symbolic link, 160000 a submodule
+            and anything else a file.
+        object_id: The blob the index holds for a file or link; a submodule's commit.
     """
 
     path: str
     skip_worktree: bool
+    mode: str
+    object_id: str
+
+
+def _entry(record: str) -> FlaggedEntry:
+    """Build an entry from one "tag mode object stage<TAB>path" record."""
+    details, _, path = record.partition("\t")
+    tag, mode, object_id, _stage = details.split(" ")
+    return FlaggedEntry(path=path, skip_worktree=tag in "Ss", mode=mode, object_id=object_id)
 
 
 def flagged_entries(listing: str) -> list[FlaggedEntry]:
-    """Parse `git ls-files -v -z`: 'S' or 's' is skip-worktree, any lowercase tag flagged."""
+    """Parse `git ls-files -v -s -z`: 'S' or 's' is skip-worktree, any lowercase tag flagged."""
     records = filter(None, listing.split("\0"))
-    return [
-        FlaggedEntry(path=record[2:], skip_worktree=record[0] in "Ss")
-        for record in records
-        if record[0] == "S" or record[0].islower()
-    ]
+    return [_entry(record) for record in records if record[0] == "S" or record[0].islower()]
+
+
+# What may stand on disk for an entry besides a regular file, and how it is compared.
+# Any other pairing, such as a directory or a link where a file is tracked, is a change.
+_COMPARISONS: dict[tuple[int, str], Callable[[GitCli, Path, str], bool]] = {
+    (stat.S_IFLNK, SYMLINK): same_target,
+    (stat.S_IFDIR, GITLINK): same_commit,
+}
 
 
 class HiddenChanges:
-    """Finds flagged files that were edited, replaced or deleted behind git's back."""
+    """Finds flagged entries that were edited, replaced or deleted behind git's back."""
 
     def __init__(self, git: GitCli, root: Path) -> None:
         """Create the finder.
 
         Args:
             git: Runs git in the project root.
-            root: Project root, where flagged files are looked for without starting git.
+            root: Project root, where flagged paths are looked at without starting git.
         """
         self._git = git
         self._root = root
 
-    def find(self, base_ref: str, known: set[str]) -> list[FileChange]:
-        """Return flagged files, other than the `known` changes, that differ from base_ref.
+    def find(self, known: set[str]) -> list[FileChange]:
+        """Return flagged entries, other than the `known` changes, that differ on disk.
 
         An agent could flag a locked test and then edit or delete it invisibly. Git's
-        own diff already lists every flagged file whose index entry differs from
-        base_ref, so the others are in the base commit and a missing one was deleted.
+        own diff already lists every flagged entry that differs from the base commit in
+        the index, so the others equal the base and are compared with what is on disk.
         Nearly all flagged files are the ones a sparse checkout leaves out, so presence
-        is checked in-process and git runs only for flagged files that exist.
+        is checked in-process: git runs once per batch of files that exist, and once
+        per link or submodule.
         """
-        flagged = flagged_entries(self._git.output("ls-files", "-v", "-z"))
-        entries = [entry for entry in flagged if entry.path not in known]
-        missing = [entry for entry in entries if not self._on_disk(entry.path)]
-        gone = {entry.path for entry in missing}
-        present = [entry.path for entry in entries if entry.path not in gone]
-        changed = [path for path in present if self._edited(base_ref, path)]
-        changed += [entry.path for entry in self._unexplained(missing)]
-        return [FileChange(path=path) for path in changed]
+        listing = self._git.output("ls-files", "-v", "-s", "-z")
+        entries = [entry for entry in flagged_entries(listing) if entry.path not in known]
+        on_disk = [(entry, lstat_mode(self._root / entry.path)) for entry in entries]
+        missing = [entry for entry, mode in on_disk if mode is None]
+        present = [(entry, mode) for entry, mode in on_disk if mode is not None]
+        changed = self._edited(present) + self._unexplained(missing)
+        return [FileChange(path=entry.path) for entry in changed]
 
-    def _on_disk(self, path: str) -> bool:
-        """Return True if anything, even a dangling symlink, exists at path."""
-        return (self._root / path).exists(follow_symlinks=False)
+    def _edited(self, present: list[tuple[FlaggedEntry, int]]) -> list[FlaggedEntry]:
+        """Return the entries whose file, link or submodule is not what the index holds."""
+        # A file is compared whatever the entry's mode: where links are not supported,
+        # git checks a link out as a file that holds its target, which is the link's blob.
+        files = {entry.path: entry.object_id for entry, mode in present if stat.S_ISREG(mode)}
+        intact = files_matching(self._git, files)
+        return [e for e, mode in present if e.path not in intact and self._replaced(e, mode)]
 
-    def _edited(self, base_ref: str, path: str) -> bool:
-        """Return True unless the file on disk hashes to the blob base_ref has for it."""
-        current = self._git.run("hash-object", "--", path)
-        if not current.ok:
-            # A directory or an unreadable file in the tracked file's place cannot be
-            # shown to be unchanged, so it counts as a change.
-            return True
-        blob = self._git.probe("rev-parse", "--verify", "--quiet", f"{base_ref}:./{path}")
-        return current.stdout.strip() != blob
+    def _replaced(self, entry: FlaggedEntry, mode: int) -> bool:
+        """Return True unless a link or submodule on disk is the one the index holds."""
+        same = _COMPARISONS.get((stat.S_IFMT(mode), entry.mode))
+        return same is None or not same(self._git, self._root / entry.path, entry.object_id)
 
     def _unexplained(self, missing: list[FlaggedEntry]) -> list[FlaggedEntry]:
         """Drop the missing files that a sparse checkout, not a deletion, accounts for."""
