@@ -7,7 +7,7 @@ import pytest
 
 from specguard.adapters.wiring import build_services
 from specguard.infrastructure.state_location import project_key
-from tests.cli_helpers import init_committed_spec, run_cli
+from tests.cli_helpers import INTENT, init_committed_spec, run_cli
 from tests.conftest import git
 
 PLANTED = "specs/planted.spec.yaml"
@@ -91,7 +91,7 @@ def test_a_corrupt_state_record_is_a_clean_cli_error(git_repo: Path, user_state_
     record = user_state_dir / "projects" / f"{project_key(git_repo.resolve())}.json"
     record.write_text("<<<<<<< not a record\n", encoding="utf-8")
     spec = "specs/calc.spec.yaml"
-    for command in (("show",), ("check",), ("use", spec), ("init", "two", "-t", "a.py")):
+    for command in (("show",), ("check",), ("use", spec), ("init", "two", "-t", "a.py", *INTENT)):
         code, out = run_cli(git_repo, *command)
         message = " ".join(out.split())  # a long temp path makes the terminal wrap the line
         assert (code, "Delete it" in message, "Traceback" in message) == (2, True, False)
@@ -107,7 +107,7 @@ def test_a_failed_init_leaves_no_spec_and_can_be_repeated(
     """When state cannot be written, init removes its spec file instead of stranding it."""
     user_state_dir.rmdir()
     user_state_dir.write_text("a file where the directory should be", encoding="utf-8")
-    command = ("init", "calc", "-t", "calc.py")
+    command = ("init", "calc", "-t", "calc.py", *INTENT)
     code, out = run_cli(git_repo, *command)
     assert (code, "Cannot write specguard state" in " ".join(out.split())) == (2, True)
     assert not (git_repo / "specs" / "calc.spec.yaml").exists()

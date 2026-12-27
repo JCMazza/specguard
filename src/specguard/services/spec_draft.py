@@ -8,42 +8,43 @@ from pydantic import ValidationError
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import AtomicSpec, Invariant
 
-DEFAULT_INTENT = "Describe the single observable behaviour this change delivers."
 
-
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class SpecDraft:
     """Unvalidated request to create a spec.
+
+    Keyword-only: several fields are plain strings, and a positional call could swap
+    two of them without any type error.
 
     Attributes:
         spec_id: Slug id; also names the file.
         touches: Files the implementation must modify.
+        intent: The behaviour to deliver, e.g. the failure invariant chosen in triage.
+            Required: a contract that states no behaviour proves nothing.
         check_cmd: Command for the starter invariant.
         title: Human title (defaults to the id).
-        intent: The behaviour to deliver, e.g. the failure invariant chosen in triage
-            (defaults to a placeholder the author should replace).
         base: Ref whose commit becomes base_ref (resolved by SpecService).
     """
 
     spec_id: str
     touches: Sequence[str]
+    intent: str
     check_cmd: str = "pytest -q"
     title: str | None = None
-    intent: str | None = None
     base: str = "HEAD"
 
     def to_spec(self) -> AtomicSpec:
         """Validate the draft into an AtomicSpec with one starter invariant.
 
         Raises:
-            SpecValidationError: Names the first invalid field.
+            SpecValidationError: Names the first invalid field, a blank intent included.
         """
         try:
             check = Invariant(id="checks-pass", description="Checks pass.", command=self.check_cmd)
             return AtomicSpec(
                 id=self.spec_id,
                 title=self.title or self.spec_id,
-                intent=self.intent or DEFAULT_INTENT,
+                intent=self.intent.strip(),
                 touches=tuple(self.touches),
                 invariants=(check,),
             )

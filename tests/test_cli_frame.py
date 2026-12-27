@@ -3,11 +3,16 @@
 import json
 from pathlib import Path
 
+import pytest
+from fastmcp.exceptions import ToolError
+
 from specguard.adapters.cli_support import EXIT_ERROR
 from specguard.adapters.frame_formatter import triage_prompt
+from specguard.adapters.wiring import ROOT_ENV
 from specguard.domain.framing import TaskFrame
 from tests.cli_helpers import run_cli
 from tests.conftest import git
+from tests.test_mcp_server import _call  # pyright: ignore[reportPrivateUsage]
 
 IDEA = "user interrupts voice stream during cart update"
 
@@ -57,11 +62,30 @@ def test_frame_rejects_blank_ideas_and_bad_limits(git_repo: Path) -> None:
 
 
 def test_init_intent_locks_the_triage_answer(git_repo: Path) -> None:
-    """The --intent option writes the chosen invariant instead of the placeholder."""
+    """The --intent option writes the chosen invariant into the contract."""
     args = ("init", "cart-race", "-t", "cart.py", "--intent", "Last write wins; no lost items.")
     assert run_cli(git_repo, *args)[0] == 0
     spec = (git_repo / "specs/cart-race.spec.yaml").read_text(encoding="utf-8")
     assert 'intent: "Last write wins; no lost items."' in spec
+
+
+def test_a_multi_line_intent_reaches_the_file_as_separate_lines(git_repo: Path) -> None:
+    """A pasted paragraph stays readable: no escaped line breaks, one file line per line."""
+    intent = "Last write wins.\nNo item is lost: not even a 'quoted' one."
+    assert run_cli(git_repo, "init", "cart-race", "-t", "cart.py", "--intent", intent)[0] == 0
+    spec = (git_repo / "specs/cart-race.spec.yaml").read_text(encoding="utf-8")
+    assert "intent: |-\n  Last write wins.\n  No item is lost: not even a 'quoted' one.\n" in spec
+    assert "\\n" not in spec
+
+
+def test_an_agent_cannot_propose_a_spec_without_an_intent(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The MCP tool has no default intent either, so a proposal always states a behaviour."""
+    monkeypatch.setenv(ROOT_ENV, str(git_repo))
+    with pytest.raises(ToolError, match="intent"):
+        _call("init_spec", {"spec_id": "cart-race", "touches": ["cart.py"]})
+    assert not (git_repo / "specs").exists()
 
 
 def test_triage_prompt_letters_every_option(git_repo: Path) -> None:

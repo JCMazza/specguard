@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from specguard.domain.models import AtomicSpec, Invariant, LoadedSpec, Mode
 from specguard.domain.results import FileChange, VerificationContext
+from specguard.services.spec_draft import SpecDraft
 
 SPEC_PATH = "specs/demo.spec.yaml"
 FINGERPRINT = "demo-fingerprint"
@@ -21,6 +22,21 @@ def make_spec(
         intent="Do one thing.",
         touches=tuple(touches),
         invariants=tuple(invariants),
+    )
+
+
+def make_draft(
+    spec_id: str = "x",
+    touches: Sequence[str] = ("a.py",),
+    check_cmd: str = "pytest -q",
+    *,
+    title: str | None = None,
+    intent: str = "Do one thing.",
+    base: str = "HEAD",
+) -> SpecDraft:
+    """Build a valid draft for spec 'x' touching a.py; every field can be overridden."""
+    return SpecDraft(
+        spec_id=spec_id, touches=touches, intent=intent, check_cmd=check_cmd, title=title, base=base
     )
 
 

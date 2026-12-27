@@ -10,11 +10,17 @@ from specguard.adapters.wiring import ROOT_ENV
 from specguard.domain.models import Mode
 from specguard.domain.results import RuleStatus
 from specguard.rules.spec_integrity_rule import SpecIntegrityRule
-from specguard.services.spec_draft import SpecDraft
-from tests.builders import make_ctx
-from tests.cli_helpers import RUNNER, WIDE, run_cli
+from tests.builders import make_ctx, make_draft
+from tests.cli_helpers import INTENT, RUNNER, WIDE, run_cli
 from tests.conftest import disk_spec_service
 from tests.test_mcp_server import _call  # pyright: ignore[reportPrivateUsage]
+
+PROPOSAL: dict[str, object] = {
+    "spec_id": "race-cart-update",
+    "touches": ["cart.py"],
+    "intent": "The last write wins.",
+    "check_cmd": "git --version",
+}
 
 
 @pytest.mark.parametrize(
@@ -34,7 +40,7 @@ def test_spec_integrity_gate(approved: bool, mode: Mode, status: RuleStatus) -> 
 def test_approval_pins_exact_text_and_survives_restarts(tmp_path: Path) -> None:
     """Approval is persisted, and any later edit to the spec invalidates it."""
     service, _ = disk_spec_service(tmp_path)
-    proposed = service.init_spec(SpecDraft("x", ("a.py",)), approve=False)
+    proposed = service.init_spec(make_draft(), approve=False)
     assert not service.is_approved(proposed)
     service.approve(proposed)
     fresh, _ = disk_spec_service(tmp_path)
@@ -47,16 +53,16 @@ def test_approval_pins_exact_text_and_survives_restarts(tmp_path: Path) -> None:
 def test_approving_one_spec_keeps_the_others_approved(tmp_path: Path) -> None:
     """Each spec has its own approval, so switching back needs no second review."""
     service, _ = disk_spec_service(tmp_path)
-    first = service.init_spec(SpecDraft("first", ("a.py",)), approve=True)
-    service.init_spec(SpecDraft("second", ("b.py",)), approve=True)
+    first = service.init_spec(make_draft("first"), approve=True)
+    service.init_spec(make_draft("second", ("b.py",)), approve=True)
     assert service.is_approved(service.activate(first.path, approve=False))
-    proposed = service.init_spec(SpecDraft("third", ("c.py",)), approve=False)
+    proposed = service.init_spec(make_draft("third", ("c.py",)), approve=False)
     assert (service.is_approved(proposed), service.is_approved(first)) == (False, True)
 
 
 def test_cli_approve_shows_the_spec_and_asks(git_repo: Path) -> None:
     """`approve` prints the contract, refuses on 'n' (exit 1) and approves on 'y'."""
-    run_cli(git_repo, "init", "x", "-t", "a.py")
+    run_cli(git_repo, "init", "x", "-t", "a.py", *INTENT)
     spec_file = git_repo / "specs/x.spec.yaml"
     spec_file.write_text(spec_file.read_text("utf-8") + "# agent edit\n", encoding="utf-8")
     assert "NOT APPROVED" in run_cli(git_repo, "show")[1]
@@ -83,12 +89,7 @@ def test_agent_proposal_needs_human_approval_end_to_end(
         _call("frame_task", {"rough_idea": "race in cart update"})["agent_instruction"]
     )
     assert instruction.endswith("run `specguard approve` before you implement.")
-    proposal: dict[str, object] = {
-        "spec_id": "race-cart-update",
-        "touches": ["cart.py"],
-        "check_cmd": "git --version",
-    }
-    assert _call("init_spec", proposal)["title"] == "race-cart-update"
+    assert _call("init_spec", PROPOSAL)["title"] == "race-cart-update"
     report = _call("verify_implementation")
     statuses = _statuses(report)
     assert (report["passed"], statuses["spec-integrity"], statuses["invariants"]) == (

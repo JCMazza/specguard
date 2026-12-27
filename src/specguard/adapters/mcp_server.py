@@ -37,9 +37,9 @@ def frame_task(rough_idea: str) -> TaskFrame:
 def init_spec(
     spec_id: str,
     touches: list[str],
+    intent: str,
     check_cmd: str = "pytest -q",
     title: str | None = None,
-    intent: str | None = None,
     base: str = "HEAD",
 ) -> AtomicSpec:
     """Propose a spec from triage answers: activated but NOT approved.
@@ -47,7 +47,9 @@ def init_spec(
     Its invariant commands will not run, and verification fails, until a human reviews it
     and runs `specguard approve`. Agents can propose contracts, never ratify them.
     """
-    draft = SpecDraft(spec_id, touches, check_cmd, title=title, intent=intent, base=base)
+    draft = SpecDraft(
+        spec_id=spec_id, touches=touches, intent=intent, check_cmd=check_cmd, title=title, base=base
+    )
     return build_services(project_root()).spec.init_spec(draft, approve=False).spec
 
 

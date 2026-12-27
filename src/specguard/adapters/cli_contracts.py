@@ -15,13 +15,15 @@ def init(
     ctx: typer.Context,
     spec_id: Annotated[str, typer.Argument(help="Slug id, e.g. login-rate-limit.")],
     touch: Annotated[list[str], typer.Option("--touch", "-t", help="File the change must modify.")],
+    intent: Annotated[str, typer.Option(help="The one behaviour this change must deliver.")],
     title: Annotated[str | None, typer.Option(help="Human title (defaults to the id).")] = None,
-    intent: Annotated[str | None, typer.Option(help="Behaviour or invariant to deliver.")] = None,
     check_cmd: Annotated[str, typer.Option(help="Invariant command.")] = "pytest -q",
     base: Annotated[str, typer.Option(help="Ref whose commit is the diff base.")] = "HEAD",
 ) -> None:
     """Create an atomic spec (<= 50 lines) pinned to a base commit; activate and approve it."""
-    draft = SpecDraft(spec_id, touch, check_cmd, title=title, intent=intent, base=base)
+    draft = SpecDraft(
+        spec_id=spec_id, touches=touch, intent=intent, check_cmd=check_cmd, title=title, base=base
+    )
     loaded = services_for(ctx).spec.init_spec(draft, approve=True)
     formatters.render_spec(Console(), loaded, approved=True)
 

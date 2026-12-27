@@ -12,7 +12,7 @@ from specguard.domain.exceptions import StateError
 from specguard.domain.models import ApprovalRecord
 from specguard.infrastructure.state_location import STATE_DIR_ENV, state_home
 from specguard.infrastructure.user_state import UserStateStore
-from tests.cli_helpers import run_cli
+from tests.cli_helpers import INTENT, run_cli
 from tests.test_state_isolation import PLANTED, PLANTED_TEXT
 
 SHIPPED = ".sgstate"
@@ -23,7 +23,7 @@ COMMANDS = [
     ("show",),
     ("approve", "--yes"),
     ("use", PLANTED),
-    ("init", "other", "-t", "a.py"),
+    ("init", "other", "-t", "a.py", *INTENT),
     ("assumptions", "--add", "a guess"),
     ("frame", "an idea"),
 ]

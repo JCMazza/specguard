@@ -5,13 +5,13 @@ from pathlib import Path
 
 from specguard.adapters.cli import app
 from specguard.adapters.cli_support import EXIT_FAILED
-from tests.cli_helpers import DONE, RUNNER, WIDE, init_committed_spec, run_cli
+from tests.cli_helpers import DONE, INTENT, RUNNER, WIDE, init_committed_spec, run_cli
 from tests.conftest import git
 
 
 def test_init_renders_spec(git_repo: Path) -> None:
     """The init command writes the spec file and renders every declared file."""
-    code, out = run_cli(git_repo, "init", "calc", "-t", "calc.py", "-t", "util.py")
+    code, out = run_cli(git_repo, "init", "calc", "-t", "calc.py", "-t", "util.py", *INTENT)
     assert code == 0
     assert "spec: calc" in out
     assert "util.py" in out
@@ -75,7 +75,7 @@ def test_assumptions_all_lists_every_spec(git_repo: Path) -> None:
     """--all shows assumptions logged against earlier specs too."""
     init_committed_spec(git_repo)
     run_cli(git_repo, "assumptions", "--add", "from calc")
-    run_cli(git_repo, "init", "other", "-t", "other.py")
+    run_cli(git_repo, "init", "other", "-t", "other.py", *INTENT)
     assert "from calc" not in run_cli(git_repo, "assumptions")[1]
     assert "from calc" in run_cli(git_repo, "assumptions", "--all")[1]
 

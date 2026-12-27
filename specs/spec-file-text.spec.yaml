@@ -1,0 +1,37 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "spec-file-text"
+title: "init requires an intent and writes a spec file a person can read"
+intent: "specguard init refuses to create a spec without an intent: no placeholder text is ever written, --intent is required on the CLI and over MCP, and a blank intent is rejected. SpecDraft takes keyword arguments only, so two strings can never be swapped silently. A multi-line intent is written as a YAML block scalar, one real line per line, so the file is reviewable and the 50-line limit counts those lines; it parses back to the same text. A spec without invariants renders as an empty list and loads back."
+touches:
+  - "src/specguard/services/spec_template.py"
+  - "src/specguard/services/spec_draft.py"
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/adapters/mcp_server.py"
+  - "tests/builders.py"
+  - "tests/cli_helpers.py"
+  - "tests/test_spec_template.py"
+  - "tests/test_spec_roundtrip.py"
+  - "tests/test_spec_service.py"
+  - "tests/test_approval.py"
+  - "tests/test_recreated_spec.py"
+  - "tests/test_cli.py"
+  - "tests/test_cli_errors.py"
+  - "tests/test_state_isolation.py"
+  - "tests/test_state_placement.py"
+  - "tests/test_cli_frame.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "7f9fa548ead85460d79f0e1ca195a70b37ca5f05"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
