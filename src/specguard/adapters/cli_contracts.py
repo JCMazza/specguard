@@ -9,6 +9,8 @@ from specguard.adapters import formatters
 from specguard.adapters.cli_support import EXIT_FAILED, guarded, services_for
 from specguard.services.spec_draft import SpecDraft
 
+_CHECK_CMD_HELP = 'One command, run without a shell: no &&, |, > or NAME=value (use sh -c "...").'
+
 
 @guarded
 def init(
@@ -17,7 +19,7 @@ def init(
     touch: Annotated[list[str], typer.Option("--touch", "-t", help="File the change must modify.")],
     title: Annotated[str | None, typer.Option(help="Human title (defaults to the id).")] = None,
     intent: Annotated[str | None, typer.Option(help="Behaviour or invariant to deliver.")] = None,
-    check_cmd: Annotated[str, typer.Option(help="Invariant command.")] = "pytest -q",
+    check_cmd: Annotated[str, typer.Option(help=_CHECK_CMD_HELP)] = "pytest -q",
     base: Annotated[str, typer.Option(help="Ref whose commit is the diff base.")] = "HEAD",
 ) -> None:
     """Create an atomic spec (<= 50 lines) pinned to a base commit; activate and approve it."""

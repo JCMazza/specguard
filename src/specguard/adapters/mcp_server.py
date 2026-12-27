@@ -46,6 +46,9 @@ def init_spec(
 
     Its invariant commands will not run, and verification fails, until a human reviews it
     and runs `specguard approve`. Agents can propose contracts, never ratify them.
+
+    check_cmd is one command, run without a shell: `&&`, `|`, redirections and a leading
+    `NAME=value` are rejected unless wrapped as `sh -c "..."` or `env NAME=value ...`.
     """
     draft = SpecDraft(spec_id, touches, check_cmd, title=title, intent=intent, base=base)
     return build_services(project_root()).spec.init_spec(draft, approve=False).spec

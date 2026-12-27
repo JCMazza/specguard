@@ -5,6 +5,12 @@ import shlex
 from pydantic import Field, field_validator
 
 from specguard.domain.base import FrozenModel
+from specguard.domain.shell_syntax import find_shell_syntax
+
+_NO_SHELL = (
+    'commands run without a shell; use `sh -c "..."` or `env NAME=value ...`'
+    " (quote the word to pass it literally)"
+)
 
 
 def split_command(command: str) -> list[str]:
@@ -26,22 +32,39 @@ def split_command(command: str) -> list[str]:
 class Invariant(FrozenModel):
     """A behavioural guarantee proven by running a deterministic command.
 
+    The fields are strict strings: a human approves the text of a spec, so nothing else
+    (bytes, for one) is converted into it.
+
     Attributes:
-        id: Short identifier shown in reports.
+        id: Short single-line identifier shown in reports.
         description: Human-readable statement of the guarantee.
-        command: Command line split by `split_command`; executed without a shell.
+        command: One single-line command, split by `split_command` and executed without a
+            shell. Operators, redirections and a leading `NAME=value` are rejected unless quoted.
     """
 
-    id: str = Field(min_length=1)
-    description: str = Field(min_length=1)
-    command: str = Field(min_length=1)
+    id: str = Field(min_length=1, strict=True)
+    description: str = Field(min_length=1, strict=True)
+    command: str = Field(min_length=1, strict=True)
+
+    @field_validator("id", "command")
+    @classmethod
+    def _is_single_line(cls, value: str) -> str:
+        """Reject line breaks, which let one value pose as several lines of the contract."""
+        if value.splitlines() != [value]:
+            msg = "must be a single line; remove the line breaks"
+            raise ValueError(msg)
+        return value
 
     @field_validator("command")
     @classmethod
-    def _command_is_parsable(cls, value: str) -> str:
-        """Reject commands that are blank or have unbalanced quotes."""
+    def _command_is_runnable(cls, value: str) -> str:
+        """Reject commands that are blank, have unbalanced quotes or need a shell."""
         if not split_command(value):
             msg = "invariant command must contain at least one token"
+            raise ValueError(msg)
+        word = find_shell_syntax(value)
+        if word is not None:
+            msg = f"{word!r} is shell syntax: {_NO_SHELL}"
             raise ValueError(msg)
         return value
 
