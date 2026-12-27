@@ -2,6 +2,8 @@
 
 import time
 
+import pytest
+
 from specguard.domain.conventions import is_code, is_contract, is_state
 from specguard.domain.framing import CandidateFile
 from specguard.services.ranking import (
@@ -80,3 +82,9 @@ def test_code_and_exclusion_filters() -> None:
     assert (is_code("a/b.TS"), is_code("README.md")) == (True, False)
     assert is_contract("specs/cart.spec.yaml") and is_state(".specguard/assumptions.jsonl")
     assert not (is_contract("src/spec_service.py") or is_state("src/.specguard.py"))
+
+
+@pytest.mark.parametrize("name", ["LOGIN.SPEC.YAML", "specs/Cart.Spec.Yml", "t.spec.TOML"])
+def test_a_contract_is_recognised_in_any_letter_case(name: str) -> None:
+    """The loader accepts these suffixes in any case, so on every OS the file is a contract."""
+    assert is_contract(name)

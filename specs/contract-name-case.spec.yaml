@@ -1,0 +1,23 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "contract-name-case"
+title: "Spec file names are recognised in any letter case on every OS"
+intent: "is_contract recognises a spec file whatever the letter case of its name (LOGIN.SPEC.YAML as well as login.spec.yaml) on Linux and macOS as it already did on Windows, matching the spec loader, which accepts those suffixes in any case, so the same tree is classified the same way on every OS."
+touches:
+  - "src/specguard/domain/conventions.py"
+  - "tests/test_ranking.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "d28fd6d22b38c670ac34bb2335aaa8e14934b994"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

@@ -4,7 +4,7 @@ Pure string handling (posixpath), so the domain stays free of filesystem access.
 """
 
 import posixpath
-from fnmatch import fnmatch
+from fnmatch import fnmatchcase
 
 # Spec ids and frame slugs: lowercase words joined by '-' or '_', safe as file names.
 SLUG_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"
@@ -23,9 +23,13 @@ def is_code(path: str) -> bool:
 
 
 def is_contract(path: str) -> bool:
-    """Return True for spec contract files (x.spec.yaml / .yml / .toml)."""
-    name = posixpath.basename(path)
-    return any(fnmatch(name, pattern) for pattern in CONTRACT_PATTERNS)
+    """Return True for spec contract files (x.spec.yaml / .yml / .toml), in any letter case.
+
+    The spec loader accepts these suffixes in any case. fnmatch would fold case on
+    Windows only, so the name is lowered here and compared exactly on every OS.
+    """
+    name = posixpath.basename(path).lower()
+    return any(fnmatchcase(name, pattern) for pattern in CONTRACT_PATTERNS)
 
 
 def is_state(path: str) -> bool:
