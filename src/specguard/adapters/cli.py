@@ -11,48 +11,70 @@ import typer
 from rich.console import Console
 
 from specguard.adapters import cli_contracts, formatters
-from specguard.adapters.cli_options import RootOpt, VerboseOpt
+from specguard.adapters.cli_options import (
+    HELP_NAMES,
+    RootOpt,
+    SwitchHelpCommand,
+    SwitchHelpGroup,
+    VerboseOpt,
+    VersionOpt,
+    switch,
+)
 from specguard.adapters.cli_support import EXIT_FAILED, CliOptions, services_for
 from specguard.adapters.error_boundary import guarded
 from specguard.adapters.frame_formatter import render_frame
 from specguard.adapters.logging_setup import configure_logging
 from specguard.domain.models import Mode
 
+MODE_HELP = (
+    "In authoring mode locked tests may be edited and an unapproved spec only warns; "
+    "in implementation mode both fail."
+)
+
 app = typer.Typer(
     name="specguard",
     help="Spec-Driven Development referee: atomic specs and anti-slop verification gates.",
     no_args_is_help=True,
     add_completion=False,
+    cls=SwitchHelpGroup,
+    context_settings=HELP_NAMES,
 )
+# Every command is registered through this, so that each lists its own --help as a switch.
+command = app.command(cls=SwitchHelpCommand)
 
 
 @app.callback()
-def main(ctx: typer.Context, root: RootOpt = None, verbose: VerboseOpt = False) -> None:
+def main(
+    ctx: typer.Context,
+    root: RootOpt = None,
+    verbose: VerboseOpt = False,
+    version: VersionOpt = False,
+) -> None:
     """Referee coding agents against atomic spec contracts."""
     configure_logging(logging.DEBUG if verbose else logging.WARNING, rich=True)
     ctx.obj = CliOptions(root=root)
 
 
-@app.command()
+@command
 @guarded
 def frame(
     ctx: typer.Context,
     idea: Annotated[str, typer.Argument(help="Rough one-line task idea, in quotes.")],
     top: Annotated[int, typer.Option(min=1, max=20, help="Candidate files to show.")] = 5,
-    as_json: Annotated[bool, typer.Option("--json", help="Emit the TaskFrame as JSON.")] = False,
+    as_json: Annotated[bool, switch("--json", help="Emit the TaskFrame as JSON.")] = False,
 ) -> None:
     """Ground a rough idea in the codebase and print a 3-question triage to answer."""
     task_frame = services_for(ctx).framing.frame(idea, top)
     render_frame(Console(), task_frame, as_json=as_json)
 
 
-@app.command()
+@command
 @guarded
 def check(
     ctx: typer.Context,
-    mode: Annotated[Mode, typer.Option("--mode", "-m")] = Mode.IMPLEMENTATION,
-    as_json: Annotated[bool, typer.Option("--json", help="Emit the report as JSON.")] = False,
-    strict: Annotated[bool, typer.Option("--strict", help="Exit 1 on a warning too.")] = False,
+    mode: Annotated[Mode, typer.Option("--mode", "-m", help=MODE_HELP)] = Mode.IMPLEMENTATION,
+    as_json: Annotated[bool, switch("--json", help="Emit the report as JSON.")] = False,
+    strict: Annotated[bool, switch("--strict", help="Exit 1 on a warning too.")] = False,
 ) -> None:
     """Run every verification gate. Exit 1 when a gate fails, 2 on usage errors."""
     report = services_for(ctx).verifier.verify(mode)
@@ -61,12 +83,12 @@ def check(
         raise typer.Exit(EXIT_FAILED)
 
 
-@app.command()
+@command
 @guarded
 def assumptions(
     ctx: typer.Context,
     add: Annotated[str | None, typer.Option("--add", "-a", help="Log a new assumption.")] = None,
-    every: Annotated[bool, typer.Option("--all", help="List every spec's assumptions.")] = False,
+    every: Annotated[bool, switch("--all", help="List every spec's assumptions.")] = False,
 ) -> None:
     """List assumptions for the active spec (or --all), optionally logging one with --add."""
     service = services_for(ctx).assumptions
@@ -77,11 +99,11 @@ def assumptions(
 
 
 # Spec lifecycle commands live in cli_contracts to keep this module small.
-for _command in (
+for _lifecycle in (
     cli_contracts.init,
     cli_contracts.use,
     cli_contracts.show,
     cli_contracts.approve,
     cli_contracts.done,
 ):
-    app.command()(_command)
+    command(_lifecycle)

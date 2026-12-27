@@ -1,0 +1,26 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "cli-help-version"
+title: "specguard --version, -h, and help that lists a switch as a switch"
+intent: "specguard --version prints 'specguard <installed version>' and exits 0 before any command or project root is looked at. -h is accepted wherever --help is, by the program and by every command. Every option and argument has help text: --mode says what authoring relaxes, --touch that it repeats, SPEC_PATH what it names. No on/off option, --help included, is declared with a value placeholder: Typer 0.29 and later print '<bool>' beside such options, as if '--yes true' were valid."
+touches:
+  - "src/specguard/adapters/cli.py"
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/adapters/cli_options.py"
+  - "tests/test_cli_help.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "216c37d0f535b50bce93db75b99695b96ced390c"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

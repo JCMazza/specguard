@@ -8,6 +8,7 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
+from specguard.adapters.cli_options import switch
 from specguard.adapters.cli_support import (
     EXIT_DECLINED,
     confirmed,
@@ -21,18 +22,20 @@ from specguard.adapters.spec_panel import IN_PROGRESS, render_review
 from specguard.services.spec_draft import SpecDraft
 
 ALLOW_DIRTY_HELP = "Start although files have uncommitted changes; they count as this spec's work."
+TOUCH_HELP = "File the change must modify; repeat the option for each file."
+SPEC_PATH_HELP = "Spec file to activate, as a path inside the project."
 
 
 @guarded
 def init(
     ctx: typer.Context,
     spec_id: Annotated[str, typer.Argument(help="Slug id, e.g. login-rate-limit.")],
-    touch: Annotated[list[str], typer.Option("--touch", "-t", help="File the change must modify.")],
+    touch: Annotated[list[str], typer.Option("--touch", "-t", help=TOUCH_HELP)],
     intent: Annotated[str, typer.Option(help="The one behaviour this change must deliver.")],
     title: Annotated[str | None, typer.Option(help="Human title (defaults to the id).")] = None,
     check_cmd: Annotated[str, typer.Option(help="Invariant command.")] = "pytest -q",
     base: Annotated[str, typer.Option(help="Ref whose commit is the diff base.")] = "HEAD",
-    allow_dirty: Annotated[bool, typer.Option("--allow-dirty", help=ALLOW_DIRTY_HELP)] = False,
+    allow_dirty: Annotated[bool, switch("--allow-dirty", help=ALLOW_DIRTY_HELP)] = False,
 ) -> None:
     """Create an atomic spec (<= 50 lines) pinned to a base commit and activate it, unapproved."""
     draft = SpecDraft(
@@ -45,7 +48,7 @@ def init(
 
 
 @guarded
-def use(ctx: typer.Context, spec_path: Annotated[str, typer.Argument()]) -> None:
+def use(ctx: typer.Context, spec_path: Annotated[str, typer.Argument(help=SPEC_PATH_HELP)]) -> None:
     """Activate an existing .spec.yaml / .spec.toml file. Approving it is `specguard approve`."""
     services, present = services_for(ctx), person_at_terminal()
     loaded = services.spec.activate(spec_path, keep_approval=present)
@@ -67,7 +70,7 @@ def show(ctx: typer.Context) -> None:
 @guarded
 def approve(
     ctx: typer.Context,
-    yes: Annotated[bool, typer.Option("--yes", "-y", help="Skip the confirmation.")] = False,
+    yes: Annotated[bool, switch("--yes", "-y", help="Skip the confirmation.")] = False,
 ) -> None:
     """Show the whole active contract, then record your approval of that exact text."""
     services, present = services_for(ctx), person_at_terminal()
