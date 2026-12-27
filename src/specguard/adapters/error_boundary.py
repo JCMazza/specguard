@@ -5,10 +5,10 @@ import logging
 from collections.abc import Callable
 
 import typer
-from rich.console import Console
 
 from specguard.adapters import formatters
 from specguard.adapters.cli_support import EXIT_ERROR
+from specguard.adapters.consoles import stderr_console
 from specguard.domain.exceptions import SpecGuardError
 
 logger = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ def guarded[**P](command: Callable[P, None]) -> Callable[P, None]:
             raise
         except (SpecGuardError, OSError, UnicodeError) as exc:
             known = exc if isinstance(exc, SpecGuardError) else _refused_by_the_machine(exc)
-            formatters.render_error(Console(stderr=True), known)
+            formatters.render_error(stderr_console(), known)
             raise typer.Exit(EXIT_ERROR) from exc
 
     return wrapper

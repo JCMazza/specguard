@@ -7,7 +7,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from specguard.adapters.formatters import plain
+from specguard.adapters.formatters import plain, render_json
 from specguard.domain.framing import TaskFrame
 
 
@@ -36,7 +36,7 @@ def _evidence(frame: TaskFrame) -> Table | Text:
         return Text("No candidate files matched; question 1 asks where the change lives.")
     table = Table(title="Candidate seams (path hits x3, symbol hits x2)")
     for column in ("#", "File", "Score", "Matched terms"):
-        table.add_column(column)
+        table.add_column(column, overflow="fold")
     for rank, candidate in enumerate(frame.candidates, start=1):
         terms = ", ".join(candidate.matched_terms)
         table.add_row(str(rank), plain(candidate.path), str(candidate.score), plain(terms))
@@ -44,9 +44,9 @@ def _evidence(frame: TaskFrame) -> Table | Text:
 
 
 def render_frame(console: Console, frame: TaskFrame, *, as_json: bool) -> None:
-    """Print the slug, keywords, candidate table and triage prompt, or raw JSON."""
+    """Print the slug, keywords, candidate table and triage prompt, or the frame as JSON."""
     if as_json:
-        console.print_json(frame.model_dump_json())
+        render_json(console, frame)
         return
     keywords = ", ".join(frame.keywords) or "(none: every word was a stopword)"
     header = plain(f"Slug: {frame.slug}\nKeywords: {keywords}")

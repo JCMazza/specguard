@@ -5,10 +5,10 @@ error or a failure the user can fix (one `error:` line on stderr), 3 approval de
 """
 
 import logging
+import sys
 from typing import Annotated
 
 import typer
-from rich.console import Console
 
 from specguard.adapters import cli_contracts, formatters
 from specguard.adapters.cli_options import (
@@ -21,6 +21,7 @@ from specguard.adapters.cli_options import (
     switch,
 )
 from specguard.adapters.cli_support import EXIT_FAILED, CliOptions, services_for
+from specguard.adapters.consoles import stdout_console, tolerate_unencodable
 from specguard.adapters.error_boundary import guarded
 from specguard.adapters.frame_formatter import render_frame
 from specguard.adapters.logging_setup import configure_logging
@@ -51,6 +52,7 @@ def main(
     version: VersionOpt = False,
 ) -> None:
     """Referee coding agents against atomic spec contracts."""
+    tolerate_unencodable(sys.stdout)
     configure_logging(logging.DEBUG if verbose else logging.WARNING, rich=True)
     ctx.obj = CliOptions(root=root)
 
@@ -65,7 +67,7 @@ def frame(
 ) -> None:
     """Ground a rough idea in the codebase and print a 3-question triage to answer."""
     task_frame = services_for(ctx).framing.frame(idea, top)
-    render_frame(Console(), task_frame, as_json=as_json)
+    render_frame(stdout_console(), task_frame, as_json=as_json)
 
 
 @command
@@ -78,7 +80,7 @@ def check(
 ) -> None:
     """Run every verification gate. Exit 1 when a gate fails, 2 on usage errors."""
     report = services_for(ctx).verifier.verify(mode)
-    formatters.render_report(Console(), report, as_json=as_json)
+    formatters.render_report(stdout_console(), report, as_json=as_json)
     if not report.passed or (strict and report.warnings):
         raise typer.Exit(EXIT_FAILED)
 
@@ -95,7 +97,7 @@ def assumptions(
     if add is not None:
         service.log(add)
     logged = service.history() if every else service.for_active()
-    formatters.render_assumptions(Console(), logged)
+    formatters.render_assumptions(stdout_console(), logged)
 
 
 # Spec lifecycle commands live in cli_contracts to keep this module small.

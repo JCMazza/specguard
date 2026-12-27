@@ -42,7 +42,7 @@ def test_a_failure_the_user_can_fix_is_one_error_line_and_exit_2(
     captured = capsys.readouterr()
     assert caught.value.exit_code == EXIT_ERROR
     assert captured.out == ""
-    assert " ".join(captured.err.split()) == f"error: {line}"
+    assert captured.err == f"error: {line}\n"
     assert "Traceback" not in captured.err
 
 

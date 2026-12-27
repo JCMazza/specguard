@@ -6,7 +6,6 @@
 from typing import Annotated
 
 import typer
-from rich.console import Console
 
 from specguard.adapters.cli_options import switch
 from specguard.adapters.cli_support import (
@@ -16,6 +15,7 @@ from specguard.adapters.cli_support import (
     require_person,
     services_for,
 )
+from specguard.adapters.consoles import stdout_console
 from specguard.adapters.error_boundary import guarded
 from specguard.adapters.one_line import exact
 from specguard.adapters.spec_panel import IN_PROGRESS, render_review
@@ -43,7 +43,7 @@ def init(
     )
     services = services_for(ctx)
     loaded = services.spec.init_spec(draft, allow_dirty=allow_dirty)
-    render_review(Console(), services.approval.review(loaded))
+    render_review(stdout_console(), services.approval.review(loaded))
     typer.echo("Review it, then run `specguard approve`.")
 
 
@@ -52,7 +52,7 @@ def use(ctx: typer.Context, spec_path: Annotated[str, typer.Argument(help=SPEC_P
     """Activate an existing .spec.yaml / .spec.toml file. Approving it is `specguard approve`."""
     services, present = services_for(ctx), person_at_terminal()
     loaded = services.spec.activate(spec_path, keep_approval=present)
-    render_review(Console(), services.approval.review(loaded))
+    render_review(stdout_console(), services.approval.review(loaded))
     if not present:
         typer.echo(
             "Activated without an interactive terminal, so no stored approval was kept. "
@@ -64,7 +64,7 @@ def use(ctx: typer.Context, spec_path: Annotated[str, typer.Argument(help=SPEC_P
 def show(ctx: typer.Context) -> None:
     """Show the active spec contract and whether a human approved it."""
     services = services_for(ctx)
-    render_review(Console(), services.approval.review(services.spec.active_spec()))
+    render_review(stdout_console(), services.approval.review(services.spec.active_spec()))
 
 
 @guarded
@@ -75,7 +75,7 @@ def approve(
     """Show the whole active contract, then record your approval of that exact text."""
     services, present = services_for(ctx), person_at_terminal()
     review = services.approval.review(services.spec.active_spec())
-    render_review(Console(), review, approval=IN_PROGRESS[yes] if present else None)
+    render_review(stdout_console(), review, approval=IN_PROGRESS[yes] if present else None)
     require_person(present)
     if not (yes or confirmed("Approve this contract, including its commands?")):
         typer.echo("Not approved. Nothing was recorded.")

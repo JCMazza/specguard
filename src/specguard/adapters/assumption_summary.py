@@ -56,7 +56,7 @@ def render_assumption_summary(
         log_error: Why the log could not be read, when it could not.
     """
     if log_error is not None:
-        console.print(Text(f"Assumptions not shown: {log_error}"))
+        console.print(Text(f"Assumptions not shown: {exact(log_error)}"))
         return
     if not assumptions:
         console.print(Text("No assumptions logged."))

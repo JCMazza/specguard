@@ -4,10 +4,12 @@ User- and agent-supplied strings are wrapped in Text so that '[...]' in file
 contents or assumptions is printed literally instead of parsed as Rich markup.
 """
 
-import re
+import json
+import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 
+from pydantic import BaseModel
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -17,14 +19,31 @@ from specguard.domain.models import Assumption
 from specguard.domain.report import VerificationReport
 from specguard.domain.results import RuleStatus
 
-# Terminal control characters (C0 except tab/newline, DEL, C1) let file contents or agent
-# text move the cursor, recolour output or hide lines; strip them before display.
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+# Unicode categories of characters that draw nothing yet change what a terminal shows:
+# controls (Cc) move the cursor, recolour output or hide lines; format characters (Cf),
+# such as bidi overrides and zero-width spaces, reorder or conceal text; line and
+# paragraph separators (Zl, Zp) break a line where no newline is.
+_INVISIBLE = frozenset({"Cc", "Cf", "Zl", "Zp"})
+_KEPT = "\n\t"
+
+
+def visible(text: str) -> str:
+    """Return text without control and format characters; line breaks and tabs stay."""
+    return "".join(c for c in text if c in _KEPT or unicodedata.category(c) not in _INVISIBLE)
 
 
 def plain(text: str) -> Text:
-    """Wrap untrusted text for display: no Rich markup, no terminal control characters."""
-    return Text(_CONTROL.sub("", text))
+    """Wrap untrusted text for display: no Rich markup, nothing invisible."""
+    return Text(visible(text))
+
+
+def render_json(console: Console, model: BaseModel) -> None:
+    """Write model as JSON for a program to read: ASCII text that Rich never touches.
+
+    Rich would colour it whenever FORCE_COLOR is set, and a character outside the
+    stream's code page could not be written at all.
+    """
+    console.file.write(json.dumps(model.model_dump(mode="json"), indent=2) + "\n")
 
 
 _STATUS: dict[RuleStatus, tuple[str, str]] = {
@@ -53,11 +72,11 @@ def _verdict(report: VerificationReport) -> Text:
 def render_report(console: Console, report: VerificationReport, *, as_json: bool) -> None:
     """Print the gate table, the spec's assumptions and the verdict, or the report as JSON."""
     if as_json:
-        console.print_json(report.model_dump_json())
+        render_json(console, report)
         return
     table = Table(title=f"specguard scorecard: {report.spec_id} ({report.mode})")
     for column in ("Rule", "Status", "Details"):
-        table.add_column(column)
+        table.add_column(column, overflow="fold")
     for result in report.results:
         label, style = _STATUS[result.status]
         details = "\n".join([result.message, *(f"- {item}" for item in result.findings)])
@@ -74,7 +93,7 @@ def render_assumptions(console: Console, assumptions: Sequence[Assumption]) -> N
         return
     table = Table(title="Logged assumptions")
     for column in ("Logged at", "Spec", "Assumption"):
-        table.add_column(column)
+        table.add_column(column, overflow="fold")
     for item in assumptions:
         logged = item.logged_at.isoformat(timespec="seconds")
         table.add_row(logged, plain(item.spec_id), plain(item.text))
@@ -82,7 +101,11 @@ def render_assumptions(console: Console, assumptions: Sequence[Assumption]) -> N
 
 
 def render_error(console: Console, error: Exception) -> None:
-    """Print an expected failure as one red line, without a traceback."""
-    message = plain(f"error: {error}")
+    """Print an expected failure as one red line, without a traceback.
+
+    Neither the console nor a line break inside a quoted name may split it: the rest
+    would be hidden from `grep '^error:'`.
+    """
+    message = plain("error: " + " ".join(str(error).splitlines()))
     message.stylize("bold red")
-    console.print(message)
+    console.print(message, soft_wrap=True)

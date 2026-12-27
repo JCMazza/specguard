@@ -3,11 +3,27 @@
 import logging
 import sys
 
-from rich.console import Console
 from rich.logging import RichHandler
+
+from specguard.adapters.consoles import stderr_console
+from specguard.adapters.formatters import visible
 
 PACKAGE_LOGGER = "specguard"
 PLAIN_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+# RichHandler adds the time and the level itself.
+RICH_FORMAT = "%(message)s"
+
+
+class VisibleFormatter(logging.Formatter):
+    """Formats a record, then drops what `visible` drops.
+
+    A logged path, command or error text may come from a file an agent wrote, and a log
+    record goes to the same terminal as everything else.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        """Return the formatted record, traceback included, without invisible characters."""
+        return visible(super().format(record))
 
 
 def level_from_name(name: str | None, default: int = logging.INFO) -> int:
@@ -30,10 +46,10 @@ def configure_logging(level: int, *, rich: bool) -> None:
     """
     handler: logging.Handler
     if rich:
-        handler = RichHandler(console=Console(stderr=True), show_path=False)
+        handler = RichHandler(console=stderr_console(), show_path=False)
     else:
         handler = logging.StreamHandler(sys.stderr)
-        handler.setFormatter(logging.Formatter(PLAIN_FORMAT))
+    handler.setFormatter(VisibleFormatter(RICH_FORMAT if rich else PLAIN_FORMAT))
     logger = logging.getLogger(PACKAGE_LOGGER)
     logger.handlers[:] = [handler]
     logger.setLevel(level)

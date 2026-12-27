@@ -1,0 +1,51 @@
+"""The streams the CLI prints to, set up so that what is piped is as whole as what is shown."""
+
+import io
+import os
+import sys
+from collections.abc import Mapping
+from typing import TextIO
+
+from rich.console import Console
+
+from specguard.adapters.cli_support import is_terminal
+
+# Columns for output that no terminal wraps: enough to keep a deep path on one line.
+PIPED_WIDTH = 200
+
+
+def tolerate_unencodable(stream: TextIO) -> None:
+    """Have stream write a character its encoding lacks as a backslash escape, not raise.
+
+    Up to Python 3.14 a redirected stdout on Windows uses the ANSI code page and refuses
+    what that page lacks, so one arrow in a finding would end the command in a traceback.
+    Only a stream that encodes to a file can be reconfigured; any other has no encoding
+    to fail. stderr needs no such call: Python opens it tolerant.
+    """
+    if isinstance(stream, io.TextIOWrapper):
+        stream.reconfigure(errors="backslashreplace")
+
+
+def output_width(stream_is_terminal: bool, env: Mapping[str, str]) -> int | None:
+    """Return the width for a console on a stream, or None to let Rich measure it.
+
+    Rich measures a terminal and obeys a numeric COLUMNS. Given neither it assumes 80
+    columns, which folds the paths of a report read in a CI log or by an agent.
+
+    Args:
+        stream_is_terminal: Whether the stream is an interactive terminal.
+        env: The process environment.
+    """
+    if stream_is_terminal or env.get("COLUMNS", "").isdigit():
+        return None
+    return PIPED_WIDTH
+
+
+def stdout_console() -> Console:
+    """Return the console for a command's results."""
+    return Console(width=output_width(is_terminal(sys.stdout), os.environ))
+
+
+def stderr_console() -> Console:
+    """Return the console for error lines and log records."""
+    return Console(stderr=True)

@@ -1,0 +1,34 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "pipe-safe-output"
+title: "Output that is whole and safe when it is piped"
+intent: "What the CLI prints can be read by a program and by a person whatever stdout is. stdout writes a character its code page lacks as a backslash escape instead of raising. --json is plain ASCII JSON that Rich never touches, so FORCE_COLOR cannot colour it. Tables fold a long path instead of cropping it, and when stdout is not a terminal and COLUMNS is unset the console is 200 columns wide, so a path stays on one line. An 'error:' message is one line however long it is. Text from files, specs and agents is shown, and logged, without control characters or Unicode format characters (bidi controls, zero-width characters)."
+touches:
+  - "src/specguard/adapters/consoles.py"
+  - "src/specguard/adapters/formatters.py"
+  - "src/specguard/adapters/frame_formatter.py"
+  - "src/specguard/adapters/cli.py"
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/adapters/error_boundary.py"
+  - "src/specguard/adapters/logging_setup.py"
+  - "src/specguard/adapters/assumption_summary.py"
+  - "tests/test_consoles.py"
+  - "tests/test_pipe_output.py"
+  - "tests/test_plain_text.py"
+  - "tests/test_error_boundary.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "c1d802a52ecc2873f1bcdd006db94282fc131a64"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]
