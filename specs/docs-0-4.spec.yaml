@@ -1,0 +1,29 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "docs-0-4"
+title: "Docs that are true of 0.4"
+intent: "Every statement, command and sample output in README.md, CHANGELOG.md and the new docs/ pages is true of the code in this tree: install from the public repository, the approve-outside-the-repository workflow for CLI and MCP, what a PASS proves and what it does not, the reference, and a 0.4.0 changelog entry with an upgrade list. tests/test_docs.py keeps the commands, options, tools, exit codes and links in the docs in step with the code."
+touches:
+  - "README.md"
+  - "CHANGELOG.md"
+  - "docs/reference.md"
+  - "docs/framing.md"
+  - "docs/limits.md"
+  - "docs/development.md"
+  - "tests/test_docs.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q` exits 0"
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "a33fc470db9d6fc89fb114e6e30172e1e9b0232e"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

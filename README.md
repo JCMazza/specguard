@@ -4,159 +4,250 @@
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-**Specs your coding agent can't fake.**
+A referee for coding agents: you approve a small written contract, and a deterministic
+check holds the diff to it.
 
-specguard is a deterministic referee for Spec-Driven Development. It works with Claude Code,
-Cursor, Codex, OpenCode or any MCP client, and with humans at a terminal. It turns vague
-requests into small, explicit contracts, then checks that the code actually delivered them.
+specguard turns a rough request into a spec of at most 50 lines: the files the change may
+touch, one statement of intent, and the commands that must pass. You approve that text in
+your own terminal. The approval is kept outside the repository, so an agent that works
+through the project's files and the MCP tools can propose a contract but cannot approve
+one, and cannot weaken an approved one without the check failing. `specguard check` then
+runs eight gates against the working tree.
 
-It contains no LLM and needs no API keys. specguard gathers evidence and enforces rules;
-the human (or the host agent) supplies the judgement.
-
----
+It works from a terminal and with any MCP client that can start a stdio server (Claude
+Code, Cursor and others). It contains no LLM and needs no API keys. It is not a sandbox:
+an agent with an unrestricted shell on your account is out of scope, and the
+[security model](#security-model) says why.
 
 ## Why
 
-Coding agents fail in predictable ways:
-
-| Failure | What specguard does |
+| What goes wrong | What specguard does |
 |---|---|
-| Starting from a one-line brain dump, reading the wrong files, guessing silently | **`frame`** grounds the idea in your codebase and forces a 3-question triage before any spec is written |
-| Specs that bloat into vague essays | **Atomic specs**, hard-capped at 50 lines, one behaviour each |
-| "Done!" with untouched files, stubs and `TODO`s | **Verification gates** that read the actual diff and source |
-| Tests quietly edited until they pass | **Locked tests** that cannot change during implementation |
-| Contracts quietly weakened mid-task | **Human approval**: agents can propose a spec, only a human can approve it, and any later edit voids the approval |
-| Unstated guesses baked into the code | An **assumption log** the agent must write to |
+| The agent starts coding from a one-line request and guesses the rest | `frame` ranks the files the request most likely concerns and prints three questions: scope, failure behaviour, proof. Over MCP the result tells the agent to stop and ask them |
+| The task grows while it is being done | The spec lists the files the change may touch. A listed file left unchanged fails; a change outside the list warns, or fails under `strict_scope` |
+| "Done" with placeholders left in | `anti-slop` scans the declared files for `TODO`-style markers and placeholder idioms, and Python files for stub bodies |
+| Tests are edited until they pass | Files matching `locked_patterns` are hashed when you approve. A later edit, deletion or addition fails until you approve again |
+| The contract is weakened mid-task | Any edit to the spec voids the approval: the check fails and the spec's commands are not run until you approve the new text |
+| Guesses end up in the code unseen | The agent is told to log each guess. The log is printed on every scorecard and before every approval. No gate requires an entry |
+
+[What a PASS means, and what it does not](#what-a-pass-means-and-what-it-does-not) lists
+what these gates leave unchecked.
 
 ## How it works
 
 ```text
-  "fix race condition when user          specguard frame
-   interrupts voice stream"      ───▶    keywords · top-5 candidate files · 3 questions
-                                                           │
-                                         you answer  "1a 2b 3a"
-                                                           │
-                                         specguard init    ▼
-                                         specs/<id>.spec.yaml  (≤ 50 lines, pinned base commit,
-                                                                approved by you)
-                                                           │
-                                         agent codes, logs assumptions
-                                                           │
-                                         specguard check   ▼
-                                         8 gates ──▶ PASS (exit 0) / FAIL (exit 1)
+  you or the agent                      specguard
+  ----------------                      ---------
+  a rough idea               frame      keywords, up to 5 candidate files, 3 questions
+  the answers                init       specs/<id>.spec.yaml: at most 50 lines, pinned to
+                                        the current commit, not approved
+  you, at a terminal         approve    shows the whole contract, then records your
+                                        approval outside the repository
+  the agent implements and logs its guesses
+                             check      8 gates: PASS, PASS with warnings, or FAIL
+  you commit                 done       closes the spec
 ```
 
 ## Install
 
-specguard needs **Python 3.12+** and **git**. The repository is private for now, so install
-from GitHub (with your usual git credentials) or from a release wheel:
+specguard needs Python 3.12 or newer (CI runs 3.12, 3.13 and 3.14) and git.
 
 ```bash
-# Latest release, straight from the repository
-uv tool install "git+ssh://git@github.com/JCMazza/specguard.git@v0.3.0"
-
-# Or download the wheel from the GitHub Release page and install it
-uv tool install ./specguard-0.3.0-py3-none-any.whl
+uv tool install "git+https://github.com/JCMazza/specguard.git@v0.4.0"
 ```
 
-Either way you get two commands: `specguard` (CLI) and `specguard-mcp` (MCP server).
-`pipx install` accepts the same sources.
-
-## Quick start: frame → init → log assumptions → check
-
-specguard compares your working tree with a real commit, so start from a committed repo:
+With pipx, or with pip into the active environment:
 
 ```bash
-git add -A && git commit -m baseline
+pipx install "git+https://github.com/JCMazza/specguard.git@v0.4.0"
+pip install "git+https://github.com/JCMazza/specguard.git@v0.4.0"
 ```
 
-**1. Frame the rough idea.** specguard extracts keywords, ranks the files that most
-plausibly own the change, and prints three questions (output abridged):
+Or download `specguard-0.4.0-py3-none-any.whl` from the
+[v0.4.0 release](https://github.com/JCMazza/specguard/releases/tag/v0.4.0) and install the
+file:
+
+```bash
+uv tool install ./specguard-0.4.0-py3-none-any.whl
+```
+
+Each of these installs two commands: `specguard` (the CLI) and `specguard-mcp` (the MCP
+server). specguard is not published to PyPI.
+
+## Quick start
+
+The output below is from a small Python project with a `src/shop` package, run in an
+80-column terminal. specguard measures a change as the difference between a pinned commit
+and the working tree, so start every task from a clean, committed tree.
+
+**1. Frame the idea.** `frame` extracts keywords, ranks the files that match them and
+prints three questions:
 
 ```console
-$ specguard frame "anti-slop should flag stub bodies in JavaScript arrow functions"
-Slug: anti-slop-flag-stub-bodies
-Keywords: anti, slop, flag, stub, bodies, java, script, arrow, functions
-
- # │ File                                  │ Score │ Matched terms
- 1 │ src/specguard/rules/anti_slop_rule.py │ 10    │ anti, slop
- 2 │ tests/test_slop_detectors.py          │ 9     │ slop, flag, stub, bodies
- ...
-
-Answer in shorthand, e.g. '1a 2b 3a':
-
-1. Scope & owning seam: Which files should be locked into `touches`?
-   [a] Only the top match: src/specguard/rules/anti_slop_rule.py
-   [b] All 5 candidates: ...
-   [c] A different seam: I will name the files
-
-2. Edge case / failure invariant: When the unhappy path of 'anti slop flag stub bodies' triggers, what must hold?
-   [a] Fail fast: reject with a clear error and leave state unchanged
-   [b] Serialize: queue or lock so concurrent operations apply in a consistent order
-   [c] Recover: retry or roll back to the last consistent state, then report
-
-3. Verification gate: Which deterministic command will prove the invariant?
-   [a] A new focused test: pytest -q tests/test_anti_slop_flag_stub_bodies.py
-   [b] The full suite: pytest -q
-   [c] Another deterministic command: I will name it
+$ specguard frame "expired coupons should be rejected at checkout"
+╭────────────────────────────── specguard frame ───────────────────────────────╮
+│ Slug: expired-coupons-rejected-checkout                                      │
+│ Keywords: expired, coupons, rejected, checkout                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+    Candidate seams (path hits x3, symbol hits x2)
+┏━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ # ┃ File                   ┃ Score ┃ Matched terms ┃
+┡━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ 1 │ src/shop/coupons.py    │ 5     │ coupons       │
+│ 2 │ src/shop/checkout.py   │ 3     │ checkout      │
+│ 3 │ tests/test_checkout.py │ 3     │ checkout      │
+│ 4 │ tests/test_coupons.py  │ 3     │ coupons       │
+└───┴────────────────────────┴───────┴───────────────┘
+╭───────────────────────── Triage: answer, then init ──────────────────────────╮
+│ Task: expired coupons should be rejected at checkout                         │
+│ Proposed spec id: expired-coupons-rejected-checkout                          │
+│                                                                              │
+│ Answer in shorthand, e.g. '1a 2b 3a':                                        │
+│                                                                              │
+│ 1. Scope & owning seam: Which files should be locked into `touches`?         │
+│    [a] Only the top match: src/shop/coupons.py                               │
+│    [b] All 4 candidates: src/shop/coupons.py, src/shop/checkout.py,          │
+│ tests/test_checkout.py, tests/test_coupons.py                                │
+│    [c] A different seam: I will name the files                               │
+│                                                                              │
+│ 2. Edge case / failure invariant: When the unhappy path of 'expired coupons  │
+│ rejected checkout' triggers, what must hold?                                 │
+│    [a] Fail fast: reject with a clear error and leave state unchanged        │
+│    [b] Serialize: queue or lock so concurrent operations apply in a          │
+│ consistent order                                                             │
+│    [c] Recover: retry or roll back to the last consistent state, then report │
+│                                                                              │
+│ 3. Verification gate: Which deterministic command will prove the invariant?  │
+│    [a] A focused test: pytest -q                                             │
+│ tests/test_expired_coupons_rejected_checkout.py                              │
+│    [b] The full suite: pytest -q                                             │
+│    [c] Another deterministic command: I will name it                         │
+│                                                                              │
+│ Then lock it: specguard init expired-coupons-rejected-checkout -t <file> ... │
+│ --intent "<invariant>" --check-cmd "<command>"                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-**2. Lock the answers into a spec.** `init` writes `specs/<id>.spec.yaml`, pins the current
-commit as the diff base, makes the spec active and records your approval of its exact text:
+The ranking is a keyword match on paths and declared names, not an understanding of the
+code ([how `frame` ranks files](docs/framing.md)). Treat the list as a suggestion. Here the
+answer is `1c 2a 3c`: the coupon module and its test file, fail fast, and the project's own
+test command.
+
+**2. Write the contract.** `init` writes `specs/<id>.spec.yaml`, pins the current commit as
+the base of the diff and makes the spec active. It does not approve it.
+
+```console
+$ specguard init expired-coupons-rejected-checkout \
+    -t src/shop/coupons.py -t tests/test_coupons.py \
+    --title "Reject expired coupons" \
+    --intent "apply_coupon raises CouponExpired when the coupon expired before today, and the total is left unchanged." \
+    --check-cmd "uv run pytest -q"
+╭────────────────── spec: expired-coupons-rejected-checkout ───────────────────╮
+│ Title: Reject expired coupons                                                │
+│ File: specs/expired-coupons-rejected-checkout.spec.yaml (18 lines)           │
+│ Base: e4d0201b0c23334bad80e0dc66137dad9d43927f (current HEAD)                │
+│ Approval: NOT APPROVED                                                       │
+│ Intent: apply_coupon raises CouponExpired when the coupon expired before     │
+│         today, and the total is left unchanged.                              │
+│ Touches:                                                                     │
+│   - src/shop/coupons.py                                                      │
+│   - tests/test_coupons.py                                                    │
+│ Invariants (each command runs without a shell):                              │
+│   - checks-pass: `uv run pytest -q` exits 0                                  │
+│     runs: uv run pytest -q                                                   │
+│ Policy:                                                                      │
+│   require_tests: false  (tests-added gate only warns)                        │
+│   strict_scope: false  (changes outside touches only warn)                   │
+│   max_changed_files: null  (no limit on changed files)                       │
+│   max_diff_lines: null  (no limit on changed lines)                          │
+│   locked_patterns: ["*.locked.test.*"]                                       │
+│ Locked files (0): no file matches locked_patterns                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+No assumptions logged.
+Review it, then run `specguard approve`.
+```
+
+`init` writes one invariant and the default policy. Anything more (further commands, a diff
+budget, locked tests, `strict_scope`) you add by editing the file before you approve it;
+[The spec](#the-spec) shows the format.
+
+**3. Approve it.** `approve` prints the same panel, with the approval line reading
+`Approval: waiting for your answer`, and then asks:
+
+```console
+$ specguard approve
+No assumptions logged.
+Approve this contract, including its commands? [y/N]: y
+Approved specs/expired-coupons-rejected-checkout.spec.yaml (6bae60e8d6f5). Implement it, then run `specguard check`.
+```
+
+`approve` is the only command that records an approval, and it needs an interactive
+terminal. Run from a pipe or an agent's shell it prints the panel, refuses with one
+`error:` line and exits 2. Until the spec is approved, `check` fails and the spec's
+commands are not run.
+
+**4. Implement, and log each guess.** You or the agent write the code. A guess that the
+contract does not settle goes into the log:
 
 ```bash
-specguard init anti-slop-flag-stub-bodies \
-  -t src/specguard/rules/slop_detectors.py -t tests/test_slop_detectors.py \
-  --intent "Arrow functions with empty bodies are reported as stubs" \
-  --check-cmd "pytest -q tests/test_slop_detectors.py"
+specguard assumptions --add "A coupon is still valid on its expiry date; it is rejected from the next day."
 ```
 
-**3. Log every assumption** made while implementing:
-
-```bash
-specguard assumptions --add 'Only "=> {}" counts as empty; "=> undefined" is real code.'
-```
-
-**4. Check the work.** Every gate runs against the diff since the pinned commit, including
-work the agent has already committed. Example scorecard from a small project:
+**5. Check.**
 
 ```console
 $ specguard check
-┏━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Rule           ┃ Status ┃ Details                                     ┃
-┡━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ line-limit     │ PASS   │ Spec is 17/50 lines.                        │
-│ spec-integrity │ PASS   │ Spec matches the version a human approved.  │
-│ touched-files  │ PASS   │ All 2 declared files modified.              │
-│ diff-budget    │ PASS   │ No budget declared (2 file(s), 11 line(s)). │
-│ tests-added    │ PASS   │ 1 test file(s) added or extended.           │
-│                │        │ - tests/test_calc.py                        │
-│ anti-slop      │ PASS   │ No slop detected.                           │
-│ locked-tests   │ PASS   │ No locked tests modified.                   │
-│ invariants     │ PASS   │ All 1 invariant(s) hold.                    │
-└────────────────┴────────┴─────────────────────────────────────────────┘
-VERDICT: PASS - implementation satisfies the contract
+    specguard scorecard: expired-coupons-rejected-checkout (implementation)
+┏━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Rule           ┃ Status ┃ Details                                            ┃
+┡━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ line-limit     │ PASS   │ Spec is 18/50 lines and 697/4000 characters.       │
+│ spec-integrity │ PASS   │ Spec matches the version a human approved.         │
+│ touched-files  │ PASS   │ All 2 declared files modified.                     │
+│ diff-budget    │ PASS   │ No budget declared (2 file(s), 29 line(s)).        │
+│ tests-added    │ PASS   │ 1 test file(s) gained lines.                       │
+│                │        │ - tests/test_coupons.py                            │
+│ anti-slop      │ PASS   │ No slop detected in 2 file(s): marker words and    │
+│                │        │ placeholder idioms in any text, stub bodies in     │
+│                │        │ Python only.                                       │
+│ locked-tests   │ PASS   │ No file matches locked_patterns; nothing is        │
+│                │        │ locked.                                            │
+│ invariants     │ PASS   │ All 1 invariant(s) hold.                           │
+└────────────────┴────────┴────────────────────────────────────────────────────┘
+Assumptions logged (1):
+  - A coupon is still valid on its expiry date; it is rejected from the next
+    day.
+VERDICT: PASS - all 8 gates passed
 ```
 
-## Using specguard from an agent (MCP)
+The last line is the verdict: `PASS - all 8 gates passed`,
+`PASS with N warning(s) - no gate failed; review them` or `FAIL - N gate(s) failed`. The
+exit code is 0 for the first two and 1 for the third. With `check --strict` a warning
+fails the run as well, and the verdict reads
+`FAIL - N warning(s), which --strict does not allow`.
 
-`specguard-mcp` serves five tools over stdio:
+**6. Commit, then close the spec.** Commit the spec and `.specguard/assumptions.jsonl`
+with the work.
 
-| Tool | Purpose |
-|---|---|
-| `frame_task(rough_idea)` | Ground a vague request: slug, candidate files, 3-question triage, and an instruction to **stop and ask the user** before coding |
-| `init_spec(spec_id, touches, check_cmd="pytest -q", title=None, intent=None, base="HEAD")` | **Propose** a spec from the user's answers. It is active but unapproved: verification fails and its commands never run until a human runs `specguard approve` |
-| `get_active_spec()` | Read the contract before coding |
-| `log_assumption(text)` | Record a guess against the active spec |
-| `verify_implementation()` | Run every gate (always in implementation mode) and return the scorecard |
+```console
+$ git add -A && git commit -q -m "Reject expired coupons"
+$ specguard done
+Closed expired-coupons-rejected-checkout.
+```
 
-**Claude Code** (run in your project directory):
+The next `init` refuses to start while files have uncommitted changes, because they would
+be counted as the new spec's work.
+
+## With an agent (MCP)
+
+`specguard-mcp` serves five tools over stdio. Register it with the project root in
+`SPECGUARD_ROOT`. In Claude Code, from the project directory:
 
 ```bash
-claude mcp add specguard -e SPECGUARD_ROOT="$PWD" -- specguard-mcp
+claude mcp add specguard --env SPECGUARD_ROOT="$PWD" -- specguard-mcp
 ```
 
-**Cursor** (`.cursor/mcp.json`), and most other clients, use the same shape:
+In Cursor (`.cursor/mcp.json`) and most other clients:
 
 ```json
 {
@@ -169,260 +260,437 @@ claude mcp add specguard -e SPECGUARD_ROOT="$PWD" -- specguard-mcp
 }
 ```
 
-| Variable | Default | Meaning |
+| Tool | Parameters | Returns |
 |---|---|---|
-| `SPECGUARD_ROOT` | the server's working directory | Project the tools operate on |
-| `SPECGUARD_LOG_LEVEL` | `INFO` | Log level (logs go to stderr; stdout stays clean for the protocol) |
+| `frame_task` | `rough_idea` | `raw_idea`, `slug`, `keywords`, `candidates`, `triage_template`, `agent_instruction` |
+| `init_spec` | `spec_id`, `touches`, `intent`, `check_cmd`; optional `title` | the spec status, below |
+| `get_active_spec` | none | the spec status |
+| `log_assumption` | `text` | `assumption` (`spec_id`, `text`, `logged_at`) and `logged_for_spec`, the spec's count |
+| `verify_implementation` | none | `spec_id`, `mode`, `results`, `assumptions`, `assumption_log_error`, `strict`, `passed`, `warnings` |
 
-To make agents use it consistently, add something like this to your `CLAUDE.md` / `AGENTS.md`:
+The spec status has seven fields: `spec` (the parsed contract), `path`, `line_count`,
+`approved`, `next_step`, `assumptions` and `assumption_log_error`. `next_step` is the one
+instruction the agent should follow. For a proposal it reads:
+
+> Not approved: ask the user to review specs/empty-carts-charged-shipping.spec.yaml and run
+> `specguard approve` in their own terminal (never run it yourself), and write no code
+> until get_active_spec reports approved. To change the proposal, edit
+> specs/empty-carts-charged-shipping.spec.yaml, then ask the user to approve again.
+
+and once you have approved:
+
+> Approved: implement exactly this contract, call log_assumption for every guess you make,
+> then call verify_implementation and relay every warning and failure to the user.
+
+The intended sequence:
+
+1. The agent calls `frame_task`, shows you the candidate files and the three questions,
+   and waits.
+2. It calls `init_spec` with your answers: answer 1 is `touches`, answer 2 is `intent`,
+   answer 3 is `check_cmd`. The result has `approved: false`.
+3. You read the spec and run `specguard approve` in your own terminal.
+4. `get_active_spec` now reports `approved: true`. The agent implements, calling
+   `log_assumption` for each guess.
+5. It calls `verify_implementation` and relays every warning and failure to you.
+
+What the MCP surface does not offer, by design: no tool approves; `init_spec` always pins
+the current commit (the CLI's `--base` has no counterpart) and refuses a tree with
+uncommitted changes; `verify_implementation` always runs in implementation mode; no result
+contains the approval fingerprint. `log_assumption` needs an active spec, so a guess made
+before `init_spec` belongs in the agent's message to you.
+
+The tool descriptions and the server's instructions already tell the agent all of this. A
+line in your `CLAUDE.md` or `AGENTS.md` only has to make the agent use the tools:
 
 ```markdown
-For any request that is not already a precise spec: call `frame_task`, present the
-candidate files and the three questions to the user, and wait for their answer (e.g.
-"1a 2b 3a"). Then call `init_spec` with those choices and ask the user to review the spec
-and run `specguard approve`. Read `get_active_spec` before coding, call `log_assumption`
-for every guess, and run `verify_implementation` before saying you are done. A FAIL
-verdict means the task is not done.
+For any change that is not a trivial edit, use the specguard MCP tools: start with
+`frame_task`, follow each result's instructions, and do not say a task is done before
+`verify_implementation` has passed. Never run `specguard approve`.
 ```
+
+## What a PASS means, and what it does not
+
+Each gate reports PASS, WARN or FAIL. A FAIL fails the verdict; a WARN does so only under
+`check --strict`. A change is anything that differs from the spec's base commit:
+committed, staged and unstaged edits, and untracked files that are not gitignored. What a
+PASS of each gate shows:
+
+| Gate | What its PASS shows |
+|---|---|
+| `line-limit` | The spec file is at most 50 lines and 4,000 characters |
+| `spec-integrity` | The spec file is the text that was approved on this machine, for this checkout |
+| `touched-files` | Every file in `touches` changed in more than whitespace or comments, and nothing else changed |
+| `diff-budget` | The change is within `max_changed_files` and `max_diff_lines`, where the spec sets them |
+| `tests-added` | At least one file that is a test by its path has gained lines of code; blank lines and comments do not count |
+| `anti-slop` | No declared file is empty, unreadable, or holds a marker or placeholder that specguard knows |
+| `locked-tests` | Every file matching `locked_patterns` has the bytes it had at approval, and none was added or deleted |
+| `invariants` | Each approved command exited 0 just now |
+
+By default two of these are warnings, not failures: a change outside `touches` (until the
+spec sets `strict_scope`) and the absence of new tests (until it sets `require_tests`).
+[The gates in detail](docs/reference.md#the-gates-in-detail) lists every condition.
+
+What a PASS leaves unchecked:
+
+- **Intent is prose.** No gate reads the `intent` sentence. It is there for you and for
+  the agent.
+- **A command that was already green only guards regressions.** `invariants` shows that a
+  command exits 0 now, not that the change made it do so. Prefer a command that fails
+  until the work is done, such as a test file that does not exist yet or a locked
+  acceptance test.
+- **A plausible but wrong implementation passes when the tests pass.** In a throwaway
+  project a `sub()` that returned `a + b` got `PASS with 1 warning(s)`: the declared files
+  had changed, held no placeholder, and the spec's only command was already green.
+- **Tests the agent wrote are only as good as the agent.** `tests-added` counts lines; a
+  test that asserts nothing counts too. Unless a person writes acceptance tests and
+  [locks](#locked-tests) them, the agent marks its own work.
+- **Some files are invisible.** gitignored files are never listed, counted or scanned,
+  although your commands still load them. When the project root is a subdirectory of a
+  repository, changes above it (a `conftest.py` one level up) are not seen.
+- **Most anti-slop detectors are for Python.** Stub bodies (`pass`, `...`, a bare
+  `return`, a docstring and nothing else) and `raise NotImplementedError` are found in
+  `.py` files only. Every other text file gets a line scan for the upper-case markers
+  `TODO`, `FIXME`, `XXX` and `HACK`, the `@todo` tag, and four idioms: Rust `todo!(` and
+  `unimplemented!(`, Go `panic("not implemented")`, JavaScript and TypeScript
+  `throw new Error("not implemented")`. An empty `fn f() {}` passes. Only the files in
+  `touches` are scanned.
+- **Whoever can write `.git/` can hide a change.** Change detection asks git, and git
+  believes its own directory.
+- **The terminal check on `approve` is a speed bump, not a sandbox.** See the
+  [security model](#security-model).
+
+[docs/limits.md](docs/limits.md) has the full list.
 
 ## The spec
 
-Specs are YAML (`.spec.yaml` / `.spec.yml`) or TOML (`.spec.toml`). Unknown keys are
-rejected, and a spec longer than 50 lines will not activate.
+This is the file `init` wrote in the quick start. Specs are YAML (`.spec.yaml`,
+`.spec.yml`) or TOML (`.spec.toml`), at most 50 lines and 4,000 characters.
 
 ```yaml
 # Atomic spec: one behaviour, <= 50 lines. Split if it grows.
-id: login-rate-limit                       # slug: lowercase letters, digits, - and _
-title: "Rate-limit login"
-intent: "Lock out an IP after 5 failed logins within 60s."
-touches:                                   # every file here must be modified
-  - "src/auth/login.py"
-  - "tests/test_login.py"
-invariants:                                # commands that must exit 0
-  - id: "unit"
-    description: "Login tests pass"
-    command: "pytest -q tests/test_login.py"
-base_ref: "3f9c2e1d..."                    # written by init: the commit work started from
-policy:                                    # optional; these are the defaults
+id: "expired-coupons-rejected-checkout"
+title: "Reject expired coupons"
+intent: "apply_coupon raises CouponExpired when the coupon expired before today, and the total is left unchanged."
+touches:
+  - "src/shop/coupons.py"
+  - "tests/test_coupons.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q` exits 0"
+    command: "uv run pytest -q"
+base_ref: "e4d0201b0c23334bad80e0dc66137dad9d43927f"
+policy:
   require_tests: false
-  max_changed_files: null                  # null = no limit
-  max_diff_lines: null                     # null = no limit
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
   locked_patterns: ["*.locked.test.*"]
 ```
 
-Invariant commands run **without a shell**, in the project root:
+| Field | Meaning |
+|---|---|
+| `id` | Lower-case letters, digits, `-` and `_`. Assumptions are keyed by it, so use a new id for a new contract |
+| `title`, `intent` | Shown in the review panel. No gate reads them |
+| `touches` | Project-relative file paths. Each must change; a file that does not exist yet may be listed |
+| `invariants` | Commands that must exit 0. Each is one command, run from the project root without a shell |
+| `base_ref` | The full commit id the change is measured from. `init` writes it; a hand-written spec needs the output of `git rev-parse HEAD` |
+| `policy` | Optional. The values below are the defaults |
 
-- Arguments are split with shell-style quoting, and backslashes are kept literally, so
-  `python scripts\check.py "C:\my dir"` works the same on every OS.
-- stdin is closed, each command has a 300-second timeout, and on timeout the whole
-  process tree is killed. Background processes a command leaves behind are cleaned up.
-- Output goes to temporary files, so a child that keeps a stream open cannot fake a
-  timeout. Only the last 1 MB of stdout and stderr is kept.
-
-### Policy
-
-| Field | Default | Effect |
+| Policy field | Default | Effect |
 |---|---|---|
-| `require_tests` | `false` | `true` turns a missing test change from WARN into FAIL |
-| `max_changed_files` | `null` | Fail when more files changed (≥ 1 when set) |
-| `max_diff_lines` | `null` | Fail when added + deleted lines exceed this (≥ 1 when set) |
-| `locked_patterns` | `["*.locked.test.*"]` | File-name patterns of locked acceptance tests; `[]` disables the gate |
+| `require_tests` | `false` | `true`: `tests-added` fails when no test file gained lines, where it would warn |
+| `strict_scope` | `false` | `true`: a change outside `touches` fails `touched-files`, where it would warn |
+| `max_changed_files` | `null` | A number: `diff-budget` fails when more files changed |
+| `max_diff_lines` | `null` | A number: `diff-budget` fails when added plus deleted lines exceed it |
+| `locked_patterns` | `["*.locked.test.*"]` | The files an approval locks. A pattern without `/` matches the file name at any depth; one with `/` matches the project-relative path. Case-sensitive. `[]` locks nothing |
 
-## The gates
+Because no shell reads a command, shell syntax in it is refused when the spec is created
+or loaded: `&&`, `||`, `;`, `|`, `&`, command substitution, a word that starts with a
+redirection, and a leading `NAME=value`. Write `sh -c "..."` when you want a shell and
+`env NAME=value ...` to set a variable. `$VAR` and globs are passed to the program as
+written; nothing expands them. Prefer a command that finds its own environment, such as
+`uv run pytest -q` or `npm test`: a bare `pytest` is looked up on the `PATH` of the
+specguard process, which for the MCP server is whatever the client started it with.
 
-Each gate returns PASS, WARN or FAIL. Only FAIL fails the verdict.
+[docs/reference.md](docs/reference.md) has the full rules for `touches`, commands and YAML.
 
-| Gate | FAIL when | WARN when |
-|---|---|---|
-| `line-limit` | the spec file is over 50 lines | |
-| `spec-integrity` | the spec is not the exact text a human approved (proposed by an agent, or edited since) | same condition in authoring mode |
-| `touched-files` | a file in `touches` was not modified | files outside `touches` changed (scope creep) |
-| `diff-budget` | changed files or lines exceed the policy limits | |
-| `tests-added` | no test file gained lines and `require_tests` is true | no test file gained lines |
-| `anti-slop` | a declared file contains `TODO` / `FIXME` / `XXX` / `HACK` markers, stub bodies (`pass`, `...`, docstring-only) or `raise NotImplementedError` | |
-| `locked-tests` | a locked test changed in implementation mode | |
-| `invariants` | an invariant command exits non-zero or times out, or the spec is not approved (its commands are then never run) | the spec declares no invariants |
+## Locked tests
 
-Notes:
-- **Changes** are everything since `base_ref`: committed, staged, unstaged and untracked
-  files (gitignored files excluded). Renames count as a delete plus an add. Edits hidden
-  from `git diff` with `--skip-worktree` or `--assume-unchanged` are still detected by
-  comparing content hashes, so a locked test can't be weakened that way.
-- The spec file itself and `.specguard/` state never count as scope creep or diff size.
-- `anti-slop` parses Python with `ast`. Interface methods (abstract, `@overload`, or
-  declared in a `Protocol` / `Protocol[T]`) may have placeholder bodies and raise
-  `NotImplementedError`; code nested inside them is still checked. `.pyi` stub files are
-  only scanned for markers. Other files get a line scan. In Markdown, markers inside
-  inline code or closed fenced blocks are quotations; an unclosed fence does not hide the
-  rest of the file. A declared file that cannot be read (deleted, binary, not UTF-8)
-  fails the gate, because it cannot be verified.
-- `tests-added` counts test-named files (`test_*.py`, `*.test.ts`, ...) and source files in
-  `tests/`-style folders that gained lines; `__init__.py`, `conftest.py`, fixtures and
-  blank new files do not count.
-- The project root may be a subdirectory of a repository (monorepos): paths are relative
-  to it and changes elsewhere in the repository are ignored.
-- A gate that crashes is reported as FAIL with the error; specguard fails closed.
+A locked file is one that the agent may run but not change. Write the acceptance test
+yourself, approve, and only then let the agent implement:
 
-### Locked tests
+1. `specguard init ...`, as in the quick start.
+2. Write the acceptance test, and name a pattern for it in the spec's `locked_patterns`.
+   Use a file name your test runner collects. pytest collects `tests/test_shipping_locked.py`
+   and ignores `shipping.locked.test.py`, so a pytest project needs
+   `locked_patterns: ["test_*_locked.py"]`. `node --test` runs `shipping.locked.test.js`,
+   which the default pattern already matches.
+3. `specguard approve`. The panel ends with the policy and the files this approval locks:
 
-Write acceptance tests as `*.locked.test.*` files (for example `login.locked.test.py`) and
-commit them while authoring. During implementation (the default `check` mode), any change
-to them fails the check. Use `specguard check --mode authoring` while you are still writing
-them.
+```console
+$ specguard approve
+│ Policy:                                                                      │
+│   require_tests: false  (tests-added gate only warns)                        │
+│   strict_scope: true                                                         │
+│   max_changed_files: null  (no limit on changed files)                       │
+│   max_diff_lines: null  (no limit on changed lines)                          │
+│   locked_patterns: ["test_*_locked.py", "conftest.py"]                       │
+│ Locked files (1): tests/test_shipping_locked.py                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+No assumptions logged.
+Approve this contract, including its commands? [y/N]: y
+Approved specs/free-shipping-threshold.spec.yaml (bb2bd581d62f). Implement it, then run `specguard check`.
+```
 
-## How framing ranks files
-
-`frame` is deterministic and fast:
-
-1. **Keywords**: the idea is split into words (including `camelCase` and `snake_case`).
-   Words shorter than 3 characters, numbers, and stopwords such as *fix*, *bug*, *when*,
-   *the* and *handle* are dropped.
-   At most 12 keywords are kept, which bounds the matching cost for very long prompts.
-2. **Candidates**: every file from `git ls-files` (tracked and untracked, gitignored files
-   excluded; outside git, a directory walk capped at 5,000 files that skips hidden,
-   `node_modules`, `venv`, `build`-style folders) is scored:
-   - **+3** per keyword found in the file's path,
-   - **+2** per keyword found in the names of symbols it defines: lines that start with
-     `def`, `class`, `function`, `func`, `fn`, `interface`, `struct`, `enum`, `trait` or
-     `type` (optionally after `export`, `default`, `pub` or `async`). That covers Python,
-     JS/TS, Go, Rust, Ruby and Swift; declarations behind modifiers such as `public` (Java,
-     C#, Kotlin) score by path only.
-
-   Words match when equal or when they share a prefix of at least 4 letters
-   (*interrupt* ↔ *interrupts*). Spec files and `.specguard/` are never candidates.
-   Every path is scored; on very large repositories, symbol scanning reads at most 5,000
-   code files, strongest path matches first.
-3. **Triage**: the three questions always cover the scope and owning seam, the failure
-   invariant, and the verification command. With no matching files, question 1 asks where
-   the change should live.
-
-## CLI reference
+4. The agent implements. `check` compares the locked files, byte for byte, with what was
+   approved. After an edit to the locked test its row of the scorecard reads:
 
 ```text
-specguard [-C ROOT] [-v] COMMAND
+│ locked-tests   │ FAIL   │ Locked tests differ from the approved snapshot. If │
+│                │        │ the change is intended, the user runs `specguard   │
+│                │        │ approve` again.                                    │
+│                │        │ - modified: tests/test_shipping_locked.py          │
+```
+
+Only `approve` changes what is locked, and each `approve` pins the files as they are at
+that moment. When they differ from your last approval, the panel says so before it asks;
+read that part before you answer:
+
+```text
+│ Locked files (1): tests/test_shipping_locked.py                              │
+│ Changed since your last approval:                                            │
+│   - modified: tests/test_shipping_locked.py                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+No assumptions logged.
+Approve this contract, including its commands? [y/N]: n
+Not approved. Nothing was recorded.
+```
+
+A locked test can be left untouched and still be switched off from another file. The spec
+above also locks `conftest.py` and sets `strict_scope: true`, so a `tests/conftest.py`
+that tells pytest to ignore the locked file fails two gates: `touched-files` lists it as
+a change outside the scope, and `locked-tests` reports
+`added after approval: tests/conftest.py`.
+
+Limits worth knowing:
+
+- Locks belong to the active spec. A file that one spec locked is not protected under a
+  later spec unless that spec's `locked_patterns` match it too.
+- gitignored files are never locked. Ignore caches such as `__pycache__/`; otherwise a
+  directory pattern like `tests/acceptance/*` reports each new cache file as added.
+- `check --mode authoring` skips the comparison. It is a CLI option; the MCP tools have no
+  such mode.
+- Deleting a spec and creating it again with `init` discards its earlier approval, so the
+  next `approve` has nothing to compare the locked files with.
+
+## Security model
+
+specguard is a referee for an agent that plays by the rules of its tools. It is not a
+sandbox.
+
+**You, at a terminal, are trusted.** Only `specguard approve` records an approval. It shows
+the whole contract first: every file, each command as the argument list that will run,
+each policy value (with a note where a value switches a gate off), the locked files and
+what changed in them since your last approval. `init` and `use` never approve.
+
+**An agent working through the project's files and the MCP tools** can read the contract,
+propose one, log assumptions and run the check. It cannot approve: no MCP tool does, and
+`specguard approve` without an interactive terminal is refused. If it edits the spec, the
+approval is void, the check fails and the commands are not run. It cannot choose the base
+commit or the check mode over MCP.
+
+**Repository content is untrusted data.** A clone cannot arrive approved, because nothing
+in the repository carries an approval. Specs are parsed as plain data: YAML tags that
+change a value, merge keys and duplicate keys are rejected. specguard reads and writes
+project files only inside the project root. Commands run without a shell, with standard
+input closed, and a bare program name is resolved only from absolute `PATH` entries, never
+from the working directory. Text from files and agents is displayed without terminal
+control characters, and the review panel spells out invisible Unicode characters as
+`<U+202E>`.
+
+**Out of scope: an agent with an unrestricted shell on your account.** It can run
+`specguard approve` on a pseudo-terminal, set the override variable described below, or
+write the approval record directly. The terminal check raises the cost of approving by
+accident or by habit; it does not stop a process that sets out to do it. The same holds
+for `.git/`: whoever can write there can hide a change from every gate. If you need those
+guarantees, run the agent where it cannot reach your state directory or `.git/`.
+
+What you can do with an ordinary setup:
+
+- Deny `specguard approve` in the agent's permission rules. In Claude Code that is a
+  `Bash(specguard approve:*)` entry under `permissions.deny`.
+- Keep `SPECGUARD_ALLOW_HEADLESS_APPROVAL` out of every environment an agent runs in.
+- Remember what a spec's commands are: code from the repository, run with your
+  privileges and your environment once you approve.
+
+### Where approvals live
+
+The active-spec pointer and the approvals are one JSON file per project in a per-user
+state directory:
+
+| Platform | State directory |
+|---|---|
+| any, when `SPECGUARD_STATE_DIR` is set | that directory |
+| Linux and other Unix | `$XDG_STATE_HOME/specguard` when that is an absolute path, else `~/.local/state/specguard` |
+| macOS | `~/Library/Application Support/specguard` |
+| Windows | `%LOCALAPPDATA%\specguard` |
+
+The state directory must be an absolute path outside the project; a relative one, or one
+inside the project root, is refused before anything is read. The CLI you approve with and
+the MCP server must use the same one.
+
+Approvals are per user and per checkout path. A fresh clone, a second worktree, a moved
+project and another machine each start with no active spec and no approval: run
+`specguard use specs/<id>.spec.yaml` and then `specguard approve` there, once.
+
+`SPECGUARD_ALLOW_HEADLESS_APPROVAL=1` lets `approve` run without a terminal. It exists for
+CI, where the pipeline stands for a decision a person already made. Do not set it in a
+shell profile.
+
+## CI and reviewers
+
+A CI job has no state, so it activates the spec, approves it for itself and checks. For a
+workflow that runs on `pull_request`:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    # The branch itself: a merge with main would count main's commits as this spec's work.
+    ref: ${{ github.event.pull_request.head.sha }}
+    fetch-depth: 0   # the spec pins a base commit; a shallow clone does not have it
+- run: pipx install "git+https://github.com/JCMazza/specguard.git@v0.4.0"
+- run: specguard use specs/<id>.spec.yaml
+- run: specguard approve --yes
+  env:
+    SPECGUARD_ALLOW_HEADLESS_APPROVAL: "1"
+- run: specguard check --strict
+```
+
+Be clear about what this proves. The job approves whatever the branch contains, so
+`spec-integrity` and `locked-tests` pass by construction. What CI adds is the other six
+gates on a clean machine: scope, budget, tests, placeholders and the spec's commands.
+`--strict` makes a warning fail the job.
+
+The human check is the review. In a pull request, look at:
+
+- **The spec diff.** A spec that was added shows the contract. A spec that was edited
+  after the work started shows how the contract moved: more files in `touches`, a
+  different command, a loosened policy.
+- **The assumption log**, `.specguard/assumptions.jsonl`: one JSON line per guess.
+- **The verdict and its warnings.** A PASS with warnings names files outside the scope or
+  the absence of new tests. Decide whether each matters. `--strict` is a CLI option; an
+  agent's `verify_implementation` result reports `warnings` as a count beside `passed`.
+- **Locked files.** A diff in a file the spec locks means someone approved again after
+  changing it.
+
+## Reference
+
+```text
+specguard [-C ROOT] [-v] [--version] COMMAND
 ```
 
 | Command | What it does | Options |
 |---|---|---|
-| `frame IDEA` | Ground a rough idea and print the triage | `--top N` (1-20, default 5), `--json` |
-| `init ID` | Create a spec, pin the base commit, activate it | `-t/--touch FILE` (repeatable, required), `--title`, `--intent`, `--check-cmd` (default `pytest -q`), `--base REF` (default `HEAD`) |
-| `use PATH` | Activate and approve an existing spec file | |
-| `show` | Print the active spec and whether it is approved | |
-| `approve` | Show the active spec, then approve its exact text (commands included) | `-y/--yes` skips the confirmation |
-| `check` | Run every gate | `-m/--mode authoring\|implementation` (default `implementation`), `--json` |
-| `assumptions` | List assumptions for the active spec | `-a/--add TEXT` to log one first, `--all` for every spec |
+| `frame IDEA` | Rank candidate files for a rough idea and print the three questions | `--top N`: at most N candidates, 1 to 20, default 5; `--json` |
+| `init ID` | Write `specs/ID.spec.yaml`, pin the base commit, make the spec active. Never approves. Refuses while files have uncommitted changes | `-t/--touch FILE` (required, repeat per file); `--intent TEXT` (required); `--title TEXT` (default: the id); `--check-cmd CMD`: the command that must exit 0 (when left out, `init` names the test command it chose for the declared files, or stops and asks for the option); `--base REF` (default `HEAD`); `--allow-dirty`: start anyway, and count the uncommitted changes as this spec's work |
+| `use PATH` | Make an existing spec file active. Never approves. At a terminal, an approval you gave that file earlier still counts; anywhere else it does not, until you approve again | |
+| `show` | Print the review panel of the active spec | |
+| `approve` | Print the whole contract, ask, and record your approval of that text and of the locked files. Needs an interactive terminal | `-y/--yes`: skip the question, not the terminal check |
+| `check` | Run every gate | `-m/--mode authoring\|implementation` (default `implementation`); `--json`; `--strict`: exit 1 on a warning too |
+| `assumptions` | List the active spec's assumptions, oldest first | `-a/--add TEXT`: log one first; `--all`: every spec's |
+| `done` | Close the active spec. Its approval is kept | |
 
-Global options: `-C/--root DIR` sets the project root (default `.`), and `-v/--verbose`
-writes debug logs to stderr.
+Global options: `-C/--root DIR` sets the project root (default: `$SPECGUARD_ROOT`, then
+the working directory), `-v/--verbose` writes debug logs to stderr, `--version` prints the
+version, and `-h/--help` works on every command. specguard does not search parent
+directories: run it from the project root.
 
-**Exit codes:** `0` passed, `1` verification failed, `2` usage or spec error (printed as a
-one-line `error:` message).
+| Exit code | Meaning |
+|---|---|
+| `0` | The command did what it was asked. For `check`: no gate failed |
+| `1` | `check` only: a gate failed, or a gate warned under `--strict` |
+| `2` | A usage error, or a failure you can fix: no active spec, an invalid spec, `approve` without a terminal. One `error:` line on stderr, nothing on stdout (`approve` prints the panel first) |
+| `3` | `approve` only: you answered no. Nothing was recorded |
 
-**Files specguard writes:**
+`--json` changes what `check` and `frame` print and nothing else: the exit codes are the
+same, and an error is still a line on stderr, not a JSON object.
+
+| Variable | Read by | Meaning |
+|---|---|---|
+| `SPECGUARD_ROOT` | CLI, MCP server | The project root. `-C` overrides it for one CLI command |
+| `SPECGUARD_STATE_DIR` | CLI, MCP server | Where the active-spec pointer and approvals are kept; see [Where approvals live](#where-approvals-live) |
+| `SPECGUARD_ALLOW_HEADLESS_APPROVAL` | CLI | `1` lets `approve` and `use` act as if a person were at a terminal. For CI |
+| `SPECGUARD_LOG_LEVEL` | MCP server | Log level on stderr, default `INFO` |
 
 | File | What it is | Commit it? |
 |---|---|---|
-| `specs/<id>.spec.yaml` | the contract | yes |
-| `.specguard/approved` | SHA-256 of the spec text a human approved | yes: approvals then show up in review |
-| `.specguard/assumptions.jsonl` | the assumption history | yes |
-| `.specguard/active` | the active-spec pointer | no, add it to `.gitignore` |
+| `specs/<id>.spec.yaml` | The contract | Yes |
+| `.specguard/assumptions.jsonl` | The assumption log, one JSON line per entry | Yes |
 
-## Security model
-
-specguard is a referee, not a sandbox. It is designed around three kinds of actor:
-
-- **You, at the CLI**, are trusted. `init`, `use` and `approve` record your approval of a
-  spec's exact text.
-- **An agent over MCP** can read contracts, propose new ones (`init_spec`), log
-  assumptions and run verification. It cannot approve a spec, cannot pick the
-  authoring mode, and cannot get a command executed that you have not approved: an
-  unapproved spec fails `spec-integrity` and its invariant commands are never run.
-  Editing the spec after approval voids the approval.
-- **Repository content** (including a spec file you didn't write) is untrusted data:
-  specs are parsed with `yaml.safe_load` / `tomllib`, duplicate YAML keys are rejected,
-  file access is confined to the project root (symlinks included), and commands run
-  without a shell, with stdin closed, a timeout that kills the whole process tree, and
-  executables resolved only from absolute `PATH` entries (never the working directory).
-  Text from files and agents is stripped of terminal control characters before display.
-
-What it cannot do: an agent that also has a shell or unrestricted file access can edit
-anything specguard can, including `.specguard/approved`. Committing that file makes such
-edits visible in code review; use your agent's permission system to restrict it further.
-
-## Architecture
-
-specguard follows a hexagonal (ports and adapters) design:
+Those are the only files specguard writes in a project. If you commit the log, add these
+two lines to `.gitattributes`, so that two branches which each logged an assumption merge
+without a conflict in a local merge or rebase:
 
 ```text
-src/specguard/
-├── domain/          frozen Pydantic models, Protocol ports, exceptions (no I/O)
-├── rules/           one Strategy class per gate (VerificationRulePort)
-├── services/        use cases with constructor-injected ports (spec, assumptions,
-│                    verification, framing)
-├── infrastructure/  filesystem repository, git change set, repo scanner, subprocess runner
-└── adapters/        Typer CLI, FastMCP server, Rich formatters, composition root (wiring.py)
+.specguard/assumptions.jsonl text eol=lf merge=union
+specs/*.spec.* text eol=lf
 ```
 
-The rules in [`CLAUDE.md`](CLAUDE.md) are enforced by
-[`tests/test_architecture.py`](tests/test_architecture.py), not by convention:
+[docs/reference.md](docs/reference.md) covers the review panel, the JSON output and what to
+do about each error message. The [changelog](CHANGELOG.md) lists what to change when you
+upgrade from 0.3.
 
-- at most 120 lines per file, 25 lines per function and 80 lines per rule;
-- dependencies point inward: `domain` imports only `domain`; `rules`, `services` and
-  `infrastructure` never import each other's layers or `adapters`;
-- the domain is pure: no frameworks, `os`, `pathlib`, `io`, sockets or `open()`;
-- no parsing in the entry adapters;
-- no `Any` in any form (including `typing.Any`, aliases and string annotations), no
-  `pass` / `...`, no stubs or `TODO`s, no functions returning `dict`, no `if/elif` chains
-  longer than two `elif`s;
-- no mocks and no runtime patching in tests;
-- a docstring on every module, class and function.
+## Does it help?
 
-Each of these detectors is itself tested against good and bad code snippets
-([`tests/test_law_checks.py`](tests/test_law_checks.py)).
+See [docs/evaluation.md](docs/evaluation.md).
+
+## How this project uses it
+
+specguard is built with coding agents, under its own gates. [`specs/`](specs/) holds one
+spec per change, and [`.specguard/assumptions.jsonl`](.specguard/assumptions.jsonl) holds
+what the agents guessed along the way. Read that trail for what it is:
+
+- The 0.4 specs were approved on the maintainer's behalf, with the headless override,
+  after the maintainer approved the plan they come from. They show the gates at work, not
+  a person's review of each contract. In several cases the agent changed `touches` during
+  the work and approved the new text itself; the assumption log says where.
+- The eighteen specs from 0.2 and 0.3 predate several gates, among them approval outside
+  the repository, the locked-file snapshot and `strict_scope`. `release-0-3-0` describes a
+  release that was never tagged.
+- Some specs declare more than twenty files. Those are batches, not the single behaviour
+  the format asks for.
+- The initial build has no spec, and neither do a few later commits: the packaging commit
+  for 0.2 and small repairs made while merging branches for 0.4.
+- A spec is pinned to the commit it started from, so it verifies at the commit that
+  introduced it, not at `HEAD`.
+- No spec in the trail locks an acceptance test. The suite covers that workflow in
+  [`tests/test_locked_workflow.py`](tests/test_locked_workflow.py).
 
 ## Development
 
 ```bash
 uv sync
 uv run ruff check . && uv run ruff format --check .
-uv run pyright                      # strict mode
-uv run pytest                       # fails below 100% branch coverage
+uv run pyright
+uv run pytest        # fails below 100% branch coverage
 ```
 
-CI runs all of this on Ubuntu, Windows and macOS with Python 3.12 and 3.13.
-
-specguard is built with specguard. Since the middle of v0.2, every feature has started as a
-spec in [`specs/`](specs/), been implemented against it, and passed `specguard check`
-before being committed. The assumptions made along the way are in
-[`.specguard/assumptions.jsonl`](.specguard/assumptions.jsonl).
-
-## Releasing
-
-1. Bump `version` in `pyproject.toml` (then `uv lock`) and update `CHANGELOG.md`.
-2. Merge to `main`, then tag: `git tag v0.3.0 && git push origin v0.3.0`.
-3. The release workflow checks that the tag matches the version, runs the full quality
-   gate, builds the sdist and wheel, and attaches them to a GitHub Release.
-
-Publishing to PyPI is **off** by default, so nothing becomes public by accident. To enable it:
-
-1. On PyPI, add a trusted publisher for this repository, with workflow `release.yml` and
-   environment `pypi`.
-2. In GitHub, set the repository variable `PUBLISH_TO_PYPI` to `true` (Settings → Secrets
-   and variables → Actions → Variables).
-
-The next version tag will then also publish to PyPI.
+[docs/development.md](docs/development.md) describes the architecture, which of the rules
+in [`CLAUDE.md`](CLAUDE.md) a test enforces, CI and how a release is cut.
 
 ## Limitations
 
-- `frame` matches English words. Non-ASCII words are ignored, and a product name written
-  as one word is split (*JavaScript* → *java*, *script*).
-- Question 2's three answer options are generic; tailor them in your reply when needed.
-- `anti-slop` scans the files declared in `touches`, not every changed file.
-- Edits found only through skip-worktree / assume-unchanged count as changed files but
-  add no lines to `diff-budget`.
-- A background process that detaches into its own session immediately after starting
-  can escape cleanup; everything else a command spawns is killed with it.
-- specguard needs a git repository with at least one commit; `init` says so if not.
+The ones most likely to matter; [docs/limits.md](docs/limits.md) has the rest.
+
+- Paths are compared exactly as git reports them. `touches: [src/Login.py]` does not
+  match git's `src/login.py`, even where the filesystem ignores case.
+- After a merge or a rebase onto newer upstream work, the commits that came in count as
+  this spec's change. Finish a spec before you integrate, or start a new one afterwards.
+- `frame` matches English words by spelling. *parsing* does not match *parser*, and a
+  product name written as one word is split (*JavaScript* becomes *java*, *script*).
+- A background process that a command starts and abandons within about 50 milliseconds
+  can outlive the check.
+- specguard needs a git repository with at least one commit.
 
 ## License
 
