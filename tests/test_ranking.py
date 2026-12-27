@@ -40,23 +40,25 @@ def test_symbol_scan_is_linear_on_unclosed_parentheses() -> None:
 
 def test_read_budget_prefers_path_matches_over_alphabetical_order() -> None:
     """Within the budget, files whose path matches come first; non-code files never count."""
-    paths = ["a/util.py", "b/helpers.py", "z/cart.py", "docs/cart.md"]
-    assert read_budget(paths, ("cart",), 1) == {"z/cart.py"}
-    assert read_budget(paths, ("cart",), 5) == {"a/util.py", "b/helpers.py", "z/cart.py"}
+    cart = frozenset({"cart"})
+    hits = {"a/util.py": frozenset[str](), "b/lib.py": frozenset[str](), "z/cart.py": cart}
+    hits["docs/cart.md"] = cart
+    assert read_budget(hits, 1) == {"z/cart.py"}
+    assert read_budget(hits, 5) == {"a/util.py", "b/lib.py", "z/cart.py"}
 
 
 def test_score_weights_path_hits_over_symbol_hits() -> None:
     """Each keyword scores 3 in the path and 2 in symbols; matched terms keep idea order."""
     keywords = ("cart", "voice", "stream")
-    hit = score_file("src/cart.py", "class VoiceStream: ...", keywords)
+    hit = score_file("src/cart.py", {"cart"}, {"stream", "voice"}, keywords)
     assert hit == CandidateFile(path="src/cart.py", score=7, matched_terms=keywords)
-    assert score_file("src/other.py", "x = 1", keywords) is None
+    assert score_file("src/other.py", (), (), keywords) is None
 
 
-def test_score_without_source_uses_the_path_only() -> None:
-    """When no source is available, only path hits count."""
-    assert score_file("cart.py", None, ("cart",)) == CandidateFile(
-        path="cart.py", score=3, matched_terms=("cart",)
+def test_score_counts_a_keyword_in_both_places_once_each() -> None:
+    """A keyword in the path and in a symbol scores 3 + 2 but is listed once."""
+    assert score_file("cart.py", {"cart"}, {"cart"}, ("cart",)) == CandidateFile(
+        path="cart.py", score=5, matched_terms=("cart",)
     )
 
 

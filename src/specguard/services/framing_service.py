@@ -1,15 +1,16 @@
 """Cold-start framing: turn a one-line idea into a grounded, triage-ready TaskFrame."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from specguard.domain.conventions import is_contract, is_state
 from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.framing import CandidateFile, TaskFrame
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.system_ports import RepoScannerPort
-from specguard.services.keywords import extract_keywords, slugify
-from specguard.services.ranking import read_budget, score_file, top_candidates
+from specguard.services.keywords import extract_keywords, slugify, split_identifier
+from specguard.services.matching import KeywordIndex
+from specguard.services.ranking import read_budget, score_file, symbol_tokens, top_candidates
 from specguard.services.triage import AGENT_INSTRUCTION, build_triage
 
 logger = logging.getLogger(__name__)
@@ -68,11 +69,21 @@ class FramingService:
         """Score every eligible file; skip the scan entirely when there is nothing to match."""
         if not keywords:
             return ()
-        files = self._scanner.list_files()
-        paths = [p for p in files if not (is_contract(p) or is_state(p))]
-        readable = read_budget(paths, keywords, self._max_source_files)
-        sources = (
-            self._reader.read_source(p, MAX_SOURCE_BYTES) if p in readable else None for p in paths
+        index = KeywordIndex.of(keywords)
+        files = (p for p in self._scanner.list_files() if not (is_contract(p) or is_state(p)))
+        in_path = {path: index.hits(split_identifier(path)) for path in files}
+        readable = read_budget(in_path, self._max_source_files)
+        scored = (
+            score_file(path, hits, self._symbol_hits(path, index, readable), keywords)
+            for path, hits in in_path.items()
         )
-        scored = (score_file(p, src, keywords) for p, src in zip(paths, sources, strict=True))
         return top_candidates((c for c in scored if c is not None), limit)
+
+    def _symbol_hits(
+        self, path: str, index: KeywordIndex, readable: Collection[str]
+    ) -> Collection[str]:
+        """Return the keywords among the symbols path defines; none if unread or too large."""
+        if path not in readable:
+            return ()
+        source = self._reader.read_source(path, MAX_SOURCE_BYTES)
+        return index.hits(symbol_tokens(source or ""))

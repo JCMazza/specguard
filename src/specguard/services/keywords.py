@@ -1,96 +1,94 @@
-"""Deterministic keyword extraction, token matching and slug generation for rough ideas."""
+"""Deterministic keyword extraction and slug generation for rough ideas."""
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
-from types import MappingProxyType
-from typing import Self
+import unicodedata
+from collections.abc import Iterable, Sequence
 
-_WORD = re.compile(r"[A-Za-z0-9]+")
+from specguard.services.matching import terms_match
+
+# Letters and digits of any script, without "_": a half-ASCII word must stay one word.
+_WORD = re.compile(r"[^\W_]+")
 # Splits camelCase / PascalCase / acronyms: "HTTPServerError" -> HTTP, Server, Error.
-_CAMEL = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
+# The first branch keeps a plural acronym whole: "APIs" -> API, s (not AP, Is).
+_CAMEL = re.compile(r"[A-Z]{2,}(?=s(?![a-z]))|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
+# "doesn't" -> "does", "user's" -> "user": what is left is an ordinary word or a stopword.
+_CONTRACTION = re.compile(r"(?:n['\u2019]t|['\u2019](?:s|re|ve|ll|d|m))\b", re.IGNORECASE)
 MIN_KEYWORD_LEN = 3
-MIN_STEM_LEN = 4
-# Bounds matching cost (O(keywords x tokens) per file) for arbitrarily long ideas.
+# Bounds matching cost for arbitrarily long ideas.
 MAX_KEYWORDS = 12
 MAX_SLUG_WORDS = 5
 MAX_SLUG_LEN = 48
 FALLBACK_SLUG = "task"
 
-# English function words plus generic dev verbs that say nothing about *where* code lives.
+# English function words, contractions typed without their apostrophe, and generic dev
+# words that say nothing about *where* code lives.
 _STOPWORD_TEXT = """
-    about after again all also and any are because been before being but can could did
-    does doing done during each either else every for from get gets got had has have having
-    how into its just let lets like make makes making may might more most must need needs new
-    not now off once only other our out over please same should some such than that the their
-    them then there these they this those through too under until use used using very via want
-    wants was were what when where which while who why will with within without would yet you
-    your add adds added fix fixes fixed fixing bug bugs issue issues problem problems change
-    changes changed implement implements implemented handle handles handling support supports
-    thing things stuff work works working broken correct correctly properly
+    about above across after again against all almost along already also although always
+    among and any anyone anything are around because been before being below between beyond
+    both but can cannot could currently did does doing done during each either else ever every
+    everyone everything everywhere few for from get gets got had has have having her here hers
+    him his how however instead into its itself just let lets like make makes making many may
+    maybe might more most much must need needs never new nor not nothing now off often once
+    only onto other our out over per please rather really same several she should since some
+    someone something still such than that the their them themselves then there these they
+    this those though through too under unless until upon use used using very via want wants
+    was were what when where whether which while who whose why will with within without would
+    yet you your arent cant couldnt didnt doesnt dont hadnt hasnt havent isnt shouldnt wasnt
+    werent wont wouldnt add adds added adding fix fixes fixed fixing bug bugs issue issues
+    problem problems change changes changed changing implement implements implemented
+    implementing handle handles handled handling support supports supported supporting thing
+    things stuff work works worked working broken correct correctly properly
     """
 STOPWORDS = frozenset(_STOPWORD_TEXT.split())
 
 
+def _fold(text: str) -> str:
+    """Fold accents to ASCII ('café' -> 'cafe') and blank out scripts without letter case.
+
+    Cased letters that do not fold (ß, Cyrillic) stay, so their word is still seen as
+    non-ASCII and dropped whole; ideographs become spaces, so '修复login' keeps 'login'.
+    """
+    if text.isascii():
+        return text
+    letters = (c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    return "".join(c if c.isascii() or c.lower() != c.upper() else " " for c in letters)
+
+
 def split_identifier(text: str) -> list[str]:
-    """Split text into lowercase tokens across spaces, paths, snake_case and camelCase."""
-    return [part.lower() for word in _WORD.findall(text) for part in _CAMEL.findall(word)]
+    """Split text into lowercase ASCII tokens across spaces, paths, snake_case and camelCase."""
+    words = (word for word in _WORD.findall(_fold(text)) if word.isascii())
+    return [part.lower() for word in words for part in _CAMEL.findall(word)]
+
+
+def _merged(kept: list[str], token: str) -> list[str]:
+    """Return kept plus token, or with token folded into the inflected forms it matches.
+
+    The shortest form stays, in the earliest slot: 'test' matches every inflection of
+    itself, and counting 'tests' as well would score one concept twice.
+    """
+    slots = [i for i, word in enumerate(kept) if terms_match(word, token)]
+    if not slots:
+        return [*kept, token]
+    merged = [word for i, word in enumerate(kept) if i not in slots[1:]]
+    merged[slots[0]] = min((token, *(kept[i] for i in slots)), key=len)
+    return merged
+
+
+def _distinct(tokens: Iterable[str]) -> tuple[str, ...]:
+    """Return the first MAX_KEYWORDS words, one per group of inflected forms."""
+    kept: list[str] = []
+    for token in tokens:
+        kept = _merged(kept, token)
+        if len(kept) == MAX_KEYWORDS:
+            break
+    return tuple(kept)
 
 
 def extract_keywords(raw_idea: str) -> tuple[str, ...]:
-    """Return up to 12 meaningful, de-duplicated terms in order of first appearance."""
-    tokens = split_identifier(raw_idea)
+    """Return up to 12 meaningful terms in order of first appearance, one per inflected word."""
+    tokens = split_identifier(_CONTRACTION.sub(" ", raw_idea))
     kept = (t for t in tokens if len(t) >= MIN_KEYWORD_LEN and not t.isdigit())
-    return tuple(dict.fromkeys(t for t in kept if t not in STOPWORDS))[:MAX_KEYWORDS]
-
-
-def terms_match(keyword: str, token: str) -> bool:
-    """Return True for equal terms, or a shared stem of at least 4 characters.
-
-    The stem rule lets 'interrupt' match 'interrupts' and 'stream' match 'streaming'
-    without a stemming dependency, while 'cart' never matches 'car'.
-    """
-    if keyword == token:
-        return True
-    shorter = min(len(keyword), len(token))
-    return shorter >= MIN_STEM_LEN and (token.startswith(keyword) or keyword.startswith(token))
-
-
-@dataclass(frozen=True)
-class TokenIndex:
-    """A file's tokens, indexed so each keyword is matched without scanning them all.
-
-    Stem matches need a shared prefix with a shorter side of at least 4 letters, so
-    they only occur between tokens with the same first 4 letters: grouping tokens by
-    that prefix makes matching O(tokens + keywords) instead of O(tokens x keywords).
-
-    Attributes:
-        exact: Every distinct token.
-        by_stem: Tokens of 4+ letters grouped by their first 4 letters.
-    """
-
-    exact: frozenset[str]
-    by_stem: Mapping[str, tuple[str, ...]]
-
-    @classmethod
-    def of(cls, tokens: Iterable[str]) -> Self:
-        """Index tokens (duplicates are ignored)."""
-        unique = frozenset(tokens)
-        groups: dict[str, list[str]] = {}
-        for token in unique:
-            if len(token) >= MIN_STEM_LEN:
-                groups.setdefault(token[:MIN_STEM_LEN], []).append(token)
-        stems = MappingProxyType({stem: tuple(words) for stem, words in groups.items()})
-        return cls(exact=unique, by_stem=stems)
-
-    def matches(self, keyword: str) -> bool:
-        """Return True if keyword terms_match any indexed token."""
-        if keyword in self.exact:
-            return True
-        bucket = (
-            self.by_stem.get(keyword[:MIN_STEM_LEN], ()) if len(keyword) >= MIN_STEM_LEN else ()
-        )
-        return any(terms_match(keyword, token) for token in bucket)
+    return _distinct(t for t in kept if t not in STOPWORDS)
 
 
 def slugify(keywords: Sequence[str]) -> str:

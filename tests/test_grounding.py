@@ -1,14 +1,8 @@
-"""Keyword extraction, slugs and term matching for rough ideas."""
+"""Keyword extraction and slugs for rough ideas."""
 
 import pytest
 
-from specguard.services.keywords import (
-    TokenIndex,
-    extract_keywords,
-    slugify,
-    split_identifier,
-    terms_match,
-)
+from specguard.services.keywords import extract_keywords, slugify, split_identifier
 
 
 def test_keywords_drop_stopwords_short_words_digits_and_duplicates() -> None:
@@ -37,6 +31,60 @@ def test_keywords_all_noise_is_empty() -> None:
 
 
 @pytest.mark.parametrize(
+    ("idea", "keywords"),
+    [
+        ("login doesn't work when the password isn't set", "login password set"),
+        ("login DOESN\u2019T work, the user's token won't refresh", "login user token refresh"),
+        ("retries dont stop and cannot be cancelled per call", "retries stop cancelled call"),
+        ("token expires between calls instead of after logout", "token expires calls logout"),
+        ("rename 'status' to 'state' in every model", "rename status state model"),
+    ],
+)
+def test_keywords_ignore_contractions_and_function_words(idea: str, keywords: str) -> None:
+    """Contractions leave no fragments ('doesn', 'isn'), and function words carry no meaning."""
+    assert extract_keywords(idea) == tuple(keywords.split())
+
+
+@pytest.mark.parametrize(
+    ("idea", "keywords"),
+    [
+        ("validate UUIDs in URLs", "validate uuid url"),
+        ("rate limit the REST APIs", "rate limit rest api"),
+        ("parseURLsFromText", "parse url text"),
+        ("HTTPServerError in the CSS loader", "http server error css loader"),
+        ("café menu export fails for résumé uploads", "cafe menu export fails resume uploads"),
+        ("cafe\u0301 menu", "cafe menu"),
+        ("поиск по größe index", "index"),
+        ("修复login接口的timeout", "login timeout"),
+    ],
+)
+def test_keywords_keep_plural_acronyms_and_fold_accents(idea: str, keywords: str) -> None:
+    """'APIs' is 'api', accents fold to ASCII, and other scripts never leave half a word."""
+    assert extract_keywords(idea) == tuple(keywords.split())
+
+
+@pytest.mark.parametrize(
+    ("idea", "keywords"),
+    [
+        ("tests-added gate should count renamed test files", "test gate count renamed files"),
+        ("testing the tests: test them", "test"),
+        ("repeatedly repeat repeated uploads", "repeat uploads"),
+        ("scanner scans; the scan scanned", "scan"),
+    ],
+)
+def test_keywords_keep_one_form_of_each_inflected_word(idea: str, keywords: str) -> None:
+    """Inflections of one word merge into its shortest form, in the earliest slot."""
+    assert extract_keywords(idea) == tuple(keywords.split())
+
+
+def test_split_identifier_gives_paths_the_same_treatment() -> None:
+    """Path and symbol words are folded and split like idea words, so the two sides can match."""
+    assert split_identifier("docs/Café_Menü.md listIDs größe") == [
+        "docs", "cafe", "menu", "md", "list", "id", "s",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
     ("keywords", "slug"),
     [
         (("race", "condition"), "race-condition"),
@@ -49,33 +97,3 @@ def test_keywords_all_noise_is_empty() -> None:
 def test_slugify_bounds(keywords: tuple[str, ...], slug: str) -> None:
     """Slugs keep at most 5 words and 48 characters, cutting at word boundaries."""
     assert slugify(keywords) == slug
-
-
-@pytest.mark.parametrize(
-    ("keyword", "token", "expected"),
-    [
-        ("cart", "cart", True),
-        ("interrupt", "interrupts", True),
-        ("streaming", "stream", True),
-        ("cart", "carts", True),
-        ("cart", "car", False),
-        ("api", "apis", False),
-        ("voice", "invoice", False),
-    ],
-)
-def test_terms_match_requires_equality_or_a_four_letter_stem(
-    keyword: str, token: str, expected: bool
-) -> None:
-    """Shared prefixes of 4+ characters match; shorter overlaps and infixes do not."""
-    assert terms_match(keyword, token) is expected
-
-
-WORDS = ("cart", "carts", "car", "cartography", "stream", "streaming", "str", "voice", "invoice")
-
-
-def test_token_index_agrees_with_pairwise_matching() -> None:
-    """The prefix index gives exactly the answers of checking every token pair."""
-    index = TokenIndex.of([*WORDS, "cart"])
-    for keyword in (*WORDS, "cartographer", "x", "stre"):
-        expected = any(terms_match(keyword, token) for token in WORDS)
-        assert index.matches(keyword) is expected, keyword
