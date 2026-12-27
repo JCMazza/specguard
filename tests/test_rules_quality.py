@@ -21,8 +21,8 @@ def test_anti_slop_passes_clean_code() -> None:
     result = _slop({"src/app.py": CLEAN}).evaluate(make_ctx())
     assert (result.rule_id, result.status) == ("anti-slop", RuleStatus.PASS)
     assert result.message == (
-        "No slop detected in 1 file(s): looked for marker words such as TODO, "
-        "stub bodies in Python."
+        "No slop detected in 1 declared file(s), the only ones read: "
+        "looked for marker words such as TODO, stub bodies in Python."
     )
 
 
@@ -40,7 +40,7 @@ def test_a_clean_result_names_only_what_these_files_were_searched_for(
     """A Rust or Go project reads that its placeholders were looked for, and nothing on Python."""
     ctx = make_ctx(make_spec(touches=paths))
     message = _slop(dict.fromkeys(paths, "text = 1\n")).evaluate(ctx).message
-    assert message.endswith(f"file(s): looked for marker words such as TODO{beyond}.")
+    assert message.endswith(f"the only ones read: looked for marker words such as TODO{beyond}.")
 
 
 def test_anti_slop_flags_python_stub_and_marker_with_path() -> None:

@@ -15,9 +15,8 @@ REFUSAL = (
     "Approval needs an interactive terminal, and this command has none. A person runs "
     "`specguard approve` directly in a terminal; an agent asks the user to do so."
 )
-APPROVED = (
-    rf"Approved {re.escape(CALC)} \([0-9a-f]{{12}}\)\. Implement it, then run `specguard check`\."
-)
+AFTER = re.escape("Tell the agent it is approved. When it reports done, run `specguard check`.")
+APPROVED = rf"Approved {re.escape(CALC)} \([0-9a-f]{{12}}\)\. {AFTER}"
 
 
 def _last_line(output: str) -> str:

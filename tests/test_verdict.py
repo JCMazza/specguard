@@ -29,10 +29,11 @@ def _report(*statuses: RuleStatus) -> VerificationReport:
 
 
 def _verdict(report: VerificationReport) -> str:
-    """Render the scorecard and return its last line."""
+    """Render the scorecard and return its verdict line."""
     console = Console(record=True, width=200)
     render_report(console, report, as_json=False)
-    return console.export_text().splitlines()[-1]
+    (line,) = (row for row in console.export_text().splitlines() if row.startswith("VERDICT: "))
+    return line
 
 
 def test_a_report_counts_its_warnings_and_serialises_the_count() -> None:

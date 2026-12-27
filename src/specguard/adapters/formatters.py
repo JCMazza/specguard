@@ -74,7 +74,7 @@ def _verdict(report: VerificationReport) -> Text:
 
 
 def render_report(console: Console, report: VerificationReport, *, as_json: bool) -> None:
-    """Print the gate table, the spec's assumptions and the verdict, or the report as JSON."""
+    """Print the gate table, the assumptions, the verdict and its limit, or the report as JSON."""
     if as_json:
         render_json(console, report)
         return
@@ -88,6 +88,8 @@ def render_report(console: Console, report: VerificationReport, *, as_json: bool
     console.print(table)
     render_assumption_summary(console, report.assumptions, report.assumption_log_error)
     console.print(_verdict(report))
+    if report.not_judged:
+        console.print(report.not_judged)
 
 
 def render_assumptions(console: Console, assumptions: Sequence[Assumption]) -> None:

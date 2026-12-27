@@ -32,6 +32,8 @@ CHECK_CMD_HELP = (
     'One command, run without a shell: no &&, |, > or NAME=value (use sh -c "..."). '
     "Default: the test command for the touched files' language."
 )
+# The agent implements; what is left to the person who approves is to start and to check it.
+AFTER_APPROVAL = "Tell the agent it is approved. When it reports done, run `specguard check`."
 CHOSEN = (
     "No --check-cmd given: the invariant runs `{command}` because {reason}. "
     "Edit the spec file to run another command."
@@ -105,7 +107,7 @@ def approve(
         raise typer.Exit(EXIT_DECLINED)
     services.approval.approve(review)
     approved = f"{exact(review.loaded.path)} ({review.loaded.fingerprint[:12]})"
-    typer.echo(f"Approved {approved}. Implement it, then run `specguard check`.")
+    typer.echo(f"Approved {approved}. {AFTER_APPROVAL}")
 
 
 @guarded

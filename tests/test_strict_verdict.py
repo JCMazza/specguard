@@ -46,7 +46,7 @@ def test_a_strict_report_fails_on_a_warning_and_its_verdict_says_why(
     report = _strict_report(*statuses)
     console = Console(record=True, width=200)
     render_report(console, report, as_json=False)
-    assert (report.passed, console.export_text().splitlines()[-1]) == (passed, line)
+    assert (report.passed, line in console.export_text().splitlines()) == (passed, True)
 
 
 def test_the_report_says_whether_the_run_was_strict() -> None:

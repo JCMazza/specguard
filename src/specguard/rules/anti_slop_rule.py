@@ -42,7 +42,10 @@ class AntiSlopRule:
             message = f"{len(findings)} finding(s) in declared files."
             return result(self.rule_id, RuleStatus.FAIL, message, findings)
         read = [path for path, found in scans.items() if found is not None]
-        message = f"No slop detected in {len(read)} file(s): looked for {looked_for(read)}."
+        message = (
+            f"No slop detected in {len(read)} declared file(s), the only ones read: "
+            f"looked for {looked_for(read)}."
+        )
         return result(self.rule_id, RuleStatus.PASS, message)
 
     def _scan(self, path: str) -> list[str] | None:

@@ -6,6 +6,8 @@ from specguard.domain.base import FrozenModel
 from specguard.domain.models import Assumption, Mode
 from specguard.domain.results import RuleResult, RuleStatus
 
+NOT_JUDGED = "No gate judges whether the change does what the intent says: review the diff."
+
 
 class VerificationReport(FrozenModel):
     """Aggregated scorecard for one verification run.
@@ -40,3 +42,9 @@ class VerificationReport(FrozenModel):
     def warnings(self) -> int:
         """Return how many rules warned: what each one checked is neither proven nor refuted."""
         return sum(r.status is RuleStatus.WARN for r in self.results)
+
+    @computed_field
+    @property
+    def not_judged(self) -> str | None:
+        """Return what a passing implementation check leaves to its reader; None for any other."""
+        return NOT_JUDGED if self.passed and self.mode is Mode.IMPLEMENTATION else None

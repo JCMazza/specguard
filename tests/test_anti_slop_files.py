@@ -29,9 +29,9 @@ def test_files_not_created_yet_are_left_to_touched_files() -> None:
     """Before any code exists there is nothing to scan, and the message says so."""
     result = _check(("src/app.py", "src/new.py"), {})
     assert (result.status, result.findings) == (RuleStatus.PASS, ())
-    assert result.message.startswith("No slop detected in 0 file(s): ")
+    assert result.message.startswith("No slop detected in 0 declared file(s), the only ones read: ")
     partly = _check(("src/app.py", "src/new.py"), {"src/app.py": CLEAN}, changed=("src/app.py",))
-    assert partly.message.startswith("No slop detected in 1 file(s): ")
+    assert partly.message.startswith("No slop detected in 1 declared file(s), the only ones read: ")
 
 
 def test_a_file_the_change_deletes_is_left_to_touched_files() -> None:
@@ -39,7 +39,7 @@ def test_a_file_the_change_deletes_is_left_to_touched_files() -> None:
     touches = ("src/gone.py", "src/app.py")
     result = _check(touches, {"src/app.py": CLEAN}, changed=touches)
     assert (result.status, result.findings) == (RuleStatus.PASS, ())
-    assert result.message.startswith("No slop detected in 1 file(s): ")
+    assert result.message.startswith("No slop detected in 1 declared file(s), the only ones read: ")
 
 
 def test_a_file_that_exists_but_cannot_be_read_fails_closed(tmp_path: Path) -> None:
@@ -82,7 +82,7 @@ def test_declared_paths_are_normalised_and_read_once(touches: tuple[str, ...]) -
     result = _check(touches, {"src/app.py": STUB}, changed=("src/app.py",))
     assert result.findings == ("src/app.py: line 1: stub body in main()",)
     clean = _check(touches, {"src/app.py": CLEAN}, changed=("src/app.py",))
-    assert clean.message.startswith("No slop detected in 1 file(s): ")
+    assert clean.message.startswith("No slop detected in 1 declared file(s), the only ones read: ")
 
 
 def test_suffix_case_does_not_change_the_detector() -> None:
@@ -107,7 +107,7 @@ def test_marker_files_may_be_empty() -> None:
     touches = ("src/pkg/__init__.py", "src/pkg/py.typed", "assets/.gitkeep")
     result = _check(touches, dict.fromkeys(touches, ""))
     assert result.status is RuleStatus.PASS
-    assert result.message.startswith("No slop detected in 3 file(s): ")
+    assert result.message.startswith("No slop detected in 3 declared file(s), the only ones read: ")
 
 
 def test_one_unanalysable_file_does_not_hide_the_others() -> None:
