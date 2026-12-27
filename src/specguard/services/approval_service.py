@@ -1,10 +1,10 @@
-"""What a person is shown before approving a contract: the spec and the facts around it."""
+"""Approval of a contract: what a person is shown first, and the record of their answer."""
 
 from dataclasses import dataclass
 
 from specguard.domain.conventions import STATE_DIR
 from specguard.domain.exceptions import CommandExecutionError
-from specguard.domain.models import LoadedSpec
+from specguard.domain.models import ApprovalRecord, LoadedSpec
 from specguard.domain.ports import SourceReaderPort
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
@@ -34,7 +34,10 @@ class SpecReview:
 
 
 class ApprovalService:
-    """Assembles the review of a spec. All I/O goes through the injected ports."""
+    """Reviews specs and records approvals; nothing else in specguard approves a spec.
+
+    All I/O goes through the injected ports.
+    """
 
     def __init__(
         self, files: SourceReaderPort, store: ApprovalStorePort, changes: ChangeSetPort
@@ -58,6 +61,16 @@ class ApprovalService:
             base_is_head=self._base_is_head(loaded.spec.base_ref),
             legacy_approval_file=self._files.read_file(LEGACY_APPROVAL_FILE) is not None,
         )
+
+    def approve(self, review: SpecReview) -> None:
+        """Record that the user approved exactly the text that was reviewed.
+
+        Taking the review (not re-reading the file) means an edit made between review
+        and approval is never approved by accident. Approvals are kept per spec path,
+        so approving one spec leaves every other approval in place.
+        """
+        loaded = review.loaded
+        self._store.approve(loaded.path, ApprovalRecord(fingerprint=loaded.fingerprint))
 
     def _base_is_head(self, base_ref: str) -> bool:
         """Return True only when base_ref and HEAD are known to name the same commit."""

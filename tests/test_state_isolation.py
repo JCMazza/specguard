@@ -7,10 +7,11 @@ import pytest
 
 from specguard.adapters.wiring import build_services
 from specguard.infrastructure.state_location import project_key
-from tests.cli_helpers import INTENT, init_committed_spec, run_cli
+from tests.cli_helpers import INTENT, init_committed_spec, run_as_person, run_cli
 from tests.conftest import git
 
 PLANTED = "specs/planted.spec.yaml"
+INIT_TWO = ("init", "two", "-t", "a.py", *INTENT)
 PLANTED_TEXT = """\
 id: planted
 title: Shipped with the repository
@@ -38,7 +39,7 @@ def test_approval_files_shipped_in_a_repository_are_ignored(git_repo: Path) -> N
     _plant(git_repo, ".specguard/approved", f"{fingerprint}\n")
     code, out = run_cli(git_repo, "check")
     assert (code, "No active spec" in out) == (2, True)
-    build_services(git_repo).spec.activate(PLANTED, approve=False)
+    build_services(git_repo).spec.activate(PLANTED, keep_approval=True)
     code, out = run_cli(git_repo, "check")
     assert (code, "Invariant commands not run" in out) == (1, True)
     assert not (git_repo / "ran-unapproved").exists()
@@ -53,15 +54,17 @@ def test_a_clone_does_not_inherit_the_approval(
     git(clone, "clone", "-q", str(git_repo), ".")
     code, out = run_cli(clone, "check")
     assert (code, "No active spec" in out) == (2, True)
-    assert "Approval: approved" in run_cli(clone, "use", "specs/calc.spec.yaml")[1]
+    assert "Approval: NOT APPROVED" in run_as_person(clone, "use", "specs/calc.spec.yaml")[1]
+    assert run_as_person(clone, "approve", "--yes")[0] == 0
+    assert "Approval: approved" in run_cli(clone, "show")[1]
     assert "Approval: approved" in run_cli(git_repo, "show")[1]
 
 
 def test_the_project_receives_only_the_assumption_log(git_repo: Path, user_state_dir: Path) -> None:
     """init, use and approve write one record in the user's state directory, not the project."""
     init_committed_spec(git_repo)
-    assert run_cli(git_repo, "use", "specs/calc.spec.yaml")[0] == 0
-    assert run_cli(git_repo, "approve", "--yes")[0] == 0
+    assert run_as_person(git_repo, "use", "specs/calc.spec.yaml")[0] == 0
+    assert run_as_person(git_repo, "approve", "--yes")[0] == 0
     assert not (git_repo / ".specguard").exists()
     assert run_cli(git_repo, "assumptions", "--add", "a guess")[0] == 0
     assert [path.name for path in (git_repo / ".specguard").iterdir()] == ["assumptions.jsonl"]
@@ -81,7 +84,6 @@ def test_approval_never_writes_through_a_link_planted_in_the_project(
     except OSError:  # Windows without the symlink privilege
         pytest.skip("this OS account may not create symlinks")
     init_committed_spec(git_repo)
-    assert run_cli(git_repo, "approve", "--yes")[0] == 0
     assert precious.read_text(encoding="utf-8") == "precious\n"
 
 
@@ -91,14 +93,16 @@ def test_a_corrupt_state_record_is_a_clean_cli_error(git_repo: Path, user_state_
     record = user_state_dir / "projects" / f"{project_key(git_repo.resolve())}.json"
     record.write_text("<<<<<<< not a record\n", encoding="utf-8")
     spec = "specs/calc.spec.yaml"
-    for command in (("show",), ("check",), ("use", spec), ("init", "two", "-t", "a.py", *INTENT)):
-        code, out = run_cli(git_repo, *command)
+    for command in (("show",), ("check",), ("use", spec), ("approve",), ("done",), INIT_TWO):
+        code, out = run_as_person(git_repo, *command)
         message = " ".join(out.split())  # a long temp path makes the terminal wrap the line
         assert (code, "Delete it" in message, "Traceback" in message) == (2, True, False)
     assert record.read_text(encoding="utf-8") == "<<<<<<< not a record\n"
     assert [path.name for path in (git_repo / "specs").iterdir()] == ["calc.spec.yaml"]
     record.unlink()
-    assert "Approval: approved" in run_cli(git_repo, "use", spec)[1]
+    for command in (("use", spec), ("approve", "--yes")):
+        assert run_as_person(git_repo, *command)[0] == 0
+    assert "Approval: approved" in run_cli(git_repo, "show")[1]
 
 
 def test_a_failed_init_leaves_no_spec_and_can_be_repeated(
@@ -113,4 +117,4 @@ def test_a_failed_init_leaves_no_spec_and_can_be_repeated(
     assert not (git_repo / "specs" / "calc.spec.yaml").exists()
     user_state_dir.unlink()
     assert run_cli(git_repo, *command)[0] == 0
-    assert "Approval: approved" in run_cli(git_repo, "show")[1]
+    assert "Approval: NOT APPROVED" in run_cli(git_repo, "show")[1]

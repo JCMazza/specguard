@@ -22,6 +22,7 @@ COMMANDS = [
     ("check",),
     ("show",),
     ("approve", "--yes"),
+    ("done",),
     ("use", PLANTED),
     ("init", "other", "-t", "a.py", *INTENT),
     ("assumptions", "--add", "a guess"),

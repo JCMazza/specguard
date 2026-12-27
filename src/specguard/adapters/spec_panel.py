@@ -24,6 +24,8 @@ _FRAME = 4
 # Where a wrapped line continues: deeper than any line the panel starts itself.
 _HANGING = " " * 8
 _APPROVAL = {True: "approved", False: "NOT APPROVED"}
+# The approval line while `specguard approve` runs, keyed by whether --yes skips the question.
+IN_PROGRESS = {False: "waiting for your answer", True: "confirmed with --yes"}
 _BASE = {True: "current HEAD", False: "NOT the current HEAD"}
 # Policy values (as written in a spec) that switch a gate off or leave it without a
 # limit. A reviewer must not have to know the defaults to notice a weakened contract.

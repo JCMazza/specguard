@@ -50,7 +50,7 @@ def init_spec(
     draft = SpecDraft(
         spec_id=spec_id, touches=touches, intent=intent, check_cmd=check_cmd, title=title, base=base
     )
-    return build_services(project_root()).spec.init_spec(draft, approve=False).spec
+    return build_services(project_root()).spec.init_spec(draft).spec
 
 
 def get_active_spec() -> LoadedSpec:

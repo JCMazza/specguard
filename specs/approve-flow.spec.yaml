@@ -1,0 +1,40 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "approve-flow"
+title: "One command approves, and only with a person present"
+intent: "specguard approve is the only command that records approval. init writes and activates a draft, prints the review panel and the next step, and never approves; if a later step fails it leaves no spec file behind. use only activates: it keeps an approval stored for that file when a person is present, and otherwise activates the spec unapproved and says so. approve prints the panel, refuses with exit 2 unless stdin is a terminal or SPECGUARD_ALLOW_HEADLESS_APPROVAL=1 is set, asks unless --yes, then records; its panel describes the moment (waiting for your answer) and its last line says what was approved and what comes next. Declining or aborting the prompt records nothing, says so, and exits 3. done clears the active spec and prints Closed <id>; afterwards check and the MCP tools report that no spec is active."
+touches:
+  - "src/specguard/adapters/cli.py"
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/adapters/cli_support.py"
+  - "src/specguard/adapters/spec_panel.py"
+  - "src/specguard/adapters/mcp_server.py"
+  - "src/specguard/services/spec_service.py"
+  - "src/specguard/services/approval_service.py"
+  - "tests/cli_helpers.py"
+  - "tests/conftest.py"
+  - "tests/test_approve_flow.py"
+  - "tests/test_approval.py"
+  - "tests/test_cli.py"
+  - "tests/test_recreated_spec.py"
+  - "tests/test_spec_roundtrip.py"
+  - "tests/test_spec_service.py"
+  - "tests/test_state_isolation.py"
+  - "tests/test_state_placement.py"
+  - "tests/test_adapter_support.py"
+  - "tests/test_approval_service.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "fa814c2a64a6c115f98d163e76239e2beb77d0fc"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

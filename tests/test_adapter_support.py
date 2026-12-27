@@ -92,9 +92,12 @@ def test_services_share_one_record_however_the_root_is_spelled(
     (tmp_path / "x.spec.toml").write_text(
         'id = "x"\ntitle = "T"\nintent = "I"\ntouches = ["a"]\n', encoding="utf-8"
     )
-    build_services(tmp_path).spec.activate("x.spec.toml", approve=True)
-    indirect = build_services(tmp_path / "sub" / "..").spec
-    assert indirect.is_approved(indirect.active_spec())
+    direct = build_services(tmp_path)
+    direct.approval.approve(
+        direct.approval.review(direct.spec.activate("x.spec.toml", keep_approval=True))
+    )
+    indirect = build_services(tmp_path / "sub" / "..")
+    assert indirect.approval.review(indirect.spec.active_spec()).approved
     assert len(list((user_state_dir / "projects").iterdir())) == 1
 
 

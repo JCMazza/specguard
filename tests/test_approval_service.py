@@ -1,10 +1,11 @@
-"""ApprovalService.review: the facts a person is shown before approving a contract."""
+"""ApprovalService: what a person is shown before approving, and how approval is kept."""
 
 import pytest
 
 from specguard.domain.models import ApprovalRecord, LoadedSpec
 from specguard.services.approval_service import LEGACY_APPROVAL_FILE, ApprovalService
-from tests.builders import FINGERPRINT, make_loaded, make_spec
+from specguard.services.spec_service import SpecService
+from tests.builders import FINGERPRINT, make_draft, make_loaded, make_spec
 from tests.fake_runners import HEAD_SHA, FakeChangeSet
 from tests.fake_state import FakeApprovalStore
 from tests.fakes import FakeRepository
@@ -64,3 +65,24 @@ def test_a_review_notices_a_legacy_approval_file(files: dict[str, str], legacy: 
     """The file specguard 0.3 kept in the repository is reported, never read as an approval."""
     review = _service(files=files).review(make_loaded())
     assert (review.legacy_approval_file, review.approved) == (legacy, False)
+
+
+def test_approving_a_review_records_exactly_the_text_that_was_reviewed() -> None:
+    """The record pins the reviewed fingerprint, so a later edit is unapproved again."""
+    store, loaded = FakeApprovalStore(), make_loaded()
+    service = _service(store)
+    service.approve(service.review(loaded))
+    edited = loaded.model_copy(update={"fingerprint": "edited-after-review"})
+    assert store.approvals == {loaded.path: ApprovalRecord(fingerprint=FINGERPRINT)}
+    assert (service.review(loaded).approved, service.review(edited).approved) == (True, False)
+
+
+@pytest.mark.parametrize("keep_approval", [True, False])
+def test_activating_a_spec_keeps_its_approval_only_when_told_to(keep_approval: bool) -> None:
+    """Switching specs never grants approval, and drops a stored one unless a person asked."""
+    repo, store = FakeRepository(), FakeApprovalStore()
+    specs, approvals = SpecService(repo, store, FakeChangeSet()), _service(store)
+    proposed = specs.init_spec(make_draft())
+    approvals.approve(approvals.review(proposed))
+    again = specs.activate(proposed.path, keep_approval=keep_approval)
+    assert (again, approvals.review(again).approved) == (proposed, keep_approval)

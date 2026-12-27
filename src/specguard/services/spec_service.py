@@ -1,21 +1,24 @@
-"""Spec lifecycle use cases: create, activate and inspect atomic contracts."""
+"""Spec lifecycle use cases: propose, activate and close atomic contracts."""
 
 import logging
 
-from specguard.domain.exceptions import SpecValidationError, StateError
-from specguard.domain.models import MAX_SPEC_LINES, ApprovalRecord, LoadedSpec
+from specguard.domain.exceptions import SpecGuardError
+from specguard.domain.models import MAX_SPEC_LINES, LoadedSpec
 from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
-from specguard.services.active_spec import is_approved, load_active_spec
+from specguard.services.active_spec import load_active_spec, no_active_spec
 from specguard.services.spec_draft import SpecDraft
-from specguard.services.spec_template import render_spec_yaml
+from specguard.services.spec_writer import check_line_budget, write_spec
 
 logger = logging.getLogger(__name__)
 
 
 class SpecService:
-    """Creates and activates specs. All I/O goes through the injected ports."""
+    """Creates, activates and closes specs; it never approves one (see ApprovalService).
+
+    All I/O goes through the injected ports.
+    """
 
     def __init__(
         self,
@@ -28,7 +31,7 @@ class SpecService:
 
         Args:
             repo: Spec files in the project.
-            store: The user's active-spec pointer and approvals.
+            store: The user's active-spec pointer, and approvals to forget.
             changes: Resolves the starting commit recorded as base_ref.
             max_lines: Line budget enforced when a spec is created or activated.
         """
@@ -37,71 +40,72 @@ class SpecService:
         self._changes = changes
         self._max_lines = max_lines
 
-    def init_spec(self, draft: SpecDraft, *, approve: bool) -> LoadedSpec:
+    def init_spec(self, draft: SpecDraft) -> LoadedSpec:
         """Write a starter spec from draft, pinned to its base commit, and activate it.
 
-        Args:
-            draft: What to create.
-            approve: True only when a human asked for it (CLI). Specs proposed by an
-                agent stay unapproved until a human runs `specguard approve`.
+        The spec is a proposal: nothing here approves it. The file is written only once
+        the draft is known to be valid (see write_spec), and is removed again if it
+        cannot be activated, so a failed init can be repeated as it is.
 
         Raises:
             SpecValidationError: Invalid draft, over budget, or the spec already exists.
             CommandExecutionError: draft.base does not resolve to a commit.
-            StateError: The user's state cannot be read or written; no spec file is left.
+            StateError: The user's state cannot be read or written.
         """
-        spec = draft.to_spec()
-        # Pin the sha now: if the agent later commits its work, HEAD moves but the
-        # recorded base does not, so the gates still see every change.
-        spec = spec.model_copy(update={"base_ref": self._changes.resolve_commit(draft.base)})
-        content = render_spec_yaml(spec, self._max_lines)
-        # Check the budget before writing so a bloated spec never lands on disk.
-        self._check_budget(len(content.splitlines()), spec.id)
-        path = self._repo.save_spec(spec.id, content)
-        return self._activate_new(path, approve=approve)
+        path = write_spec(self._repo, self._changes, draft, self._max_lines)
+        try:
+            # The file is new, so an approval stored for its path belongs to a file that
+            # is gone. Kept, it would approve a proposal that repeats the old text.
+            return self.activate(path, keep_approval=False)
+        except SpecGuardError:
+            # Left behind, the file would make the next init of this id fail as a duplicate.
+            self._repo.discard_spec(path)
+            raise
 
-    def activate(self, spec_path: str, *, approve: bool) -> LoadedSpec:
+    def activate(self, spec_path: str, *, keep_approval: bool) -> LoadedSpec:
         """Make an existing spec file active after validating schema and budget.
 
         The pointer only moves once the spec is valid, so a rejected spec never
-        replaces the active one. With approve, its exact text is approved too.
+        replaces the active one.
+
+        Args:
+            spec_path: Project-relative or absolute path of the spec file.
+            keep_approval: Pass True only when a person asked for the switch. Otherwise
+                the approval stored for this path is forgotten, so that activating a
+                spec can never bring an approval back without the user.
 
         Raises:
             SpecNotFoundError: The file does not exist.
             SpecValidationError: The spec is invalid or over budget.
         """
         loaded = self._repo.load_spec(spec_path)
-        self._check_budget(loaded.line_count, loaded.path)
+        check_line_budget(loaded.line_count, loaded.path, self._max_lines)
+        if not keep_approval:
+            self._store.revoke(loaded.path)
         self._store.set_active(loaded.path)
-        if approve:
-            self.approve(loaded)
         logger.info("Activated spec %s (%d lines)", loaded.spec.id, loaded.line_count)
         return loaded
 
-    def _activate_new(self, path: str, *, approve: bool) -> LoadedSpec:
-        """Activate the file init just wrote, removing it again if state cannot be saved."""
-        try:
-            # The file is new, so an approval stored for its path belongs to a file that is
-            # gone. Kept, it would approve a proposal that repeats the old text.
-            self._store.revoke(path)
-            return self.activate(path, approve=approve)
-        except StateError:
-            # Left behind, the file would make the next init of this id fail as a duplicate.
-            self._repo.discard_spec(path)
-            raise
+    def close(self) -> str:
+        """Clear the active pointer, so later work is not checked against this spec.
 
-    def approve(self, loaded: LoadedSpec) -> None:
-        """Approve exactly the spec version a human just reviewed.
+        Approvals are kept: the user can reopen the spec with `specguard use`.
 
-        Taking the reviewed LoadedSpec (not re-reading the file) means an edit made
-        between review and approval is never approved by accident. Approvals are kept
-        per spec path, so approving one spec leaves every other approval in place.
+        Returns:
+            The id of the spec that was active, or its path if the file no longer loads.
+
+        Raises:
+            NoActiveSpecError: No spec is active.
         """
-        self._store.approve(loaded.path, ApprovalRecord(fingerprint=loaded.fingerprint))
-
-    def is_approved(self, loaded: LoadedSpec) -> bool:
-        """Return True when a human approved exactly this spec text."""
-        return is_approved(self._store, loaded)
+        path = self._store.active_path()
+        if path is None:
+            raise no_active_spec(self._repo)
+        self._store.clear_active()
+        try:
+            return self._repo.load_spec(path).spec.id
+        except SpecGuardError:
+            # A deleted or broken spec file must not keep its pointer alive.
+            return path
 
     def active_spec(self) -> LoadedSpec:
         """Return the active spec.
@@ -110,9 +114,3 @@ class SpecService:
             NoActiveSpecError: No spec has been activated.
         """
         return load_active_spec(self._repo, self._store)
-
-    def _check_budget(self, line_count: int, label: str) -> None:
-        """Raise if line_count exceeds the atomic line budget."""
-        if line_count > self._max_lines:
-            msg = f"Spec '{label}' is {line_count} lines; the limit is {self._max_lines}."
-            raise SpecValidationError(msg)

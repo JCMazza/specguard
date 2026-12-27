@@ -5,7 +5,15 @@ from pathlib import Path
 
 from specguard.adapters.cli import app
 from specguard.adapters.cli_support import EXIT_FAILED
-from tests.cli_helpers import DONE, INTENT, RUNNER, WIDE, init_committed_spec, run_cli
+from tests.cli_helpers import (
+    DONE,
+    INTENT,
+    RUNNER,
+    WIDE,
+    init_committed_spec,
+    run_as_person,
+    run_cli,
+)
 from tests.conftest import git
 
 
@@ -95,7 +103,7 @@ def test_a_legacy_approval_file_is_called_out_as_ignored(git_repo: Path) -> None
     (git_repo / ".specguard").mkdir()
     (git_repo / ".specguard" / "approved").write_text("0" * 64 + "\n", encoding="utf-8")
     for command in (("show",), ("approve", "--yes")):
-        assert "specguard 0.4 ignores .specguard/approved" in run_cli(git_repo, *command)[1]
+        assert "specguard 0.4 ignores .specguard/approved" in run_as_person(git_repo, *command)[1]
 
 
 def test_verbose_logs_to_stderr(git_repo: Path) -> None:

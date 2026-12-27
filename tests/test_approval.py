@@ -5,14 +5,14 @@ from typing import cast
 
 import pytest
 
-from specguard.adapters.cli import app
+from specguard.adapters.cli_support import EXIT_DECLINED, EXIT_ERROR
 from specguard.adapters.wiring import ROOT_ENV
 from specguard.domain.models import Mode
 from specguard.domain.results import RuleStatus
 from specguard.rules.spec_integrity_rule import SpecIntegrityRule
 from tests.builders import make_ctx, make_draft
-from tests.cli_helpers import INTENT, RUNNER, WIDE, run_cli
-from tests.conftest import disk_spec_service
+from tests.cli_helpers import INTENT, run_as_person, run_cli
+from tests.conftest import disk_approvals, disk_spec_service
 from tests.test_mcp_server import _call  # pyright: ignore[reportPrivateUsage]
 
 PROPOSAL: dict[str, object] = {
@@ -39,44 +39,47 @@ def test_spec_integrity_gate(approved: bool, mode: Mode, status: RuleStatus) -> 
 
 def test_approval_pins_exact_text_and_survives_restarts(tmp_path: Path) -> None:
     """Approval is persisted, and any later edit to the spec invalidates it."""
-    service, _ = disk_spec_service(tmp_path)
-    proposed = service.init_spec(make_draft(), approve=False)
-    assert not service.is_approved(proposed)
-    service.approve(proposed)
-    fresh, _ = disk_spec_service(tmp_path)
-    assert fresh.is_approved(fresh.active_spec())
+    approvals = disk_approvals(tmp_path)
+    proposed = disk_spec_service(tmp_path)[0].init_spec(make_draft())
+    assert not approvals.review(proposed).approved
+    approvals.approve(approvals.review(proposed))
+    fresh, restarted = disk_spec_service(tmp_path)[0], disk_approvals(tmp_path)
+    assert restarted.review(fresh.active_spec()).approved
     spec_file = tmp_path / "specs/x.spec.yaml"
     spec_file.write_text(spec_file.read_text("utf-8") + "# edited\n", encoding="utf-8")
-    assert not fresh.is_approved(fresh.active_spec())
+    assert not restarted.review(fresh.active_spec()).approved
 
 
 def test_approving_one_spec_keeps_the_others_approved(tmp_path: Path) -> None:
     """Each spec has its own approval, so switching back needs no second review."""
-    service, _ = disk_spec_service(tmp_path)
-    first = service.init_spec(make_draft("first"), approve=True)
-    service.init_spec(make_draft("second", ("b.py",)), approve=True)
-    assert service.is_approved(service.activate(first.path, approve=False))
-    proposed = service.init_spec(make_draft("third", ("c.py",)), approve=False)
-    assert (service.is_approved(proposed), service.is_approved(first)) == (False, True)
+    service, approvals = disk_spec_service(tmp_path)[0], disk_approvals(tmp_path)
+    first = service.init_spec(make_draft("first"))
+    second = service.init_spec(make_draft("second", ("b.py",)))
+    for proposed in (first, second):
+        approvals.approve(approvals.review(proposed))
+    assert approvals.review(service.activate(first.path, keep_approval=True)).approved
+    third = service.init_spec(make_draft("third", ("c.py",)))
+    standing = [approvals.review(spec).approved for spec in (first, second, third)]
+    assert standing == [True, True, False]
 
 
 def test_cli_approve_shows_the_spec_and_asks(git_repo: Path) -> None:
     """`approve` prints the whole contract before it asks, declines on 'n' and approves on 'y'."""
     run_cli(git_repo, "init", "x", "-t", "a.py", *INTENT)
+    assert run_as_person(git_repo, "approve", "--yes")[0] == 0
     spec_file = git_repo / "specs/x.spec.yaml"
     weakened = spec_file.read_text("utf-8").replace('["*.locked.test.*"]', "[]")
     spec_file.write_text(weakened, encoding="utf-8")
     assert "NOT APPROVED" in run_cli(git_repo, "show")[1]
-    args = ["-C", str(git_repo), "approve"]
-    declined = RUNNER.invoke(app, args, input="n\n", env=WIDE)
-    shown, asked, _ = declined.output.partition("Approve this contract")
+    code, declined = run_as_person(git_repo, "approve", answer="n\n")
+    shown, asked, _ = declined.partition("Approve this contract")
     contract = ("spec: x", "  - a.py", "runs: pytest -q", "locked_patterns: []  (locked-test gate")
     assert (asked, [part for part in contract if part not in shown]) == (
         "Approve this contract",
         [],
     )
-    assert (declined.exit_code, "Not approved." in declined.output) == (1, True)
-    assert RUNNER.invoke(app, args, input="y\n", env=WIDE).exit_code == 0
+    assert (code, "NOT APPROVED" in run_cli(git_repo, "show")[1]) == (EXIT_DECLINED, True)
+    assert run_as_person(git_repo, "approve", answer="y\n")[0] == 0
     assert "Approval: approved" in run_cli(git_repo, "show")[1]
 
 
@@ -104,5 +107,7 @@ def test_agent_proposal_needs_human_approval_end_to_end(
         "fail",
         "fail",
     )
-    assert run_cli(git_repo, "approve", "--yes")[0] == 0
+    assert run_cli(git_repo, "approve", "--yes")[0] == EXIT_ERROR
+    assert _call("verify_implementation")["passed"] is False
+    assert run_as_person(git_repo, "approve", "--yes")[0] == 0
     assert _call("verify_implementation")["passed"] is True

@@ -9,6 +9,7 @@ from specguard.adapters.wiring import state_dir
 from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.infrastructure.state_location import STATE_DIR_ENV
 from specguard.infrastructure.user_state import UserStateStore
+from specguard.services.approval_service import ApprovalService
 from specguard.services.spec_service import SpecService
 from tests.fake_runners import FakeChangeSet
 
@@ -36,6 +37,12 @@ def disk_spec_service(root: Path) -> tuple[SpecService, UserStateStore]:
     """Build a SpecService on the real repository and state store for root, with a fake VCS."""
     store = UserStateStore(state_dir(), root)
     return SpecService(FsSpecRepository(root), store, FakeChangeSet()), store
+
+
+def disk_approvals(root: Path) -> ApprovalService:
+    """Build an ApprovalService on the same repository and state store as disk_spec_service."""
+    store = UserStateStore(state_dir(), root)
+    return ApprovalService(FsSpecRepository(root), store, FakeChangeSet())
 
 
 @pytest.fixture(autouse=True)

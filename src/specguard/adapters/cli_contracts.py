@@ -1,12 +1,23 @@
-"""CLI commands for the spec lifecycle. These are human-facing, so they may approve specs."""
+"""CLI commands for the spec lifecycle: propose, activate, review, approve and close.
+
+`approve` is the only command that records an approval, and only with a person present.
+"""
 
 from typing import Annotated
 
 import typer
 from rich.console import Console
 
-from specguard.adapters.cli_support import EXIT_FAILED, guarded, services_for
-from specguard.adapters.spec_panel import render_review
+from specguard.adapters.cli_support import (
+    EXIT_DECLINED,
+    confirmed,
+    guarded,
+    person_at_terminal,
+    require_person,
+    services_for,
+)
+from specguard.adapters.one_line import exact
+from specguard.adapters.spec_panel import IN_PROGRESS, render_review
 from specguard.services.spec_draft import SpecDraft
 
 
@@ -20,21 +31,26 @@ def init(
     check_cmd: Annotated[str, typer.Option(help="Invariant command.")] = "pytest -q",
     base: Annotated[str, typer.Option(help="Ref whose commit is the diff base.")] = "HEAD",
 ) -> None:
-    """Create an atomic spec (<= 50 lines) pinned to a base commit; activate and approve it."""
+    """Create an atomic spec (<= 50 lines) pinned to a base commit and activate it, unapproved."""
     draft = SpecDraft(
         spec_id=spec_id, touches=touch, intent=intent, check_cmd=check_cmd, title=title, base=base
     )
     services = services_for(ctx)
-    loaded = services.spec.init_spec(draft, approve=True)
-    render_review(Console(), services.approval.review(loaded))
+    render_review(Console(), services.approval.review(services.spec.init_spec(draft)))
+    typer.echo("Review it, then run `specguard approve`.")
 
 
 @guarded
 def use(ctx: typer.Context, spec_path: Annotated[str, typer.Argument()]) -> None:
-    """Activate and approve an existing .spec.yaml / .spec.toml file."""
-    services = services_for(ctx)
-    loaded = services.spec.activate(spec_path, approve=True)
+    """Activate an existing .spec.yaml / .spec.toml file. Approving it is `specguard approve`."""
+    services, present = services_for(ctx), person_at_terminal()
+    loaded = services.spec.activate(spec_path, keep_approval=present)
     render_review(Console(), services.approval.review(loaded))
+    if not present:
+        typer.echo(
+            "Activated without an interactive terminal, so no stored approval was kept. "
+            "Ask the user to run `specguard approve`."
+        )
 
 
 @guarded
@@ -49,12 +65,20 @@ def approve(
     ctx: typer.Context,
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Skip the confirmation.")] = False,
 ) -> None:
-    """Review the active spec, then approve its exact text, invariant commands included."""
-    services = services_for(ctx)
-    loaded = services.spec.active_spec()
-    render_review(Console(), services.approval.review(loaded))
-    if not yes and not typer.confirm("Approve this contract, including its commands?"):
-        typer.echo("Not approved.")
-        raise typer.Exit(EXIT_FAILED)
-    services.spec.approve(loaded)
-    typer.echo(f"Approved {loaded.path} ({loaded.fingerprint[:12]}).")
+    """Show the whole active contract, then record your approval of that exact text."""
+    services, present = services_for(ctx), person_at_terminal()
+    review = services.approval.review(services.spec.active_spec())
+    render_review(Console(), review, approval=IN_PROGRESS[yes] if present else None)
+    require_person(present)
+    if not (yes or confirmed("Approve this contract, including its commands?")):
+        typer.echo("Not approved. Nothing was recorded.")
+        raise typer.Exit(EXIT_DECLINED)
+    services.approval.approve(review)
+    approved = f"{exact(review.loaded.path)} ({review.loaded.fingerprint[:12]})"
+    typer.echo(f"Approved {approved}. Implement it, then run `specguard check`.")
+
+
+@guarded
+def done(ctx: typer.Context) -> None:
+    """Close the active spec, so later work is not checked against a finished contract."""
+    typer.echo(f"Closed {exact(services_for(ctx).spec.close())}.")

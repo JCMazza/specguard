@@ -1,6 +1,6 @@
 """Thin Typer CLI: parse arguments, call services, hand models to formatters.
 
-Exit codes: 0 verification passed, 1 verification failed, 2 usage or spec error.
+Exit codes: 0 success, 1 verification failed, 2 usage or spec error, 3 approval declined.
 """
 
 import logging
@@ -81,5 +81,11 @@ def assumptions(
 
 
 # Spec lifecycle commands live in cli_contracts to keep this module small.
-for _command in (cli_contracts.init, cli_contracts.use, cli_contracts.show, cli_contracts.approve):
+for _command in (
+    cli_contracts.init,
+    cli_contracts.use,
+    cli_contracts.show,
+    cli_contracts.approve,
+    cli_contracts.done,
+):
     app.command()(_command)

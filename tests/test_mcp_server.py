@@ -86,10 +86,15 @@ def test_domain_errors_surface_as_tool_errors(
     assert str(caught.value).endswith("MCP: call frame_task, then init_spec.")
 
 
-def test_main_configures_stderr_logging_then_serves(monkeypatch: pytest.MonkeyPatch) -> None:
-    """main() honours SPECGUARD_LOG_LEVEL and then starts serving."""
-    served: list[bool] = []
+def test_main_serves_with_logs_on_stderr_only(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """main() honours SPECGUARD_LOG_LEVEL, and what is logged while serving stays off stdout."""
+    logger = logging.getLogger("specguard")
     monkeypatch.setenv(mcp_server.LOG_LEVEL_ENV, "debug")
-    mcp_server.main(run=lambda: served.append(True))
-    assert served == [True]
-    assert logging.getLogger("specguard").level == logging.DEBUG
+    mcp_server.main(run=lambda: logger.debug("serving"))
+    captured = capsys.readouterr()
+    # The handler writes to this test's captured stderr, which is closed when the test ends.
+    logger.handlers.clear()
+    assert logger.level == logging.DEBUG
+    assert (captured.out, "DEBUG specguard: serving" in captured.err) == ("", True)
