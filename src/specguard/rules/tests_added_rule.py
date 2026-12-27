@@ -14,7 +14,8 @@ from specguard.rules.result import result
 TEST_NAME_PATTERNS = ("test_*.py", "*_test.py", "*_test.go", "*.test.*", "*.spec.*", "*_spec.rb")
 # tests, test, MyApp.Tests, unit-tests, integration_tests; never contest or latest.
 TEST_DIR = re.compile(r"(?:^|[._-])tests?$|^__tests__$|^spec$")
-# Inputs and recorded outputs: code stored here is data for a test, not a test.
+# Inputs and recorded outputs: a file that is a test only by its directory is data here.
+# A test name still counts, because these are also the names of ordinary packages.
 DATA_DIRS = frozenset({"fixtures", "testdata", "snapshots", "__snapshots__"})
 # Package markers and fixture plumbing live in test folders but prove nothing.
 NOT_TESTS = frozenset({"__init__.py", "conftest.py"})
@@ -24,10 +25,11 @@ _UNPROVEN = "No test file gained lines (test files are recognised by path, not b
 def is_test_path(path: str) -> bool:
     """Return True for a code file that is named as a test or lives under a test directory."""
     *dirs, name = normalize(path).lower().split("/")
-    if name in NOT_TESTS or not is_code(name) or not DATA_DIRS.isdisjoint(dirs):
+    if name in NOT_TESTS or not is_code(name):
         return False
-    named = any(fnmatchcase(name, pattern) for pattern in TEST_NAME_PATTERNS)
-    return named or any(TEST_DIR.search(part) for part in dirs)
+    if any(fnmatchcase(name, pattern) for pattern in TEST_NAME_PATTERNS):
+        return True
+    return DATA_DIRS.isdisjoint(dirs) and any(TEST_DIR.search(part) for part in dirs)
 
 
 def _not_grown(change: FileChange) -> str:
@@ -58,12 +60,14 @@ class TestsAddedRule:
     def evaluate(self, ctx: VerificationContext) -> RuleResult:
         """Count the test files that grew; list the ones that changed without growing."""
         changed = [change for change in ctx.diff if is_test_path(change.path)]
-        grown = sorted(change.path for change in changed if self._gained(change))
-        if grown:
-            message = f"{len(grown)} test file(s) gained lines."
-            return result(self.rule_id, RuleStatus.PASS, message, grown)
-        status = RuleStatus.FAIL if ctx.loaded.spec.policy.require_tests else RuleStatus.WARN
-        return result(self.rule_id, status, _UNPROVEN, map(_not_grown, changed))
+        grown = {change.path for change in changed if self._gained(change)}
+        rest = [_not_grown(change) for change in changed if change.path not in grown]
+        if not grown:
+            status = RuleStatus.FAIL if ctx.loaded.spec.policy.require_tests else RuleStatus.WARN
+            return result(self.rule_id, status, _UNPROVEN, rest)
+        others = f"; {len(rest)} changed without growing" if rest else ""
+        message = f"{len(grown)} test file(s) gained lines{others}."
+        return result(self.rule_id, RuleStatus.PASS, message, [*sorted(grown), *rest])
 
     def _gained(self, change: FileChange) -> bool:
         """A tracked file must grow on balance; a new file needs non-blank text."""

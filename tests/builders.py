@@ -24,10 +24,17 @@ def make_spec(
     )
 
 
-def make_loaded(spec: AtomicSpec | None = None, line_count: int = 10) -> LoadedSpec:
+def make_loaded(
+    spec: AtomicSpec | None = None, line_count: int = 10, char_count: int = 400
+) -> LoadedSpec:
     """Wrap a spec (default: make_spec()) as if loaded from SPEC_PATH."""
-    spec = spec or make_spec()
-    return LoadedSpec(spec=spec, path=SPEC_PATH, line_count=line_count, fingerprint=FINGERPRINT)
+    return LoadedSpec(
+        spec=spec or make_spec(),
+        path=SPEC_PATH,
+        line_count=line_count,
+        char_count=char_count,
+        fingerprint=FINGERPRINT,
+    )
 
 
 def edits(*paths: str) -> tuple[FileChange, ...]:
@@ -43,8 +50,9 @@ def make_ctx(
     diff: Sequence[FileChange] | None = None,
     *,
     approved: bool = True,
+    char_count: int = 400,
 ) -> VerificationContext:
     """Build a verification context; `changed` paths become one-line edits unless diff is given."""
-    loaded = make_loaded(spec, line_count)
+    loaded = make_loaded(spec, line_count, char_count)
     changes = tuple(diff) if diff is not None else edits(*changed)
     return VerificationContext(loaded=loaded, diff=changes, mode=mode, approved=approved)

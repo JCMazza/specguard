@@ -15,6 +15,8 @@ from specguard.domain.invariant import Invariant
 from specguard.domain.policy import Policy
 
 MAX_SPEC_LINES = 50
+# Fifty lines of eighty characters: a spec cannot hide an essay on one long line.
+MAX_SPEC_CHARS = MAX_SPEC_LINES * 80
 
 
 class Mode(StrEnum):
@@ -55,13 +57,15 @@ class LoadedSpec(FrozenModel):
     Attributes:
         spec: The parsed contract.
         path: Project-relative path of the spec file.
-        line_count: Number of lines in the raw file, used by the line budget.
+        line_count: Number of lines in the raw file, used by the size budget.
+        char_count: Number of characters in the raw file, the budget's second bound.
         fingerprint: SHA-256 of the raw text; approval pins this exact version.
     """
 
     spec: AtomicSpec
     path: str
     line_count: int = Field(ge=0)
+    char_count: int = Field(ge=0)
     fingerprint: str = Field(min_length=1)
 
 

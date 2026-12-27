@@ -30,6 +30,13 @@ class SourceReaderPort(Protocol):
     def read_source(self, rel_path: str, max_bytes: int) -> str | None:
         """Like read_file, but None for files over max_bytes (checked before reading)."""
 
+    @abstractmethod
+    def is_file(self, rel_path: str) -> bool:
+        """Return True when rel_path names a file in the project, whether or not it can be read.
+
+        A link that leads out of the project counts: read_file refuses it, yet it is there.
+        """
+
 
 class SpecRepositoryPort(SourceReaderPort, Protocol):
     """Persistence for specs, the active-spec pointer, approvals and assumptions."""

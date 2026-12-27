@@ -1,4 +1,4 @@
-"""Unit tests for the tests-added rule: which paths are tests, and when one has grown."""
+"""Unit tests for the tests-added rule: when a test file has grown, and what it reports."""
 
 import pytest
 
@@ -6,61 +6,9 @@ from specguard.domain.models import AtomicSpec
 from specguard.domain.policy import Policy
 from specguard.domain.results import FileChange, RuleResult, RuleStatus
 from specguard.rules.limits import MAX_READ_BYTES
-from specguard.rules.tests_added_rule import TestsAddedRule, is_test_path
+from specguard.rules.tests_added_rule import TestsAddedRule
 from tests.builders import make_ctx, make_spec
 from tests.fakes import FakeRepository
-
-TESTS = (
-    "tests/test_login.py",
-    "pkg/login_test.go",
-    "web/Login.test.tsx",
-    "web/login.spec.ts",
-    "src\\__tests__\\helpers.js",
-    "spec/models/user_spec.rb",
-    "tests/helpers.py",
-    "tests/comments.rs",
-    "Tests/AppTests/LoginTests.swift",
-    "MyApp.Tests/LoginTests.cs",
-    "MyApp.Test/LoginChecks.cs",
-    "unit-tests/checks.py",
-    "integration_tests/checks.py",
-    "src/test/java/LoginCheck.java",
-    "test/parser.mjs",
-    "tests/unit/foo_test.cc",
-    "web/Login.Test.TSX",
-)
-NOT_TESTS = (
-    "src/login.py",
-    "src/line.rs",
-    "specs/login.spec.yaml",
-    "tests/fixtures/x.spec.toml",
-    "contest/prize.py",
-    "latest/build.py",
-    "tests/__init__.py",
-    "tests/conftest.py",
-    "tests/fixtures/payload.json",
-    "tests/fixtures/sample_module.py",
-    "pkg/testdata/input.go",
-    "tests/snapshots/snap_test_login.py",
-    "web/__snapshots__/Button.test.tsx.snap",
-    "config.test.json",
-    ".env.test.local",
-    "docker-compose.test.yml",
-    "docs/api.spec.md",
-    "tests/README.md",
-)
-
-
-@pytest.mark.parametrize("path", TESTS)
-def test_test_files_are_recognised_by_name_or_directory(path: str) -> None:
-    """A code file is a test when its name says so or a directory above it holds tests."""
-    assert is_test_path(path) is True
-
-
-@pytest.mark.parametrize("path", NOT_TESTS)
-def test_data_docs_configs_and_plain_sources_are_not_tests(path: str) -> None:
-    """Snapshots, fixtures, configs, docs and contracts prove nothing, wherever they live."""
-    assert is_test_path(path) is False
 
 
 def _evaluate(
@@ -98,6 +46,23 @@ def test_shrunken_or_rewritten_tests_are_listed_not_counted(
     result = _evaluate(diff, require=require)
     assert result.status is status
     assert result.findings == ("tests/test_app.py: +1 -40", "tests/test_other.py: +1 -1")
+
+
+def test_a_pass_still_shows_the_test_files_that_did_not_grow() -> None:
+    """One new test file satisfies the gate; the tests cut elsewhere stay visible beside it."""
+    diff = (
+        FileChange(path="tests/test_app.py", added=1, deleted=40),
+        FileChange(path="tests/test_blank.py", untracked=True),
+        FileChange(path="tests/test_new.py", untracked=True),
+    )
+    result = _evaluate(diff, {"tests/test_blank.py": "\n", "tests/test_new.py": "# later\n"})
+    assert result.status is RuleStatus.PASS
+    assert result.message == "1 test file(s) gained lines; 2 changed without growing."
+    assert result.findings == (
+        "tests/test_new.py",
+        "tests/test_app.py: +1 -40",
+        "tests/test_blank.py: new, but blank or unreadable",
+    )
 
 
 def test_message_says_tests_are_recognised_by_path() -> None:

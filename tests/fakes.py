@@ -37,8 +37,10 @@ class FakeRepository:
         text = self.files[spec_path]
         spec = parse_spec(text, Path(spec_path).suffix, spec_path)
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        lines = len(text.splitlines())
-        return LoadedSpec(spec=spec, path=spec_path, line_count=lines, fingerprint=digest)
+        lines, chars = len(text.splitlines()), len(text)
+        return LoadedSpec(
+            spec=spec, path=spec_path, line_count=lines, char_count=chars, fingerprint=digest
+        )
 
     def save_spec(self, spec_id: str, content: str) -> str:
         """Store content under specs/<id>.spec.yaml, refusing to overwrite."""
@@ -70,6 +72,10 @@ class FakeRepository:
         """Return a stored file of at most max_bytes (UTF-8), or None."""
         text = self.files.get(rel_path)
         return text if text is not None and len(text.encode()) <= max_bytes else None
+
+    def is_file(self, rel_path: str) -> bool:
+        """Return True for a stored file, whatever its size."""
+        return rel_path in self.files
 
     def append_assumption(self, assumption: Assumption) -> None:
         """Record an assumption in memory."""

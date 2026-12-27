@@ -1,8 +1,11 @@
 """Which declared files the anti-slop rule reads, skips and rejects before any detector runs."""
 
+from pathlib import Path
+
 import pytest
 
 from specguard.domain.results import RuleResult, RuleStatus
+from specguard.infrastructure.fs_repository import FsSpecRepository
 from specguard.rules.anti_slop_rule import AntiSlopRule
 from specguard.rules.limits import MAX_READ_BYTES
 from tests.builders import make_ctx, make_spec
@@ -10,7 +13,7 @@ from tests.fakes import FakeRepository
 
 CLEAN = "def add(a: int, b: int) -> int:\n    return a + b\n"
 STUB = "def main():\n    pass\n"
-UNREADABLE = "cannot be read (deleted, binary, not UTF-8 or over 2 MB)"
+UNREADABLE = "cannot be read (binary, not UTF-8, over 2 MB or a link out of the project)"
 
 
 def _check(
@@ -30,21 +33,55 @@ def test_files_not_created_yet_are_left_to_touched_files() -> None:
     assert partly.message.startswith("No slop detected in 1 file(s): ")
 
 
-def test_a_changed_file_that_cannot_be_read_fails_closed() -> None:
-    """A deleted, undecodable or oversized declared file is part of the change but unverifiable."""
-    touches = ("src/gone.py", "src/huge.py")
-    result = _check(touches, {"src/huge.py": "x" * (MAX_READ_BYTES + 1)}, changed=touches)
+def test_a_file_the_change_deletes_is_left_to_touched_files() -> None:
+    """A spec may remove a file: touched-files sees the deletion and nothing is left to scan."""
+    touches = ("src/gone.py", "src/app.py")
+    result = _check(touches, {"src/app.py": CLEAN}, changed=touches)
+    assert (result.status, result.findings) == (RuleStatus.PASS, ())
+    assert result.message.startswith("No slop detected in 1 file(s): ")
+
+
+def test_a_file_that_exists_but_cannot_be_read_fails_closed(tmp_path: Path) -> None:
+    """Binary, undecodable and oversized declared files cannot be verified, changed or not."""
+    (tmp_path / "blob.py").write_bytes(b"\x00\xff\xfe")
+    (tmp_path / "latin.py").write_bytes("caf\u00e9 = 1\n".encode("latin-1"))
+    (tmp_path / "huge.py").write_bytes(b"x" * (MAX_READ_BYTES + 1))
+    (tmp_path / "docs").mkdir()
+    touches = ("blob.py", "latin.py", "huge.py", "new.py", "docs")
+    result = AntiSlopRule(FsSpecRepository(tmp_path)).evaluate(make_ctx(make_spec(touches)))
     assert result.status is RuleStatus.FAIL
-    assert result.message == "2 finding(s) in declared files."
-    assert result.findings == (f"src/gone.py: {UNREADABLE}", f"src/huge.py: {UNREADABLE}")
+    assert result.message == "3 finding(s) in declared files."
+    assert result.findings == tuple(f"{name}: {UNREADABLE}" for name in touches[:3])
 
 
-def test_declared_paths_are_normalised_and_read_once() -> None:
-    """Backslashes, padding and ./ name one file, as they do for touched-files."""
-    touches = ("src\\app.py", " src/app.py ", "./src/app.py", "src/app.py")
-    result = _check(touches, {"src/app.py": STUB})
+def test_a_declared_link_out_of_the_project_fails_closed(tmp_path: Path) -> None:
+    """Code behind a link that leaves the project is never read, so it cannot pass unseen."""
+    outside, root = tmp_path / "outside", tmp_path / "project"
+    for folder in (outside, root):
+        folder.mkdir()
+        (folder / "impl.py").write_text(STUB, encoding="utf-8")
+    try:
+        (root / "out.py").symlink_to(outside / "impl.py")
+        (root / "vendor").symlink_to(outside, target_is_directory=True)
+        (root / "inner.py").symlink_to(root / "impl.py")
+        (root / "dangling.py").symlink_to(outside / "missing.py")
+    except OSError:  # Windows without the symlink privilege
+        pytest.skip("this OS account may not create symlinks")
+    touches = ("out.py", "vendor/impl.py", "inner.py", "dangling.py")
+    result = AntiSlopRule(FsSpecRepository(root)).evaluate(make_ctx(make_spec(touches)))
+    blocked = tuple(f"{name}: {UNREADABLE}" for name in touches[:2])
+    assert result.findings == (*blocked, "inner.py: line 1: stub body in main()")
+
+
+@pytest.mark.parametrize(
+    "touches", [("src\\app.py",), (" ./src/app.py ",), ("src\\app.py", "lib/../src/app.py")]
+)
+def test_declared_paths_are_normalised_and_read_once(touches: tuple[str, ...]) -> None:
+    """Backslashes, padding, ./ and .. name one file, as they do for touched-files."""
+    result = _check(touches, {"src/app.py": STUB}, changed=("src/app.py",))
     assert result.findings == ("src/app.py: line 1: stub body in main()",)
-    assert _check(touches, {"src/app.py": CLEAN}).message.startswith("No slop detected in 1 file")
+    clean = _check(touches, {"src/app.py": CLEAN}, changed=("src/app.py",))
+    assert clean.message.startswith("No slop detected in 1 file(s): ")
 
 
 def test_suffix_case_does_not_change_the_detector() -> None:

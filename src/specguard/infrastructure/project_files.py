@@ -1,6 +1,8 @@
 """Confined, size-aware access to files inside the project root."""
 
 import logging
+import os
+import stat
 from pathlib import Path
 
 from specguard.domain.exceptions import SpecGuardError, SpecValidationError
@@ -9,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 class ProjectFiles:
-    """Resolves and reads project files, never following a path outside the root."""
+    """Resolves and reads project files, never reading or writing outside the root."""
 
     def __init__(self, root: Path) -> None:
         """Create the accessor.
@@ -58,6 +60,19 @@ class ProjectFiles:
         except (OSError, UnicodeDecodeError, SpecGuardError):
             logger.debug("Unreadable project file %s", rel_path, exc_info=True)
             return None
+
+    def is_file(self, rel_path: str) -> bool:
+        """Return True when rel_path stays inside the root as written and names a file.
+
+        Links are followed here although read() refuses one that leaves the root: such a
+        file exists and cannot be read, which a caller must be able to tell from a path
+        with no file behind it.
+        """
+        named = Path(os.path.normpath(self.root / rel_path))
+        try:
+            return named.is_relative_to(self.root) and stat.S_ISREG(named.stat().st_mode)
+        except (OSError, ValueError):
+            return False
 
     def _resolve_dir(self, directory: Path) -> Path:
         """Resolve a directory once per instance."""

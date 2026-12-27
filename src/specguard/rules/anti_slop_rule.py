@@ -13,7 +13,8 @@ from specguard.rules.result import result
 EMPTY_BY_CONVENTION = frozenset({"__init__.py", "py.typed", ".gitkeep"})
 _EMPTY = "is empty; write its content or remove it from touches"
 _UNREADABLE = (
-    f"cannot be read (deleted, binary, not UTF-8 or over {MAX_READ_BYTES // 1_000_000} MB)"
+    f"cannot be read (binary, not UTF-8, over {MAX_READ_BYTES // 1_000_000} MB"
+    " or a link out of the project)"
 )
 _LOOKED_FOR = "marker words and placeholder idioms in any text, stub bodies in Python only"
 
@@ -37,8 +38,7 @@ class AntiSlopRule:
     def evaluate(self, ctx: VerificationContext) -> RuleResult:
         """Scan each declared file once and collect findings prefixed with its path."""
         declared = dict.fromkeys(normalize(path) for path in ctx.loaded.spec.touches)
-        changed = {normalize(path) for path in ctx.changed_files}
-        scans = {path: self._scan(path, changed=path in changed) for path in declared}
+        scans = {path: self._scan(path) for path in declared}
         findings = [f"{path}: {item}" for path, found in scans.items() for item in found or ()]
         if findings:
             message = f"{len(findings)} finding(s) in declared files."
@@ -47,16 +47,16 @@ class AntiSlopRule:
         message = f"No slop detected in {read} file(s): {_LOOKED_FOR}."
         return result(self.rule_id, RuleStatus.PASS, message)
 
-    def _scan(self, path: str, *, changed: bool) -> list[str] | None:
-        """Return the findings for one declared file, or None when it is not this gate's to judge.
+    def _scan(self, path: str) -> list[str] | None:
+        """Return the findings for one declared file, or None when there is no file to judge.
 
-        A file that cannot be read and is not part of the change (not created yet, say)
-        is already failed by touched-files. One that changed and still cannot be read
-        cannot be verified, so it fails here.
+        A declared path with no file behind it was not created yet or was deleted by the
+        change; touched-files says which. A file that is there but cannot be read cannot
+        be verified, so it fails here.
         """
         source = self._reader.read_source(path, MAX_READ_BYTES)
         if source is None:
-            return [_UNREADABLE] if changed else None
+            return [_UNREADABLE] if self._reader.is_file(path) else None
         if not source.strip():
             return [] if posixpath.basename(path) in EMPTY_BY_CONVENTION else [_EMPTY]
         return findings_in(path, source)
