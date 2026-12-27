@@ -11,23 +11,31 @@ from specguard.infrastructure.hidden_changes import HiddenChanges
 
 logger = logging.getLogger(__name__)
 
+# Followed by the base commit, this compares it with the working tree, so committed,
+# staged and unstaged edits all count. --no-renames turns a rename into delete + add.
+# --relative keeps paths relative to the project root even when it is a subdirectory of
+# the repository, matching `ls-files` and the spec's touches. --ignore-submodules=none
+# overrides diff.ignoreSubmodules, so configuration cannot hide a submodule change.
+NUMSTAT = ("diff", "--numstat", "-z", "--no-renames", "--relative", "--ignore-submodules=none")
 
-def _count(field: str) -> int:
-    """Parse a numstat count; git prints '-' for binary files, which carry no lines."""
-    return 0 if field == "-" else int(field)
+
+def _change(record: str) -> FileChange:
+    """Build a FileChange from one "added<TAB>deleted<TAB>path" numstat record."""
+    added, deleted, path = record.split("\t", 2)
+    if added == "-":
+        # Git counts no lines for binary content, nor for text under a `-diff` or
+        # `binary` attribute, so the record says only that the file changed.
+        return FileChange(path=path, binary=True)
+    return FileChange(path=path, added=int(added), deleted=int(deleted))
 
 
 def parse_numstat(output: str) -> list[FileChange]:
     """Parse `git diff --numstat -z --no-renames` output into FileChanges.
 
-    Each record is "added<TAB>deleted<TAB>path" terminated by NUL; NUL framing keeps
-    paths containing tabs, newlines or quotes intact.
+    Records are terminated by NUL, which keeps paths containing tabs, newlines or
+    quotes intact.
     """
-    changes: list[FileChange] = []
-    for record in filter(None, output.split("\0")):
-        added, deleted, path = record.split("\t", 2)
-        changes.append(FileChange(path=path, added=_count(added), deleted=_count(deleted)))
-    return changes
+    return [_change(record) for record in output.split("\0") if record]
 
 
 class GitChangeSet:
@@ -56,13 +64,7 @@ class GitChangeSet:
 
     def _visible_changes(self, base_ref: str) -> list[FileChange]:
         """Return what git itself reports: its diff against base_ref and its untracked files."""
-        # `git diff <base>` compares the base with the working tree, so committed,
-        # staged and unstaged edits all count. Renames become delete + add.
-        # --relative keeps paths relative to the project root even when it is a
-        # subdirectory of the repository, matching `ls-files` and the spec's touches.
-        numstat = self._git.output(
-            "diff", "--numstat", "-z", "--no-renames", "--relative", base_ref, "--"
-        )
+        numstat = self._git.output(*NUMSTAT, base_ref, "--")
         listing = self._git.output("ls-files", "-z", "--others", "--exclude-standard")
         tracked = parse_numstat(numstat)
         untracked = [path for path in listing.split("\0") if path]

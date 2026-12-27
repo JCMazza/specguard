@@ -12,7 +12,16 @@ from tests.conftest import change_set
 from tests.fake_runners import FakeCommandRunner
 
 VERIFY = git_argv("rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-DIFF = git_argv("diff", "--numstat", "-z", "--no-renames", "--relative", "HEAD", "--")
+DIFF = git_argv(
+    "diff",
+    "--numstat",
+    "-z",
+    "--no-renames",
+    "--relative",
+    "--ignore-submodules=none",
+    "HEAD",
+    "--",
+)
 
 
 def test_repo_without_initial_commit_is_rejected(empty_git_repo: Path) -> None:

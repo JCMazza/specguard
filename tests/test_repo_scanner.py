@@ -29,6 +29,15 @@ def test_git_lists_tracked_and_untracked_but_not_ignored(git_repo: Path) -> None
     assert scanner.list_files() == (".gitignore", "README.md", "src/cart.py")
 
 
+def test_nested_repository_is_not_offered_as_a_file(git_repo: Path) -> None:
+    """Git prints a directory with its own .git as one entry; only real files are listed."""
+    _write(git_repo, "vendor/lib.py")
+    git(git_repo / "vendor", "init", "-q")
+    scanner = GitRepoScanner(SubprocessRunner(git_repo, max_output_bytes=None), git_repo)
+    assert git(git_repo, "ls-files", "--others") == "vendor/\n"
+    assert scanner.list_files() == ("README.md",)
+
+
 def test_walk_fallback_skips_hidden_and_vendored_paths(tmp_path: Path) -> None:
     """Outside git, a deterministic walk skips hidden, vendored and cache paths."""
     _write(

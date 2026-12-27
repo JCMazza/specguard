@@ -41,17 +41,21 @@ class FileChange(FrozenModel):
     """One file changed since the base ref, with its line counts.
 
     Attributes:
-        path: Posix-style project-relative path.
+        path: Posix-style project-relative path. An untracked directory that is itself
+            a git repository is a single path ending in '/'; its files are not listed.
         added: Lines added (0 for binary files and untracked files).
         deleted: Lines deleted (0 for binary files and untracked files).
         untracked: True for new files git does not track yet; their size must be
             measured from disk because git reports no line counts for them.
+        binary: True for a tracked file git gave no line counts for: binary content, or
+            text under a `-diff` or `binary` attribute. Also measured from disk.
     """
 
     path: str = Field(min_length=1)
     added: int = Field(default=0, ge=0)
     deleted: int = Field(default=0, ge=0)
     untracked: bool = False
+    binary: bool = False
 
 
 class VerificationContext(FrozenModel):

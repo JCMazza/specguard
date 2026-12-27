@@ -1,13 +1,12 @@
-"""Unit tests for the policy-driven rules: tests-added and diff-budget."""
+"""Unit tests for the tests-added rule and how it recognises test files."""
 
 import pytest
 
 from specguard.domain.models import AtomicSpec
 from specguard.domain.policy import Policy
 from specguard.domain.results import FileChange, RuleStatus
-from specguard.rules.diff_budget_rule import DiffBudgetRule
 from specguard.rules.tests_added_rule import TestsAddedRule, is_test_path
-from tests.builders import SPEC_PATH, make_ctx, make_spec
+from tests.builders import make_ctx, make_spec
 from tests.fakes import FakeRepository
 
 
@@ -71,45 +70,3 @@ def test_tests_added_ignores_empty_or_unreadable_new_test_files() -> None:
     rule = TestsAddedRule(FakeRepository(files={"tests/test_blank.py": "  \n\n"}))
     ctx = make_ctx(_spec_with(require_tests=True), diff=diff)
     assert rule.evaluate(ctx).status is RuleStatus.FAIL
-
-
-def _budget(files: dict[str, str] | None = None) -> DiffBudgetRule:
-    """Build a DiffBudgetRule reading untracked files from memory."""
-    return DiffBudgetRule(FakeRepository(files=files))
-
-
-def test_diff_budget_without_limits_reports_size() -> None:
-    """With no limits it passes and reports what it measured."""
-    ctx = make_ctx(diff=(FileChange(path="a.py", added=3, deleted=2),))
-    result = _budget().evaluate(ctx)
-    assert (result.status, result.message) == (
-        RuleStatus.PASS,
-        "No budget declared (1 file(s), 5 line(s)).",
-    )
-    assert result.rule_id == "diff-budget"
-
-
-def test_diff_budget_boundaries_and_untracked_files() -> None:
-    """Hitting a limit exactly passes; untracked files count their lines; bookkeeping is free."""
-    diff = (
-        FileChange(path="a.py", added=4),
-        FileChange(path="new.py", untracked=True),
-        FileChange(path="blob.bin", untracked=True),
-        FileChange(path=SPEC_PATH, added=40),
-        FileChange(path=".specguard/assumptions.jsonl", added=9),
-    )
-    spec = _spec_with(max_changed_files=3, max_diff_lines=6)
-    result = _budget({"new.py": "x = 1\ny = 2\n"}).evaluate(make_ctx(spec, diff=diff))
-    assert (result.status, result.message) == (
-        RuleStatus.PASS,
-        "Within budget (3 file(s), 6 line(s)).",
-    )
-
-
-def test_diff_budget_reports_every_breach() -> None:
-    """Exceeding both limits by one lists both breaches."""
-    diff = (FileChange(path="a.py", added=2), FileChange(path="b.py", deleted=1))
-    spec = _spec_with(max_changed_files=1, max_diff_lines=2)
-    result = _budget().evaluate(make_ctx(spec, diff=diff))
-    assert result.status is RuleStatus.FAIL
-    assert result.findings == ("changed files: 2 > 1", "changed lines: 3 > 2")

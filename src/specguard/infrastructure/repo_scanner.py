@@ -41,7 +41,9 @@ class GitRepoScanner:
         """Return tracked plus untracked, non-ignored files (see RepoScannerPort)."""
         result = self._git.run("ls-files", "-z", "--cached", "--others", "--exclude-standard")
         if result.ok:
-            return tuple(sorted(set(filter(None, result.stdout.split("\0")))))
+            # A trailing slash marks an untracked directory with its own .git, not a file.
+            paths = {p for p in result.stdout.split("\0") if p and not p.endswith("/")}
+            return tuple(sorted(paths))
         logger.info("git ls-files failed (%s); walking %s", result.stderr.strip(), self._root)
         return tuple(self._walk()[: self._max_files])
 

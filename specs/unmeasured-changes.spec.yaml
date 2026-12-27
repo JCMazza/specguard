@@ -1,0 +1,32 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "unmeasured-changes"
+title: "A diff budget cannot be dodged by files git will not count"
+intent: "A changed file that git reports without line counts (binary content, or a -diff or binary attribute on text) is marked binary and measured from disk by diff-budget like an untracked file, so an attributes line cannot zero the budget. An untracked directory with its own .git, which git lists as one path ending in '/', fails diff-budget by name when a limit is declared and is not offered by frame. The diff passes --ignore-submodules=none so configuration cannot hide a submodule change."
+touches:
+  - "src/specguard/domain/results.py"
+  - "src/specguard/domain/system_ports.py"
+  - "src/specguard/infrastructure/git_changes.py"
+  - "src/specguard/infrastructure/repo_scanner.py"
+  - "src/specguard/rules/diff_budget_rule.py"
+  - "tests/test_diff_budget.py"
+  - "tests/test_rules_policy.py"
+  - "tests/test_unmeasured_changes.py"
+  - "tests/test_git_changes.py"
+  - "tests/test_git_changes_errors.py"
+  - "tests/test_repo_scanner.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "d8bfbc5ede3dc0a2312bd44f9b1f375b1fd73960"
+policy:
+  require_tests: true
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

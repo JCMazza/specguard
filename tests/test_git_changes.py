@@ -16,10 +16,10 @@ def _paths(root: Path, base: str = "HEAD") -> tuple[str, ...]:
 
 
 def test_parse_numstat_handles_binary_and_empty_output() -> None:
-    """'-' counts (binary) become 0, and empty output yields no changes."""
+    """'-' counts mark a file git would not count, and empty output yields no changes."""
     assert parse_numstat("3\t1\ta.py\0-\t-\tlogo.png\0") == [
         FileChange(path="a.py", added=3, deleted=1),
-        FileChange(path="logo.png"),
+        FileChange(path="logo.png", binary=True),
     ]
     assert parse_numstat("") == []
 

@@ -41,7 +41,8 @@ class ChangeSetPort(Protocol):
         Paths are relative to the project root, which may be a repository subdirectory,
         and each path appears once. Covers committed, staged, unstaged and untracked
         (non-ignored) changes, including edits and deletions that index flags hide from
-        the VCS's own diff.
+        the VCS's own diff. An untracked directory that is itself a repository is one
+        path ending in '/', because the VCS does not list the files inside it.
 
         Raises:
             CommandExecutionError: base_ref does not resolve or the VCS call fails.
@@ -53,4 +54,4 @@ class RepoScannerPort(Protocol):
 
     @abstractmethod
     def list_files(self) -> tuple[str, ...]:
-        """Return sorted project-relative paths: tracked and untracked, never ignored ones."""
+        """Return sorted project-relative file paths: tracked and untracked, never ignored."""
