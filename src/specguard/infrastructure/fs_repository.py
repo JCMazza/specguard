@@ -11,6 +11,7 @@ from specguard.infrastructure.assumption_log import AssumptionLog
 from specguard.infrastructure.project_files import ProjectFiles
 from specguard.infrastructure.spec_parser import parse_spec
 from specguard.infrastructure.state_location import display_path
+from specguard.infrastructure.work_tree import enclosing_work_tree
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,12 @@ class FsSpecRepository:
         """Return the resolved project root (see SpecRepositoryPort)."""
         return display_path(self._files.root)
 
+    @property
+    def enclosing_repository(self) -> str | None:
+        """Return the top of the work tree around the root (see SpecRepositoryPort)."""
+        top = enclosing_work_tree(self._files.root)
+        return None if top is None else display_path(top)
+
     def load_spec(self, spec_path: str) -> LoadedSpec:
         """Load and validate a spec by path (see SpecRepositoryPort)."""
         rel = self._files.relative(spec_path)
@@ -47,8 +54,12 @@ class FsSpecRepository:
         )
 
     def _unloadable(self, spec_path: str, rel: str) -> SpecGuardError:
-        """Say whether a spec that could not be read is missing or is not text."""
-        if self._files.resolve(rel).exists():
+        """Say whether a spec that could not be read is missing, a directory or not text."""
+        target = self._files.resolve(rel)
+        if target.is_dir():
+            named = "is a directory. Name a spec file, such as specs/<id>.spec.yaml."
+            return SpecValidationError(f"Spec '{spec_path}' {named}")
+        if target.exists():
             readable = "is not a readable UTF-8 text file. Save it as UTF-8 text."
             return SpecValidationError(f"Spec '{spec_path}' {readable}")
         return SpecNotFoundError(f"Spec '{spec_path}' does not exist.")

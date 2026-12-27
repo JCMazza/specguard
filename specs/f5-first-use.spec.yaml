@@ -1,0 +1,44 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "f5-first-use"
+title: "First-use messages say what is wrong and what works"
+intent: "A refusal a first-time user meets names the real cause and a next step that works as printed. Without an active spec: outside a git repository that is said first, in a sub-directory the enclosing repository and -C are named, and the init hint lists its required options; init in a sub-directory prints its project root. use on a directory says so. An unresolvable base advises an initial commit only when there is none. approve without a terminal reads right for a person and for an agent. The CLI's dirty-tree refusal names --allow-dirty; the MCP one does not."
+touches:
+  - "src/specguard/domain/exceptions.py"
+  - "src/specguard/domain/ports.py"
+  - "src/specguard/services/active_spec.py"
+  - "src/specguard/services/placement_service.py"
+  - "src/specguard/services/spec_writer.py"
+  - "src/specguard/infrastructure/work_tree.py"
+  - "src/specguard/infrastructure/git_refs.py"
+  - "src/specguard/infrastructure/git_changes.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "src/specguard/adapters/wiring.py"
+  - "src/specguard/adapters/cli_contracts.py"
+  - "src/specguard/adapters/cli_support.py"
+  - "tests/fakes.py"
+  - "tests/test_first_use.py"
+  - "tests/test_git_refs.py"
+  - "tests/test_git_changes_errors.py"
+  - "tests/test_cli_errors.py"
+  - "tests/test_init_clean_tree.py"
+  - "tests/test_verifier_service.py"
+  - "tests/test_unreadable_files.py"
+  - "tests/test_approve_flow.py"
+  - "tests/test_no_person.py"
+invariants:
+  - id: "tests"
+    description: "Full suite passes with the 100% branch coverage gate."
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "a2a5f4426f8a6f463a6cec77d943a129da353c80"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*"]

@@ -11,7 +11,10 @@ from tests.cli_helpers import INTENT, init_committed_spec, run_as_person, run_cl
 
 CALC = "specs/calc.spec.yaml"
 INIT = ("init", "calc", "-t", "calc.py", *INTENT, "--check-cmd", "git --version")
-REFUSAL = "Approval needs an interactive terminal. Ask the user to run `specguard approve`."
+REFUSAL = (
+    "Approval needs an interactive terminal, and this command has none. A person runs "
+    "`specguard approve` directly in a terminal; an agent asks the user to do so."
+)
 APPROVED = (
     rf"Approved {re.escape(CALC)} \([0-9a-f]{{12}}\)\. Implement it, then run `specguard check`\."
 )

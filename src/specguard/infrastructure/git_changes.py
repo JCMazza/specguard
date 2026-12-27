@@ -6,6 +6,7 @@ from specguard.domain.exceptions import CommandExecutionError
 from specguard.domain.results import FileChange
 from specguard.domain.system_ports import CommandRunnerPort
 from specguard.infrastructure.git_cli import GIT_TIMEOUT_S, git_argv
+from specguard.infrastructure.git_refs import commit_query, unresolved
 
 logger = logging.getLogger(__name__)
 
@@ -82,15 +83,9 @@ class GitChangeSet:
 
     def resolve_commit(self, ref: str) -> str:
         """Return the full sha of ref, failing fast with guidance when there is none."""
-        # ^{commit} rejects refs that exist but are not commits (e.g. annotated-tag trees).
-        argv = ("git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
-        result = self._runner.run(argv, self._timeout_s)
+        result = self._runner.run(commit_query(ref), self._timeout_s)
         if not result.ok:
-            msg = (
-                f"Base ref '{ref}' does not resolve to a commit. Make sure the project is "
-                "a git repository with an initial commit (git add -A && git commit -m baseline)."
-            )
-            raise CommandExecutionError(msg)
+            raise unresolved(self._runner, ref, self._timeout_s)
         return result.stdout.strip()
 
     def _git(self, *args: str) -> str:

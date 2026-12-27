@@ -31,7 +31,7 @@ def test_unknown_base_ref_is_rejected(git_repo: Path) -> None:
 def test_plain_directory_is_rejected(tmp_path_factory: pytest.TempPathFactory) -> None:
     """A directory outside any repository is rejected rather than reported as unchanged."""
     plain = tmp_path_factory.mktemp("plain")
-    with pytest.raises(CommandExecutionError):
+    with pytest.raises(CommandExecutionError, match="cannot read the project: fatal: not a git"):
         GitChangeSet(SubprocessRunner(plain)).changes_since("HEAD")
 
 

@@ -17,6 +17,10 @@ class SpecValidationError(SpecGuardError):
     """A spec failed schema or contract validation."""
 
 
+class DirtyTreeError(SpecValidationError):
+    """A new spec was refused because of uncommitted changes."""
+
+
 class NoActiveSpecError(SpecGuardError):
     """No spec has been marked active in this project."""
 

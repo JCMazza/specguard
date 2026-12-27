@@ -43,7 +43,7 @@ def test_the_option_outranks_the_variable_and_the_working_directory_comes_last(
     init_committed_spec(git_repo)
     elsewhere = tmp_path_factory.mktemp("elsewhere")
     assert _show("-C", str(git_repo), root_env=str(elsewhere))[0] == 0
-    assert "No active spec" in _show(root_env=str(elsewhere))[2]
+    assert f"Project root '{elsewhere.resolve()}'" in _show(root_env=str(elsewhere))[2]
     monkeypatch.chdir(git_repo)
     assert [_show(root_env=unset)[0] for unset in (None, "")] == [0, 0]
     assert project_root(elsewhere) == elsewhere.resolve()

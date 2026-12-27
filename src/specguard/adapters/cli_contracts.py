@@ -12,6 +12,7 @@ from specguard.adapters.cli_options import switch
 from specguard.adapters.cli_support import (
     EXIT_DECLINED,
     confirmed,
+    create_spec,
     person_at_terminal,
     require_person,
     services_for,
@@ -44,8 +45,11 @@ def init(
         spec_id=spec_id, touches=touch, intent=intent, check_cmd=check_cmd, title=title, base=base
     )
     services = services_for(ctx)
-    loaded = services.spec.init_spec(draft, allow_dirty=allow_dirty)
+    loaded = create_spec(services, draft, allow_dirty=allow_dirty)
     render_review(stdout_console(), services.approval.review(loaded))
+    nested = services.placement.nested_root()
+    if nested:
+        typer.echo(exact(nested))
     typer.echo("Review it, then run `specguard approve`.")
 
 

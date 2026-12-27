@@ -29,6 +29,7 @@ from specguard.services.approval_service import ApprovalService
 from specguard.services.assumption_service import AssumptionService
 from specguard.services.framing_service import FramingService
 from specguard.services.locked_snapshot import LockedSnapshotService
+from specguard.services.placement_service import PlacementService
 from specguard.services.spec_service import SpecService
 from specguard.services.verifier_service import VerifierService
 
@@ -43,6 +44,7 @@ class Services:
         assumptions: Assumption logging use cases.
         verifier: Verification gates.
         framing: Cold-start grounding of rough task ideas.
+        placement: Where the project root lies in its repository.
     """
 
     spec: SpecService
@@ -50,6 +52,7 @@ class Services:
     assumptions: AssumptionService
     verifier: VerifierService
     framing: FramingService
+    placement: PlacementService
 
 
 def project_root(chosen: Path | None = None) -> Path:
@@ -100,9 +103,8 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
     """
     # Resolved once, so the state record is keyed by the very root every adapter works in.
     resolved = root.resolve()
-    repo = FsSpecRepository(resolved)
+    repo, runner = FsSpecRepository(resolved), SubprocessRunner(resolved)
     store = UserStateStore(outside_project(state_dir(), resolved), resolved)
-    runner = SubprocessRunner(resolved)
     changes, scanner = GitChangeSet(runner), GitRepoScanner(runner, resolved)
     locked = LockedSnapshotService(scanner, repo)
     rules = _rules(repo, runner, locked, invariant_timeout_s)
@@ -112,4 +114,5 @@ def build_services(root: Path, invariant_timeout_s: float = DEFAULT_TIMEOUT_S) -
         assumptions=AssumptionService(repo, store),
         verifier=VerifierService(repo, store, changes, rules),
         framing=FramingService(scanner, repo),
+        placement=PlacementService(repo),
     )

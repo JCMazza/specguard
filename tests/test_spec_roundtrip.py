@@ -68,7 +68,7 @@ def test_a_deleted_active_spec_is_reported_as_missing(tmp_path: Path) -> None:
 def test_close_clears_the_pointer_and_names_what_was_closed(tmp_path: Path) -> None:
     """Closing returns the spec id (the path once the file is gone) and needs an active spec."""
     service, store = disk_spec_service(tmp_path)
-    with pytest.raises(NoActiveSpecError, match="No active spec in project root"):
+    with pytest.raises(NoActiveSpecError, match="is not in a git repository"):
         service.close()
     path = service.init_spec(make_draft()).path
     assert (service.close(), store.active_path()) == ("x", None)

@@ -14,6 +14,7 @@ from fastmcp.exceptions import ToolError
 import specguard
 from specguard.adapters.wiring import ROOT_ENV
 from specguard.infrastructure.state_location import STATE_DIR_ENV
+from tests.conftest import git
 
 # What the `specguard-mcp` console script runs.
 SERVE = "from specguard.adapters.mcp_server import main; main()"
@@ -64,6 +65,7 @@ def start(tmp_path_factory: pytest.TempPathFactory) -> Start:
     home, root, log = base / "home", base / "project", base / "stderr.log"
     home.mkdir()
     root.mkdir()
+    git(root, "init", "-q")
     transport = StdioTransport(
         sys.executable, ["-c", SERVE], _environment(home, root), keep_alive=False, log_file=log
     )

@@ -91,7 +91,8 @@ def test_cli_init_refuses_leftovers_until_they_are_committed(git_repo: Path) -> 
     _leave_work_behind(git_repo)
     code, out = run_cli(git_repo, *INIT)
     refusal = REFUSAL.format(listed="README.md, tests/test_auth.py")
-    assert (code, " ".join(out.split())) == (EXIT_ERROR, f"error: {refusal}")
+    option = "To count them as this spec's work, add --allow-dirty."
+    assert (code, " ".join(out.split())) == (EXIT_ERROR, f"error: {refusal} {option}")
     assert not (git_repo / "specs").exists()
     git(git_repo, "add", "-A")
     git(git_repo, "commit", "-q", "-m", "task A")
@@ -112,7 +113,8 @@ def test_an_agent_cannot_start_a_spec_on_leftovers(
     """Over MCP the refusal stands, there is no override, and the tool says who decides."""
     monkeypatch.setenv(ROOT_ENV, str(git_repo))
     _leave_work_behind(git_repo)
-    with pytest.raises(ToolError):
+    with pytest.raises(ToolError) as refused:
         call("init_spec", {**PROPOSAL, **extra})
+    assert "allow-dirty" not in str(refused.value)
     assert not (git_repo / "specs").exists()
     assert "uncommitted changes" in read_manual().tools["init_spec"].description

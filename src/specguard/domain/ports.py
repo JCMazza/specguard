@@ -62,6 +62,11 @@ class SpecRepositoryPort(SourceReaderPort, AssumptionReaderPort, Protocol):
     def root(self) -> str:
         """The project root this repository works in, as text for messages."""
 
+    @property
+    @abstractmethod
+    def enclosing_repository(self) -> str | None:
+        """The top of the git work tree that holds root, spelled like root; None outside git."""
+
     @abstractmethod
     def load_spec(self, spec_path: str) -> LoadedSpec:
         """Load and validate the spec at spec_path.

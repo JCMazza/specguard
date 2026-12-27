@@ -9,18 +9,33 @@ from specguard.domain.models import ApprovalRecord, LoadedSpec
 from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.state_ports import ApprovalStorePort
 
+_NEXT_STEP = (
+    'CLI: `specguard init <id> --touch <file> --intent "<behaviour>"` or '
+    "`specguard use <spec file>`. MCP: call frame_task, then init_spec."
+)
+_NESTED = (
+    ", a sub-directory of the git repository '{top}'. "
+    'If the spec belongs to the whole repository, pass -C "{top}"'
+)
+_OUTSIDE_GIT = (
+    "Project root '{root}' is not in a git repository, and specguard checks work against a "
+    "commit. Run it in your repository or pass -C <repository>; for a new project, run "
+    "`git init` and make a first commit."
+)
+
 
 def no_active_spec(repo: SpecRepositoryPort) -> NoActiveSpecError:
     """Build the error for a project without an active spec.
 
     It names the root that was searched, because the usual cause is a command run from
-    the wrong directory, and the next step for a person and for an agent.
+    the wrong directory, and the next step for a person and for an agent. Outside a git
+    repository no such step would work, so that is all it says.
     """
-    msg = (
-        f"No active spec in project root '{repo.root}'. CLI: `specguard init <id>` or "
-        "`specguard use <path>`. MCP: call frame_task, then init_spec."
-    )
-    return NoActiveSpecError(msg)
+    top = repo.enclosing_repository
+    if top is None:
+        return NoActiveSpecError(_OUTSIDE_GIT.format(root=repo.root))
+    nested = "" if top == repo.root else _NESTED.format(top=top)
+    return NoActiveSpecError(f"No active spec in project root '{repo.root}'{nested}. {_NEXT_STEP}")
 
 
 def load_active_spec(repo: SpecRepositoryPort, store: ApprovalStorePort) -> LoadedSpec:

@@ -105,6 +105,7 @@ def test_missing_active_spec_propagates() -> None:
     with pytest.raises(NoActiveSpecError) as caught:
         verifier.verify(Mode.IMPLEMENTATION)
     assert str(caught.value) == (
-        "No active spec in project root '/project'. CLI: `specguard init <id>` or "
-        "`specguard use <path>`. MCP: call frame_task, then init_spec."
+        "No active spec in project root '/project'. CLI: `specguard init <id> --touch <file> "
+        '--intent "<behaviour>"` or `specguard use <spec file>`. '
+        "MCP: call frame_task, then init_spec."
     )

@@ -27,11 +27,12 @@ def test_a_spec_in_another_encoding_is_unreadable_not_missing(git_repo: Path) ->
     assert (code, "is not a readable UTF-8 text file" in out) == (EXIT_ERROR, True)
 
 
-def test_a_directory_named_like_a_spec_is_unreadable_too(tmp_path: Path) -> None:
-    """Whatever is at the path, if it is not text the message does not deny it is there."""
-    (tmp_path / "specs" / "dir.spec.yaml").mkdir(parents=True)
-    with pytest.raises(SpecValidationError, match="is not a readable UTF-8 text file"):
-        FsSpecRepository(tmp_path).load_spec("specs/dir.spec.yaml")
+@pytest.mark.parametrize("path", ["specs", "specs/dir.spec.yaml", "."])
+def test_a_directory_given_as_a_spec_is_named_as_one(git_repo: Path, path: str) -> None:
+    """Advice to save it as UTF-8 would make no sense; the user left out the file name."""
+    (git_repo / "specs" / "dir.spec.yaml").mkdir(parents=True)
+    refusal = f"Spec '{path}' is a directory. Name a spec file, such as specs/<id>.spec.yaml."
+    assert run_cli(git_repo, "use", path) == (EXIT_ERROR, f"error: {refusal}\n")
 
 
 def test_a_symbolic_link_loop_reads_as_unavailable(tmp_path: Path) -> None:
