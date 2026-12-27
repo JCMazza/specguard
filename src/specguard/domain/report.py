@@ -30,10 +30,16 @@ class VerificationReport(FrozenModel):
 
     @computed_field
     @property
-    def passed(self) -> bool:
-        """Return True when no rule failed and, in a strict run, none warned either."""
+    def failed_by(self) -> tuple[str, ...]:
+        """Return the rules that fail the run: each one that failed, or warned in a strict run."""
         blocking = {RuleStatus.FAIL, RuleStatus.WARN} if self.strict else {RuleStatus.FAIL}
-        return all(r.status not in blocking for r in self.results)
+        return tuple(r.rule_id for r in self.results if r.status in blocking)
+
+    @computed_field
+    @property
+    def passed(self) -> bool:
+        """Return True when nothing failed the run."""
+        return not self.failed_by
 
     @computed_field
     @property

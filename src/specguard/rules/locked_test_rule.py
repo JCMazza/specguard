@@ -60,7 +60,9 @@ class LockedTestRule:
             since = CHANGED_BY_THE_RUN if found.by_the_run else DIFFERS
             message = since if ctx.approved else UNAPPROVED_DIFFERS
             return result(self.rule_id, RuleStatus.FAIL, message, found.findings)
-        if ctx.approved:
+        if ctx.approved or not current:
+            # With nothing locked there is nothing to approve here either: one cause, an
+            # unapproved spec, does not fail a gate that has no part in it.
             return result(self.rule_id, RuleStatus.PASS, unchanged(patterns, len(current)))
-        message = unapproved(patterns, len(current), compared=record is not None)
+        message = unapproved(len(current), compared=record is not None)
         return result(self.rule_id, RuleStatus.FAIL, message)

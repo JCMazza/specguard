@@ -421,3 +421,7 @@
 {"spec_id":"tamper-proof-verify","text":"init refuses with the filter's name, not as a dirty tree, because committing or --allow-dirty would not make check pass.","logged_at":"2026-12-27T23:20:58.080489Z"}
 {"spec_id":"tamper-proof-verify","text":"The approval record is read once, before the check command, so code under test cannot replace it during the run it is judged by.","logged_at":"2026-12-27T23:20:58.340018Z"}
 {"spec_id":"tamper-proof-verify","text":"dropped_files.py and base-comparison tests change outside touches only to follow the new diff switches and the labelled findings.","logged_at":"2026-12-27T23:20:58.590995Z"}
+{"spec_id":"clearer-gate-messages","text":"The scorecard gains failed_by, the rule ids that failed the run, so that a strict JSON or MCP report also says which warning did it; passed is derived from it.","logged_at":"2026-12-27T23:31:07.714094Z"}
+{"spec_id":"clearer-gate-messages","text":"In node's comparison of two values the lines both share are left out of an excerpt: in a large value they push the actual and expected lines out.","logged_at":"2026-12-27T23:31:07.962060Z"}
+{"spec_id":"clearer-gate-messages","text":"A cargo error is recognised by the '-->' line below it, because programs log 'error:' lines while their tests pass.","logged_at":"2026-12-27T23:31:08.212179Z"}
+{"spec_id":"clearer-gate-messages","text":"The MCP manual names the runner configuration rule, since an agent that learns of it from a failed gate has already made the edit.","logged_at":"2026-12-27T23:31:08.464879Z"}

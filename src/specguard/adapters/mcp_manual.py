@@ -42,7 +42,9 @@ Touches = Annotated[
             "Triage answer 1: every file the change will modify or create, tests included, "
             "as paths relative to the project root. A file that does not exist yet may be "
             "listed: that is how a new file is declared. List only files that will really "
-            "change: the touched-files gate fails for a declared file left unchanged."
+            "change: the touched-files gate fails for a declared file left unchanged, and for "
+            "an undeclared change to what the check command reads, such as pytest.ini, "
+            "conftest.py, package.json or Cargo.toml."
         )
     ),
 ]

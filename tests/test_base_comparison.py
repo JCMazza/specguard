@@ -74,10 +74,28 @@ def test_gaining_code_is_counted_in_lines_of_code_where_there_is_text(
     assert comparison(*files).gained_code(change, HEAD_SHA) is gained
 
 
+@pytest.mark.parametrize(
+    ("base", "extent"),
+    [
+        ("// Package a counts.\npackage a\n", Extent.WORK),
+        ("// Copyright\n", Extent.WORK),
+        ("// Package a counts.\npackage a\nvar x = 1\n", Extent.COMMENTS),
+    ],
+)
+def test_editing_the_comments_of_a_file_that_is_all_comments_is_work(
+    base: str, extent: Extent
+) -> None:
+    """Go's doc.go holds one line of code, so its documentation is all there is to edit."""
+    edited = base.replace("// ", "// Edited: ")
+    compared = comparison({"doc.go": edited}, {"doc.go": base})
+    assert compared.extent(FileChange(path="doc.go", added=1, deleted=1), HEAD_SHA) is extent
+
+
 def test_the_scope_gate_fails_for_layout_and_warns_for_comments() -> None:
     """Both verdicts name the file and what changed in it, beside the gate's other findings."""
-    base = {"a.py": OLD, "b.py": OLD}
-    rule = TouchedFilesRule(comparison({"a.py": f"{OLD}\n", "b.py": f"# b\n{OLD}"}, base))
+    code = f"{OLD}y = 2\n"
+    base = {"a.py": code, "b.py": code}
+    rule = TouchedFilesRule(comparison({"a.py": f"{code}\n", "b.py": f"# b\n{code}"}, base))
     spec = make_spec(touches=("a.py", "b.py", "c.py"))
     failed = rule.evaluate(make_ctx(spec, changed=("a.py", "b.py")))
     assert failed.status is RuleStatus.FAIL
