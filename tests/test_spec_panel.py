@@ -55,7 +55,7 @@ def test_the_panel_shows_everything_an_approval_covers() -> None:
         "    runs: pytest -q -k 'a b'",
         "Policy:",
         "  require_tests: false  (tests-added gate only warns)",
-        "  strict_scope: false  (changes outside touches only warn)",
+        "  strict_scope: false  (undeclared changes warn, test configuration fails)",
         "  max_changed_files: null  (no limit on changed files)",
         "  max_diff_lines: null  (no limit on changed lines)",
         '  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]',

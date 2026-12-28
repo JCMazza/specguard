@@ -33,9 +33,11 @@ specguard is not a sandbox; the [security model](security.md) explains what it r
   have no effect. Forged file times and sizes in the index are not detected. In a partial
   clone, git may fetch a missing object with a command that `.git/config` names
   (`core.sshCommand`, `remote.<name>.uploadpack`).
-- Test code runs with your privileges during the check. It can swap a file, a locked test
-  included, and put it back before it ends. specguard compares the locked files before and
-  after the commands, not while they run.
+- Test code runs with your privileges during the check, so it can interfere with the run
+  itself, for example by patching the test runner in memory. A locked test that it swaps
+  and puts back is reported through the file's change time. That does not work when the
+  directory around the file is renamed instead, or on Windows, which keeps no change time,
+  when the modification time is restored too.
 - The [list of files that configure a test run](reference.md#the-gates-in-detail) is
   finite. A shell script or a plugin that your command calls is not on it. An undeclared
   change there is a warning; `strict_scope` makes it a failure.

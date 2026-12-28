@@ -68,12 +68,14 @@ class VerifierService:
         """Run the check commands, then judge everything, the spec included, as it is after them.
 
         The locked files are hashed first of all, and the approval is read only once: code
-        under check could rewrite both.
+        under check could rewrite both. The spec has to be the approved one at both reads.
+        When the first was not, it is the one judged, whatever the file says by now.
         """
         locked = self._gates.locked.snapshot(loaded.spec.policy.locked_patterns)
         record = self._store.approval(loaded.path)
         ran = self._evaluate(self._gates.commands, self._context(loaded, mode, record, locked))
-        after = self._context(self._repo.load_spec(loaded.path), mode, record, locked)
+        judged = self._repo.load_spec(loaded.path) if approval_of(record, loaded) else loaded
+        after = self._context(judged, mode, record, locked)
         return (*(self._evaluate(rule, after) for rule in self._gates.judges), ran)
 
     def _context(

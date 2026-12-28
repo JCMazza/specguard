@@ -173,7 +173,9 @@ first if you have specs from 0.3.
   asked. On Windows, looking up a UNC path contacts the host it names.
 - Locked files are compared before and after the check commands, and every other gate
   judges the files as those commands left them. Before, a test could overwrite a locked
-  file and still pass.
+  file and still pass. One that is put back before the command ends is reported too.
+- The spec has to be the approved one both when its commands are read and when the files
+  are judged.
 - Filters, external diff programs and hooks from the repository's own git configuration
   are not run, and stat shortcuts set there are ignored. A filter defined only there makes
   the check fail; define it with `git config --global`.

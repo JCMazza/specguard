@@ -1,0 +1,25 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "one-contract-per-check"
+title: "One check judges one contract"
+intent: "When the spec file reads differently before and after the commands, the text that is not approved is judged, so a process that swaps the file between the two reads cannot switch the commands off."
+touches:
+  - "src/specguard/services/verifier_service.py"
+  - "src/specguard/adapters/spec_panel.py"
+  - "tests/test_judged_after_run.py"
+  - "tests/test_spec_panel.py"
+  - "docs/walkthrough.md"
+  - "docs/reference.md"
+  - "docs/limits.md"
+  - "docs/security.md"
+  - "CHANGELOG.md"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q` exits 0"
+    command: "uv run pytest -q"
+base_ref: "d155e7ba10cd0805aa16a52040fee5cde0f24840"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]

@@ -44,10 +44,9 @@ Whoever can write in `.git/` can, for one, forge the file times and sizes that g
 compares first. If you need a guarantee against that, run the agent where it cannot reach
 your state directory or `.git/`.
 
-The code an agent writes also runs as you, as soon as the check command runs it. specguard
-compares the locked files before and after the commands. It does not watch them in
-between, so a test can swap a file during the run and put it back. Read the tests in the
-diff.
+The code an agent writes also runs as you, as soon as the check command runs it. A locked
+test that is swapped during the run and put back is reported, but code in the same process
+can still patch the test runner in memory. Read the tests in the diff.
 
 With an ordinary setup you can:
 

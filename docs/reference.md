@@ -311,7 +311,9 @@ that matches `locked_patterns`. The gate takes the same snapshot twice, before t
 commands run and after, and fails on any difference, naming each file as `modified`,
 `deleted` or `added after approval`. A finding that ends in
 `(while the check command ran)` or `(before the check command ran, which put it back)`
-says which of the two differed. The candidates are the files git lists: tracked ones, and
+says which of the two differed. A file whose bytes are the same but that was written
+during the run fails too, marked `(while the check command ran, which then put it back)`.
+The candidates are the files git lists: tracked ones, and
 untracked ones that no exclude rule hides. A pattern without `/` is matched against the
 file name, one with `/` against the whole project-relative path; `*` also matches `/`, so
 `tests/acceptance/*` covers the directory at every depth. Matching is case-sensitive on
@@ -347,8 +349,7 @@ zero counters of `node --test` are left out.
 - under `Changed since your last approval:`, each file that was modified, or is locked now
   and was not then, or the reverse.
 
-Below the panel come the number of logged assumptions and the latest five, each cut to
-one line.
+Below the panel come the spec's logged assumptions, each cut to one line.
 
 Text that comes from the spec or the log is shown as written: Rich markup is not
 interpreted, terminal control characters are dropped, and invisible or direction-changing
@@ -365,7 +366,7 @@ Unicode characters are spelled out, for example `<U+202E>`.
 - An entry needs an active spec and is filed under its id. It is at most 2,000 characters
   and must not be blank.
 - `specguard assumptions` lists the active spec's entries in full; `--all` lists every
-  spec's. Scorecards and review panels show the count and the latest five.
+  spec's. A review panel lists all of the spec's own, a scorecard the latest five.
 - Entries are matched to a spec by id. A new spec that reuses an old id inherits the old
   entries, so give each contract a new id.
 - A line that is not valid JSON (merge-conflict markers, for example) makes the log
