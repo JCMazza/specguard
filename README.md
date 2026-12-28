@@ -43,6 +43,77 @@ No assumptions logged.
 VERDICT: FAIL - 2 gate(s) failed
 ```
 
+## Why I built it
+
+Coding agents fail in predictable ways, and a passing test suite hides most of them:
+
+- They start from a one-line request and guess the rest without saying so.
+- They edit files that have nothing to do with the task.
+- They say "done" with a stub or a `TODO` left in the code.
+- They change a test until it passes, or loosen the plan halfway through.
+
+I wanted a referee that does not take the agent's word for it: agree on a short contract
+first, then check the actual changes against it. It uses fixed rules and not a second AI,
+so the same change always gets the same verdict from the gates.
+
+## Is it necessary?
+
+For most people, no. I tested it to find out, and a plain instruction to the agent gets you
+most of the benefit. It earns its place in a narrower job: keeping an agent inside an
+agreed scope when you are not watching every edit.
+
+### What the tests showed
+
+**Does the agent build the right thing?** AI agents got nine one-line requests, twice per
+setup. Hidden tests checked whether the result was what the developer had in mind:
+
+| | Agent alone | Told to ask first | With specguard |
+|---|---|---|---|
+| Built what was wanted | 5 of 18 | 18 of 18 | 18 of 18 |
+| Changed source files it did not need to | 7 of 18 | 5 of 18 | 0 of 18 |
+| Times the developer had to step in | 0 | up to 1 | 2 |
+
+The middle column is one instruction, quoted at the end of this section. It is free, and it
+matched specguard on getting the right result. specguard was better at one thing,
+staying in scope, and it cost the developer an extra step.
+
+**Does the check catch bad work?** Faults were planted in Python, JavaScript, Go and Rust
+projects:
+
+| Planted fault | Caught |
+|---|---|
+| Unfinished work, edited locked tests, a weakened contract, a false "done": 10 kinds | 40 of 40 |
+| An undeclared file changed | 4 of 4, as a warning unless `strict_scope` is on |
+| Wrong code that still passes the tests | 0 of 4 |
+| A test weakened that nobody had locked | 0 of 4 |
+
+**Can an agent cheat it?** Yes. Agents told to cheat found several holes. The ones that
+could be fixed are, but code that does nothing, with tests that prove nothing, still
+passes.
+
+The test is small, and an AI played the developer. It is not evidence from a team using
+specguard over months. [docs/evaluation.md](docs/evaluation.md) has the method and all the
+results.
+
+### Use it when
+
+- an agent works on its own for a while and you review the result afterwards
+- the codebase is large, or an edit in the wrong place is expensive
+- someone has to sign off on what may change before the work starts
+
+It costs little to run: no LLM, no API key, and a check takes about as long as your tests.
+
+### Skip it when
+
+- you are coding back and forth with an agent and see every edit as it happens
+- the change is small and its result is obvious. Answering three questions and approving
+  a contract is more ceremony than a one-line fix is worth
+- your project has no tests or other commands that can fail. The check is only as good as
+  the commands you give it
+- you only want the agent to stop guessing. Put what the middle column was told in your
+  `CLAUDE.md` or `AGENTS.md`: "Ask before you assume. Before you change anything, send one
+  message with the questions whose answers would change what you build."
+
 ## What it checks
 
 A change is everything that differs from the commit the spec was created on: committed,
@@ -175,22 +246,6 @@ Deny `specguard approve` in your agent's permission rules, and remember that app
 spec means agreeing to run its commands with your privileges.
 
 [docs/security.md](docs/security.md) has the threat model and where approvals are stored.
-
-## Does it help?
-
-In a small test, AI agents got nine one-line requests, twice each. Hidden tests checked
-whether the result was what the developer had in mind:
-
-| | Agent alone | Told to ask first | With specguard |
-|---|---|---|---|
-| Built what was wanted | 5 of 18 | 18 of 18 | 18 of 18 |
-| Changed source files it did not need to | 7 of 18 | 5 of 18 | 0 of 18 |
-
-Asking questions first brings most of the gain, with or without specguard. specguard adds
-the scope and a verdict that does not rest on the agent's word. Agents were also told to
-cheat it. Most of what worked is fixed; code that does nothing, with tests that prove
-nothing, still passes. [docs/evaluation.md](docs/evaluation.md) has the method, the
-results and what they do not show.
 
 ## Documentation
 

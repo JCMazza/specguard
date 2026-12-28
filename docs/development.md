@@ -137,8 +137,8 @@ Actions are pinned to commit ids.
    `docs/ci.md`. `tests/test_release_version.py` fails while any of them disagree.
 4. Merge to `main`, then tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
-The release workflow refuses to continue unless the tag, the project version, a `##
-[X.Y.Z]` heading in the changelog and an `@vX.Y.Z` in the README agree. It then runs the
+The release workflow refuses to continue unless the tag, the project version, a
+`## [X.Y.Z]` heading in the changelog and an `@vX.Y.Z` in the README agree. It then runs the
 four checks, builds and smoke-tests the package, and creates a GitHub Release with the
 sdist and the wheel attached; the release notes are that version's changelog section.
 `gh workflow run release.yml --ref vX.Y.Z` runs it again, which replaces the files and

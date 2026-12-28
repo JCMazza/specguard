@@ -1,0 +1,18 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "readme-why-and-for-whom"
+title: "Say why specguard exists and who it is for"
+intent: "The README says near the top why specguard was built, whether it helps, when to use it and when not to, with the results that support it and the ones that do not."
+touches:
+  - "README.md"
+  - "docs/development.md"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q -n auto` exits 0"
+    command: "uv run pytest -q -n auto"
+base_ref: "2380f1d05ad3bcfdfc4421c1530845aae63b1524"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]
