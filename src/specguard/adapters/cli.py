@@ -28,6 +28,10 @@ from specguard.adapters.logging_setup import configure_logging
 from specguard.adapters.signals import cli_signals
 from specguard.domain.models import Mode
 
+SUMMARY = (
+    "Checks a coding agent's work against a short contract that you approved before the work "
+    "started."
+)
 MODE_HELP = (
     "In authoring mode locked tests may be edited; in implementation mode that fails. An "
     "unapproved spec fails in both: its commands are not run."
@@ -35,7 +39,7 @@ MODE_HELP = (
 
 app = typer.Typer(
     name="specguard",
-    help="Spec-Driven Development referee: atomic specs and anti-slop verification gates.",
+    help=SUMMARY,
     no_args_is_help=True,
     add_completion=False,
     cls=SwitchHelpGroup,
@@ -52,7 +56,7 @@ def main(
     verbose: VerboseOpt = False,
     version: VersionOpt = False,
 ) -> None:
-    """Referee coding agents against atomic spec contracts."""
+    """Set up what every command shares: the project root, logging and signals."""
     tolerate_unencodable(sys.stdout)
     level = logging.DEBUG if verbose else logging.WARNING
     configure_logging(level, rich=shown_on_terminal(sys.stderr))

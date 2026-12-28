@@ -1,4 +1,4 @@
-"""specguard: an agent-agnostic Spec-Driven Development referee."""
+"""specguard checks a coding agent's work against a contract approved before the work started."""
 
 from importlib.metadata import PackageNotFoundError, version
 

@@ -21,8 +21,9 @@ uv run pytest
 tests use in-memory fakes and real temporary git repositories; there are no mocks and no
 runtime patching, and a test enforces that. `tests/e2e` starts the installed `specguard`
 and `specguard-mcp` in a throwaway repository, takes a task from `frame_task` to `done`,
-and then spoils the finished change in one way at a time to see that the right gate
-fails.
+and then spoils the finished change in one way at a time to see that the right gate fails.
+It also plays tricks that would get a PASS without the work, such as a test that
+overwrites a locked file.
 
 To try the tools against a scratch project without installing them:
 
@@ -38,13 +39,14 @@ The code follows ports and adapters. Dependencies point inward.
 | Package | Holds | May import, of specguard |
 |---|---|---|
 | `domain/` | The spec, policy and report models, the ports (`typing.Protocol`), and the pure rules of the contract: path spelling, shell syntax, commit ids | `domain` |
-| `rules/` | The eight gates. Each implements `VerificationRulePort` and is one entry in the list built in `adapters/wiring.py` | `domain`, `rules` |
+| `rules/` | The eight gates. Each implements `VerificationRulePort` and is one entry in the list in `rules/gates.py`; the gate that runs the commands is added in `adapters/gate_wiring.py` | `domain`, `rules` |
 | `services/` | Use cases: framing, creating and loading specs, approval, verification, assumptions | `domain`, `services` |
 | `infrastructure/` | git, the filesystem, subprocesses, the spec parsers, the per-user state record | `domain`, `infrastructure` |
-| `adapters/` | The Typer CLI, the FastMCP server, the Rich output, and `wiring.py`, the one place where concrete classes are put together | everything |
+| `adapters/` | The Typer CLI, the FastMCP server, the Rich output, and `wiring.py` with `gate_wiring.py`, where concrete classes are put together | everything |
 
-Adding a gate means adding a `*_rule.py` under `rules/` and one line in `wiring.py`. The
-verifier runs whatever list it is given; a gate that raises is reported as a failed gate.
+Adding a gate means adding a `*_rule.py` under `rules/` and one line in `rules/gates.py`.
+The verifier runs the spec's commands first and then every gate it is given; a gate that
+raises is reported as a failed gate.
 
 ## Which rules a test enforces
 

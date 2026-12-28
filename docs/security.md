@@ -22,6 +22,9 @@ cannot choose the base commit or the check mode.
 - Specs are parsed as plain data. YAML tags that change a value, merge keys and duplicate
   keys are rejected.
 - specguard reads and writes project files only inside the project root.
+- specguard asks git what changed without running the programs that the repository's own
+  git configuration names: filters, external diff and textconv commands, hooks and
+  fsmonitor.
 - Commands run without a shell and with standard input closed. A bare program name is
   resolved from absolute `PATH` entries, never from the working directory.
 - Text from files and agents is displayed without terminal control characters, and the
@@ -34,10 +37,17 @@ set the override variable described below, or write the approval record directly
 terminal check on `approve` prevents an approval by accident or by habit. It does not stop
 a process that sets out to get one.
 
-The same holds for `.git/`. specguard asks git what changed, and whoever can write there
-can make git leave a file out, for example with an entry in `.git/info/exclude`. If you
-need a guarantee against that, run the agent where it cannot reach your state directory or
-`.git/`.
+The same holds for `.git/`. The tricks specguard knows for hiding a change there are
+reported or have no effect: entries in `.git/info/exclude`, `skip-worktree` and
+`assume-unchanged` flags, replace refs, filters and hooks. That list is not a proof.
+Whoever can write in `.git/` can, for one, forge the file times and sizes that git
+compares first. If you need a guarantee against that, run the agent where it cannot reach
+your state directory or `.git/`.
+
+The code an agent writes also runs as you, as soon as the check command runs it. specguard
+compares the locked files before and after the commands. It does not watch them in
+between, so a test can swap a file during the run and put it back. Read the tests in the
+diff.
 
 With an ordinary setup you can:
 

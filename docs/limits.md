@@ -7,8 +7,8 @@ What specguard does not do, or does only up to a point. The
 
 - **Whether the code is right.** The gates check scope, size, placeholders, locked files
   and exit codes. A wrong implementation whose tests pass gets a PASS.
-- **Whether the intent was met.** `intent` and `title` are prose for people. No gate
-  reads them.
+- **Whether the intent was met.** `intent` and `title` are prose for people. No gate reads
+  them, and a passing `check` prints a line that says so.
 - **Whether the tests test anything.** `tests-added` counts lines of code in files that
   are tests by their path. An agent can write a test that asserts nothing, and
   `assert True` satisfies the gate.
@@ -28,8 +28,17 @@ specguard is not a sandbox; the [security model](security.md) explains what it r
 - A process that runs as you with an unrestricted shell can run `specguard approve` on a
   pseudo-terminal, set `SPECGUARD_ALLOW_HEADLESS_APPROVAL=1`, or write the approval
   record in the state directory.
-- A process that can write `.git/` can change what git reports, for example by adding
-  entries to `.git/info/exclude`, which hides new files.
+- A process that can write `.git/` can change what git reports. The
+  [tricks specguard knows](security.md#out-of-scope-an-unrestricted-shell) are reported or
+  have no effect. Forged file times and sizes in the index are not detected. In a partial
+  clone, git may fetch a missing object with a command that `.git/config` names
+  (`core.sshCommand`, `remote.<name>.uploadpack`).
+- Test code runs with your privileges during the check. It can swap a file, a locked test
+  included, and put it back before it ends. specguard compares the locked files before and
+  after the commands, not while they run.
+- The [list of files that configure a test run](reference.md#the-gates-in-detail) is
+  finite. A shell script or a plugin that your command calls is not on it. An undeclared
+  change there is a warning; `strict_scope` makes it a failure.
 - A spec's commands run with your privileges and your environment. Approving a spec means
   agreeing to run them. Read them in the panel, where each is shown as the argument list
   that will run.
@@ -38,12 +47,15 @@ specguard is not a sandbox; the [security model](security.md) explains what it r
 
 ## Files the gates do not see
 
-- **gitignored files**, including those excluded through `.git/info/exclude`. They are
-  not listed as changes, not counted, not scanned and never locked, yet a test command
-  still imports them. `strict_scope` shows an edit to `.gitignore` itself.
-- **Files above the project root.** When specguard runs in a subdirectory of a
-  repository, only changes under that directory are seen. A `conftest.py` or a build
-  file one level up can change what the commands do.
+- **Files ignored by the project's `.gitignore` or by your own global excludes.** They are
+  not listed as changes, not counted and never locked, yet a test command still reads
+  them. That includes output a tool trusts, such as `__pycache__/` and build directories.
+- **Files that an edit to a `.gitignore` hides.** The edit itself is reported, and so is a
+  hidden file that configures the test run. Other files it hides are not named. When it
+  ignores a whole `.cargo/` directory, a configuration file inside goes unnamed too.
+- **Files above the project root.** When specguard runs in a subdirectory of a repository,
+  only changes under that directory are seen, and `touched-files` says so on every run. A
+  `conftest.py` or a build file one level up can change what the commands do.
 - **Files outside `touches`**, for `anti-slop`. A placeholder in an undeclared file is
   not found; the scope warning is the only sign that the file changed.
 - **Files in an untracked directory with its own `.git`.** git reports the directory as
@@ -52,6 +64,12 @@ specguard is not a sandbox; the [security model](security.md) explains what it r
 
 ## Scope and paths
 
+- The spec's commands run before the changes are listed. Files they create that are not
+  gitignored, such as `__pycache__/` or `.coverage`, are reported as undeclared from the
+  first check on, and fail it under `strict_scope`.
+- A git filter defined only in the repository's own configuration
+  (`git lfs install --local`, git-crypt, `nbstripout --install`) makes `init` and `check`
+  fail when a file it covers may have changed. Define it with `git config --global`.
 - Paths are compared exactly as git reports them. Letter case and Unicode form are not
   folded, even on filesystems that open a file under either spelling.
 - A rename is a deletion plus an addition. To move a file, declare the new path; the old
@@ -77,8 +95,9 @@ specguard is not a sandbox; the [security model](security.md) explains what it r
 
 - Locks belong to the active spec. Once a spec is closed, its locked files are protected
   only if the next spec's `locked_patterns` match them.
-- A locked test can be defeated from another file: a `conftest.py`, a plugin, a changed
-  test configuration. Lock those files too, and use `strict_scope`.
+- A locked test can be defeated from another file. The usual ones, such as `conftest.py`,
+  fail `touched-files` when they change undeclared. For a plugin or a script of your own,
+  lock that file too, or use `strict_scope`.
 - A symbolic link that points out of the project is pinned by its target path, not by the
   content there. specguard does not read outside the project root.
 - `check --mode authoring` skips the comparison.

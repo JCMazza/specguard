@@ -13,7 +13,8 @@ output is from a Python project with a `src/shop` package, run in an 80-column t
 ## Frame the idea
 
 `frame` takes keywords from a sentence, ranks the files that match them and prints three
-questions: which files, what must hold when it goes wrong, and which command proves it.
+questions: which files, what must be true when the work is done, and which command proves
+it.
 
 ```console
 $ specguard frame "expired coupons should be rejected at checkout"
@@ -34,36 +35,37 @@ $ specguard frame "expired coupons should be rejected at checkout"
 │ Task: expired coupons should be rejected at checkout                         │
 │ Proposed spec id: expired-coupons-rejected-checkout                          │
 │                                                                              │
-│ Answer in shorthand, e.g. '1a 2b 3a':                                        │
+│ Answer in shorthand, e.g. '1a 2b 3a'. Where no option fits, answer in words: │
 │                                                                              │
-│ 1. Scope & owning seam: Which files should be locked into `touches`?         │
+│ 1. Scope & owning seam: Which files will the change modify or create? They   │
+│ become `touches`, and one that stays unchanged fails the check.              │
 │    [a] Only the top match: src/shop/coupons.py                               │
-│    [b] All 4 candidates: src/shop/coupons.py, src/shop/checkout.py,          │
-│ tests/test_checkout.py, tests/test_coupons.py                                │
-│    [c] A different seam: I will name the files                               │
+│    [b] src/shop/coupons.py plus its test file tests/test_coupons.py          │
+│    [c] Other files, from this list or not: I will name them                  │
 │                                                                              │
-│ 2. Edge case / failure invariant: When the unhappy path of 'expired coupons  │
-│ rejected checkout' triggers, what must hold?                                 │
-│    [a] Fail fast: reject with a clear error and leave state unchanged        │
-│    [b] Serialize: queue or lock so concurrent operations apply in a          │
-│ consistent order                                                             │
-│    [c] Recover: retry or roll back to the last consistent state, then report │
+│ 2. Wanted behaviour: What must be true when "expired coupons should be       │
+│ rejected at checkout" is done? Give one example, and say what happens at the │
+│ edges.                                                                       │
+│    [a] I will state it in my own words, with one example                     │
+│    [b] Propose one sentence with an example, and I will correct it           │
+│    [c] Propose it, and refuse any invalid input with a clear error that      │
+│ changes nothing                                                              │
 │                                                                              │
-│ 3. Verification gate: Which deterministic command will prove the invariant?  │
-│    [a] A focused test: pytest -q                                             │
-│ tests/test_expired_coupons_rejected_checkout.py                              │
+│ 3. Verification gate: Which deterministic command will prove that behaviour? │
+│    [a] A focused test: pytest -q tests/test_coupons.py                       │
 │    [b] The full suite: pytest -q                                             │
 │    [c] Another deterministic command: I will name it                         │
 │                                                                              │
 │ Then lock it: specguard init expired-coupons-rejected-checkout -t <file> ... │
-│ --intent "<invariant>" --check-cmd "<command>"                               │
+│ --intent "<what must be true>" --check-cmd "<command>"                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-The ranking is a keyword match on paths and declared names
-([how it works](framing.md)), so treat the list as a suggestion. Here the answer is
-`1c 2a 3c`: the coupon module and its test file, fail fast, and the project's own test
-command. You can skip `frame` and go straight to `init`.
+The ranking is a keyword match on paths and declared names ([how it works](framing.md)),
+so treat the list as a suggestion. Here the answer to question 1 is `1b`, the coupon
+module and its test file. Question 2 is answered in words, with the sentence that becomes
+`--intent` below. Question 3 is `3c`, since this project runs its tests with
+`uv run pytest -q`. You can skip `frame` and go straight to `init`.
 
 ## Write the contract
 
@@ -80,7 +82,7 @@ $ specguard init expired-coupons-rejected-checkout \
 ╭────────────────── spec: expired-coupons-rejected-checkout ───────────────────╮
 │ Title: Reject expired coupons                                                │
 │ File: specs/expired-coupons-rejected-checkout.spec.yaml (18 lines)           │
-│ Base: 9fe1ac99bb338b5c0ff30f6609f2eabe9544aaa8 (current HEAD)                │
+│ Base: 4df2067a5812107df3e591192b63d82200973583 (current HEAD)                │
 │ Approval: NOT APPROVED                                                       │
 │ Intent: apply_coupon raises CouponExpired when the coupon expired before     │
 │         today, and the total is left unchanged.                              │
@@ -95,7 +97,7 @@ $ specguard init expired-coupons-rejected-checkout \
 │   strict_scope: false  (changes outside touches only warn)                   │
 │   max_changed_files: null  (no limit on changed files)                       │
 │   max_diff_lines: null  (no limit on changed lines)                          │
-│   locked_patterns: ["*.locked.test.*"]                                       │
+│   locked_patterns: ["*.locked.test.*", "*_locked_test.go"]                   │
 │ Locked files (0): no file matches locked_patterns                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 No assumptions logged.
@@ -120,7 +122,7 @@ approved voids the approval.
 $ specguard approve
 No assumptions logged.
 Approve this contract, including its commands? [y/N]: y
-Approved specs/expired-coupons-rejected-checkout.spec.yaml (266e47e24d14). Implement it, then run `specguard check`.
+Approved specs/expired-coupons-rejected-checkout.spec.yaml (1417078c3f7c). Tell the agent it is approved. When it reports done, run `specguard check`.
 ```
 
 This is the only command that records an approval, and it needs an interactive terminal.
@@ -151,14 +153,15 @@ $ specguard check
 ┏━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Rule           ┃ Status ┃ Details                                            ┃
 ┡━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ line-limit     │ PASS   │ Spec is 18/50 lines and 697/4000 characters.       │
+│ line-limit     │ PASS   │ Spec is 18/50 lines and 717/4000 characters.       │
 │ spec-integrity │ PASS   │ Spec matches the version a human approved.         │
 │ touched-files  │ PASS   │ All 2 declared files modified.                     │
 │ diff-budget    │ PASS   │ No budget declared (2 file(s), 29 line(s)).        │
 │ tests-added    │ PASS   │ 1 test file(s) gained lines.                       │
 │                │        │ - tests/test_coupons.py                            │
-│ anti-slop      │ PASS   │ No slop detected in 2 file(s): looked for marker   │
-│                │        │ words such as TODO, stub bodies in Python.         │
+│ anti-slop      │ PASS   │ No slop detected in 2 declared file(s), the only   │
+│                │        │ ones read: looked for marker words such as TODO,   │
+│                │        │ stub bodies in Python.                             │
 │ locked-tests   │ PASS   │ No file matches locked_patterns; nothing is        │
 │                │        │ locked.                                            │
 │ invariants     │ PASS   │ All 1 invariant(s) hold.                           │
@@ -168,16 +171,18 @@ Assumptions logged (1):
   - A coupon is still valid on its expiry date; it is rejected from the next
     day.
 VERDICT: PASS - all 8 gates passed
+No gate judges whether the change does what the intent says: review the diff.
 ```
 
-The verdict is one of these, and the exit code follows it:
+The verdict is the line that starts with `VERDICT:`, and the exit code follows it. The
+line after a PASS says what is left to you.
 
 | Verdict | Exit code |
 |---|---|
 | `PASS - all 8 gates passed` | 0 |
 | `PASS with N warning(s) - no gate failed; review them` | 0 |
 | `FAIL - N gate(s) failed` | 1 |
-| `FAIL - N warning(s), which --strict does not allow` | 1, only with `--strict` |
+| `FAIL - N warning(s), which --strict does not allow: GATE, ...` | 1, only with `--strict` |
 
 ## Commit and close
 
@@ -200,7 +205,8 @@ implement.
    Use a file name your test runner collects. pytest collects
    `tests/test_shipping_locked.py` and ignores `shipping.locked.test.py`, so a pytest
    project needs `locked_patterns: ["test_*_locked.py"]`. `node --test` runs
-   `shipping.locked.test.js`, which the default pattern already matches.
+   `shipping.locked.test.js` and `go test` runs `shipping_locked_test.go`; the default
+   patterns match both.
 3. Run `specguard approve`. The end of the panel names the files this approval locks:
 
 ```console
@@ -215,11 +221,12 @@ $ specguard approve
 ╰──────────────────────────────────────────────────────────────────────────────╯
 No assumptions logged.
 Approve this contract, including its commands? [y/N]: y
-Approved specs/free-shipping-threshold.spec.yaml (3ac24a8c9f29). Implement it, then run `specguard check`.
+Approved specs/free-shipping-threshold.spec.yaml (b6568648694d). Tell the agent it is approved. When it reports done, run `specguard check`.
 ```
 
 4. Let the agent implement. `check` compares the locked files, byte for byte, with what
-   you approved. After an edit to the locked test, its row reads:
+   you approved, once before it runs the spec's commands and once after. When the locked
+   test was edited, the row reads:
 
 ```text
 │ locked-tests   │ FAIL   │ Locked tests differ from the approved snapshot.    │
@@ -241,10 +248,12 @@ Approve this contract, including its commands? [y/N]: n
 Not approved. Nothing was recorded.
 ```
 
-A locked test can stay untouched and still be switched off from another file. The spec
-above therefore also locks `conftest.py` and sets `strict_scope: true`. A
-`tests/conftest.py` that tells pytest to skip the locked file then fails two gates:
-`touched-files` reports a change outside the scope, and `locked-tests` reports
+A locked test can stay untouched and still be switched off from another file, for example
+by a `tests/conftest.py` that tells pytest to skip it. `touched-files` fails an undeclared
+change to such a file, whatever the policy says;
+[the reference](reference.md#the-gates-in-detail) lists the names it knows. The spec above
+goes further: `strict_scope: true` fails every other undeclared change, and because
+`conftest.py` is locked too, `locked-tests` reports
 `added after approval: tests/conftest.py`.
 
 Withdrawing an approval does not hide a change to a locked file. If the spec is activated

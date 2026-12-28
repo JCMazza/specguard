@@ -22,7 +22,11 @@ checks. For a workflow that runs on `pull_request`:
 The job approves whatever the branch contains, so `spec-integrity` and `locked-tests` pass
 by construction and prove nothing there. What CI adds is the other six gates on a clean
 machine: spec size, scope, diff budget, tests, placeholders and the spec's commands.
-`--strict` makes a warning fail the job.
+`--strict` makes a warning fail the job, and the verdict line names the gates that warned.
+
+The gates look at the files after the spec's commands have run. Ignore what those commands
+write (`__pycache__/`, `.pytest_cache/`, `.coverage`) in `.gitignore`; otherwise each such
+file is an undeclared change, and `--strict` fails the job over it.
 
 With `--json` the report is one JSON object. Its `passed` follows `--strict` and agrees with
 the exit code; see [the reference](reference.md#output).

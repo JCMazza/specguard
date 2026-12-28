@@ -13,7 +13,8 @@ Then:
 
 - words are lower-cased and accents are folded (`café` becomes `cafe`);
 - words shorter than three letters, numbers and about 200 English stopwords are dropped.
-  The stopword list includes task words such as *fix*, *add* and *bug*;
+  The stopword list includes task words such as *fix*, *add*, *bug* and *able*. *Change*
+  is not on it, so "prorate plan changes" finds a function named `change_plan`;
 - inflected forms of one word (*tests*, *testing*) count as one keyword;
 - at most twelve keywords are kept, in the order they appear.
 
@@ -76,6 +77,11 @@ Each file is scored on two things:
 | `.swift`, `.kt`, `.rb` | functions and type declarations (Ruby: `def`, `class`, `module`) |
 | `.java`, `.cs`, `.php`, `.c`, `.h`, `.cc`, `.hh`, `.cpp`, `.hpp`, `.cxx` | type declarations (`class`, `interface`, `struct`, `enum`, `trait`, `record`) and PHP functions. Methods are not read: they have no keyword to anchor on |
 
+An idea about documentation rarely names a page. When it says *document*, *docs* or
+*documentation*, a page in a `doc/`, `docs/` or `documentation/` folder counts as a path
+match. For these words, *readme* and *guide*, any other documentation page gets 2 points,
+so that it is listed below the files that match by name.
+
 Names of tests (`test_login`, `TestLogin`) are left out, so that a test file with long
 descriptive names does not outrank the module it tests. Function bodies, comments,
 strings and variables inside functions are not read. In a repository with more than 5,000
@@ -84,26 +90,29 @@ path alone.
 
 ## The list
 
-Candidates are sorted by score, then by path. Up to `--top` files are shown (5 by
-default, 20 at most), and only those that reach half the best score. Every file accepted
-into `touches` has to change, so a weak match offered as scope would cost more than an
-omitted one.
+Candidates are sorted by score, then by path. Up to `--top` files are shown (5 by default,
+20 at most), whatever their score. The files that match and are not shown are counted
+below the table, and in `unlisted_matches` with `--json`.
 
 When nothing matches, the table is replaced by one line and question 1 asks where the
 change should live.
 
 ## The three questions
 
-1. **Scope.** The top match, all candidates, or files you name. The answer becomes
-   `touches`.
-2. **Failure behaviour.** Fail fast, serialise, or recover. These are prompts for the
-   `intent` sentence; nothing checks which one you chose.
-3. **Proof.** The command for the spec's invariant. The suggestions depend on the
-   suffix of the top candidate:
+1. **Scope.** The top match alone, the best match that is source code together with its
+   test file, or files you name. The answer becomes `touches`. The test file is looked up
+   by the naming habit of the language (`test_x.py`, `x_test.go`, `x.test.ts`,
+   `x_spec.rb`, `XTest.java` and so on). When there is none, a Python project is offered a
+   new `tests/test_<slug>.py`; in other languages you name the file.
+2. **Wanted behaviour.** What must be true when the idea is done, with one example and
+   what happens at the edges. The answer becomes `intent`. Answer in your own words, or
+   let the agent propose a sentence and correct it.
+3. **Proof.** The command for the spec's invariant. The suggestions depend on the suffix
+   of the best match that is source code:
 
-| Top candidate | Focused suggestion | Suite suggestion |
+| Best source match | Focused suggestion | Suite suggestion |
 |---|---|---|
-| `.py`, `.pyi` | `pytest -q tests/test_<slug>.py` | `pytest -q` |
+| `.py`, `.pyi` | `pytest -q` with the test file from question 1 | `pytest -q` |
 | `.js`, `.jsx`, `.ts`, `.tsx` | none: you name it | `npm test` |
 | `.go` | none: you name it | `go test ./...` |
 | `.rs` | none: you name it | `cargo test` |
@@ -124,5 +133,5 @@ looks at every declared file, and stops when they call for more than one command
 - The repository is large and generic words (`user`, `service`, `handler`) match
   everywhere.
 
-In each case answer question 1 with the third option and name the files. The list is
-there to save a search, not to decide the scope.
+In each case answer question 1 with the last option and name the files. The list is there
+to save a search, not to decide the scope.

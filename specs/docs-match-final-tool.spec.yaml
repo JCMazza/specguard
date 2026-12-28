@@ -1,0 +1,37 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "docs-match-final-tool"
+title: "Docs that match the final 0.4 tool"
+intent: "Every statement and sample in README.md, CHANGELOG.md and docs/ is true of the tool after the red-team and wording fixes were merged. The README stays as short as it was. The README, the package description and the CLI help introduce the tool with the same sentence, and tests/test_docs.py requires a row for every SPECGUARD_ variable the code reads."
+touches:
+  - "README.md"
+  - "CHANGELOG.md"
+  - "docs/walkthrough.md"
+  - "docs/agents.md"
+  - "docs/ci.md"
+  - "docs/security.md"
+  - "docs/reference.md"
+  - "docs/limits.md"
+  - "docs/framing.md"
+  - "docs/development.md"
+  - "pyproject.toml"
+  - "src/specguard/adapters/cli.py"
+  - "src/specguard/__init__.py"
+  - "tests/test_docs.py"
+  - "tests/test_release_version.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q` exits 0"
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "ff5ec5fe9a32ed90094ae49ce4b7698fc10d1089"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]

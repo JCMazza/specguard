@@ -23,10 +23,10 @@ $ specguard check
 ┏━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Rule           ┃ Status ┃ Details                                            ┃
 ┡━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ line-limit     │ PASS   │ Spec is 18/50 lines and 697/4000 characters.       │
+│ line-limit     │ PASS   │ Spec is 18/50 lines and 717/4000 characters.       │
 │ spec-integrity │ PASS   │ Spec matches the version a human approved.         │
 │ touched-files  │ FAIL   │ Declared files were not modified.                  │
-│                │        │ - tests/test_coupons.py                            │
+│                │        │ - tests/test_coupons.py (not modified)             │
 │ diff-budget    │ PASS   │ No budget declared (1 file(s), 7 line(s)).         │
 │ tests-added    │ WARN   │ No test file gained lines of code; blank lines and │
 │                │        │ comments do not count (test files are recognised   │
@@ -52,27 +52,27 @@ staged and unstaged edits, and untracked files that are not gitignored.
 |---|---|
 | `line-limit` | The spec has at most 50 lines and 4,000 characters |
 | `spec-integrity` | The spec is exactly the text you approved |
-| `touched-files` | Every declared file changed in more than whitespace. A change only to comments, or to a file that is not declared, is a warning |
+| `touched-files` | Every declared file changed in more than whitespace, and no undeclared file that configures the test run, such as `conftest.py` or `package.json`, changed at all. Other undeclared changes, and changes only to comments, are warnings |
 | `diff-budget` | The change stays within the number of files and lines the spec allows, if it sets a limit |
-| `tests-added` | A test file gained lines of code. Otherwise it warns |
+| `tests-added` | A test file gained lines of code, or the spec covers documentation only. Otherwise it warns |
 | `anti-slop` | No declared file is empty or contains a marker such as `TODO`, a stub body (Python only) or one of a short list of placeholder idioms |
-| `locked-tests` | The test files you locked are the bytes you approved |
+| `locked-tests` | The test files you locked are the bytes you approved, before and after the commands run |
 | `invariants` | Every command in the spec exits 0. Commands of an unapproved spec are not run |
 
 A failed gate fails the verdict and `check` exits 1. Warnings do not, unless you run
-`check --strict`. In the spec, `strict_scope` and `require_tests` turn an undeclared
-change and a missing test into failures. [The
-reference](docs/reference.md#the-gates-in-detail) has the exact conditions.
+`check --strict`. In the spec, `strict_scope` turns every undeclared change into a
+failure, and `require_tests` a missing test.
+[The reference](docs/reference.md#the-gates-in-detail) has the exact conditions.
 
 ## What a PASS does not tell you
 
 - **That the code is right.** A wrong implementation passes if the spec's commands pass. A
   `sub()` that returned `a + b` got a PASS, with a warning that no test was added.
 - **That the intent was met.** The `intent` sentence is for you and the agent. No gate
-  reads it.
-- **That the work is real.** `touched-files` and `tests-added` compare lines and do not
-  judge them. An agent can write a statement that does nothing or a test that asserts
-  nothing. Where it matters, write the acceptance test yourself and
+  reads it, and `check` says so under a PASS.
+- **That the work is real.** Code that does nothing and a test that asserts nothing pass.
+  A command that was green before the work proves only that nothing broke. Where it
+  matters, write the acceptance test yourself and
   [lock it](docs/walkthrough.md#lock-an-acceptance-test).
 - **That no one went around it.** specguard is not a sandbox. An agent with an
   unrestricted shell on your account can approve its own spec; see [Security](#security).
@@ -132,13 +132,13 @@ invariants:
   - id: "checks-pass"
     description: "`uv run pytest -q` exits 0"
     command: "uv run pytest -q"
-base_ref: "9fe1ac99bb338b5c0ff30f6609f2eabe9544aaa8"
+base_ref: "4df2067a5812107df3e591192b63d82200973583"
 policy:
   require_tests: false
   strict_scope: false  # true = a change outside touches fails
   max_changed_files: null  # null = no limit
   max_diff_lines: null  # null = no limit
-  locked_patterns: ["*.locked.test.*"]
+  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]
 ```
 
 Assumptions are guesses the contract does not settle. They are printed on every scorecard
@@ -154,11 +154,11 @@ Register the MCP server from your project directory. For Claude Code:
 claude mcp add specguard --env SPECGUARD_ROOT="$PWD" -- specguard-mcp
 ```
 
-The tools' descriptions and results tell the agent how to proceed. It frames the task, asks
-you the three questions, proposes a spec from your answers and waits. You read the spec and
-run `specguard approve` in your own terminal. The agent then implements, logs its
-assumptions, runs the check and reports the result. No MCP tool can approve a spec, choose
-the base commit or switch a gate off.
+The tools' descriptions and results tell the agent how to proceed. It frames the task,
+asks you the three questions, proposes a spec, logs the guesses behind it and waits. You
+read both and run `specguard approve` in your own terminal. The agent then implements,
+runs the check and reports the result. No MCP tool can approve a spec, choose the base
+commit or switch a gate off.
 
 [docs/agents.md](docs/agents.md) has the configuration for other clients, the five tools
 and a line for your `CLAUDE.md` or `AGENTS.md`.
@@ -170,10 +170,9 @@ files and the MCP tools. Within those limits it cannot approve a spec, and editi
 approved one makes the check fail. A cloned repository never arrives approved.
 
 An agent that can run any command as you is out of scope. It can answer the approval
-prompt on a pseudo-terminal, write the approval record itself, or tamper with `.git/`. The
-terminal check on `approve` prevents an accidental approval, not a deliberate one. Deny
-`specguard approve` in your agent's permission rules, and remember that approving a spec
-means agreeing to run its commands with your privileges.
+prompt on a pseudo-terminal, write the approval record itself, or tamper with `.git/`.
+Deny `specguard approve` in your agent's permission rules, and remember that approving a
+spec means agreeing to run its commands with your privileges.
 
 [docs/security.md](docs/security.md) has the threat model and where approvals are stored.
 

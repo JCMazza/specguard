@@ -42,13 +42,21 @@ first if you have specs from 0.3.
   together with a count.
 - **Exit codes.** Answering no to `approve` exits 3, not 1. Failures of the filesystem or
   of decoding exit 2 with one `error:` line, where they used to be tracebacks with exit 1.
-- **Verdict text.** The last line of `check` now reads `PASS - all 8 gates passed`,
-  `PASS with N warning(s) - no gate failed; review them` or `FAIL - N gate(s) failed`.
+- **Verdict text.** The line of `check` that starts with `VERDICT:` now reads
+  `PASS - all 8 gates passed`, `PASS with N warning(s) - no gate failed; review them` or
+  `FAIL - N gate(s) failed`. After a PASS one more line follows.
+- **Test-runner configuration must be declared.** An undeclared change to a file such as
+  `conftest.py`, `pyproject.toml`, `package.json` or `Cargo.toml` fails `touched-files`,
+  whatever the policy says. A change that adds a dependency lists the manifest in
+  `touches`.
 
 ### Added
 - `specguard done` closes the active spec.
 - `specguard check --strict` fails the run on a warning. The report says so in `strict`,
-  and its `passed` agrees with the exit code.
+  and its `passed` agrees with the exit code. The verdict line and `failed_by` name the
+  gates.
+- `check` says under a PASS that no gate judges whether the change does what the intent
+  says. The sentence is `not_judged` in the JSON and MCP results.
 - `policy.strict_scope`: a change outside `touches` fails `touched-files`.
 - The review panel of `init`, `use`, `show` and `approve` shows the whole contract: the
   argument list of each command, every policy value with a note where it switches a gate
@@ -60,8 +68,14 @@ first if you have specs from 0.3.
 - `SPECGUARD_STATE_DIR` chooses the state directory. The CLI reads `SPECGUARD_ROOT`, as
   the MCP server already did.
 - `specguard --version`, `-h` as a short form of `--help`, and help text on every option.
-- Descriptions on every MCP tool parameter, and a `next_step` in the spec status that tells
-  the agent what to do.
+- Descriptions on every MCP tool parameter, and a `next_step` in the spec status that
+  tells the agent what to do. In a package of a larger repository it names the directory
+  to approve in.
+- `frame` offers the test file that belongs to the best match, lists documentation pages
+  for an idea about documentation, and counts the matches it does not show
+  (`unlisted_matches`).
+- `*_locked_test.go` is a default locked pattern, because `go test` ignores
+  `*.locked.test.*`.
 - `anti-slop` finds bare `return` and `return None` stubs, markers in docstrings, the
   `@todo` tag, and placeholder idioms of Rust, Go, JavaScript and TypeScript.
 - `docs/` pages: a walkthrough, the reference, agents, security, CI, limits, `frame` and
@@ -72,25 +86,29 @@ first if you have specs from 0.3.
 ### Changed
 - `locked-tests` compares the bytes of the files with the approved snapshot, not the git
   diff. A locked test written after `init` works: approve, and it is locked.
-- `touched-files` fails a declared file that changed only in whitespace and warns about one
-  that changed only in comments or spacing. Paths are compared exactly as git reports them.
-- `tests-added` counts a test file only when it gained lines of code. Blank lines, comments,
-  snapshots, configuration and documentation files no longer count, and test files that
-  changed without growing are listed.
+- `touched-files` fails a declared file that changed only in whitespace and warns about
+  one that changed only in comments or spacing, unless comments are all the file has.
+  Paths are compared exactly as git reports them.
+- `tests-added` counts a test file only when it gained lines of code. Blank lines,
+  comments, snapshots, configuration and documentation files no longer count, and test
+  files that changed without growing are listed. A spec over documentation alone passes,
+  unless `require_tests` is set.
 - `anti-slop` skips a declared file that does not exist and fails one that is empty.
   `@abstractmethod` excuses a stub only in a class with a base or a metaclass.
 - `init` without `--check-cmd` uses the test command that fits the declared files and says
   so, or asks for the option. It assumed `pytest -q` for every project.
-- `frame` matches words by inflection instead of by a shared prefix, lists only files that
-  score at least half of the best match, and ranks a module above its own tests. Question 3
-  suggests `npm test`, `go test ./...` or `cargo test` where the best match is in that
-  language.
+- `frame` matches words by inflection instead of by a shared prefix and ranks a module
+  above its own tests. Question 2 asks for the wanted behaviour, not for a failure mode.
+  Question 3 suggests `npm test`, `go test ./...` or `cargo test` where the best match is
+  in that language.
 - A failed command is reported with up to 15 lines of its output, chosen to include the
-  line that names the failure. A passing `invariants` gate lists each command it ran, and a
-  command that was not run is listed as `not run: <command>`.
+  line that names the failure. A passing `invariants` gate lists each command it ran, and
+  a command that was not run is listed as such.
 - `spec-integrity` tells a spec that was never approved from one that was edited and from
-  one whose approval was withdrawn. `locked-tests` says what it could compare when the spec
-  is not approved.
+  one whose approval was withdrawn. `invariants` and `locked-tests` leave an unapproved
+  spec to it; `locked-tests` still says whether locked files differ from your last
+  approval.
+- `touched-files` lists every kind of problem together, each file with its reason.
 - The `anti-slop` PASS message names what was looked for in the kinds of file it read.
 - With no terminal in reach, output is laid out 200 columns wide, so that paths are not
   folded; output piped to `less` or `tee` at a terminal uses that terminal's width. `--json`
@@ -153,6 +171,14 @@ first if you have specs from 0.3.
   log could append text to a git hook or a source file.
 - Paths that lead outside the project are refused from their text, before the filesystem is
   asked. On Windows, looking up a UNC path contacts the host it names.
+- Locked files are compared before and after the check commands, and every other gate
+  judges the files as those commands left them. Before, a test could overwrite a locked
+  file and still pass.
+- Filters, external diff programs and hooks from the repository's own git configuration
+  are not run, and stat shortcuts set there are ignored. A filter defined only there makes
+  the check fail; define it with `git config --global`.
+- New files hidden by `.git/info/exclude`, by a `core.excludesFile` set in the repository
+  or by a `.gitignore` that hides itself are reported.
 - Invisible and direction-changing Unicode characters are spelled out in the review panel
   and left out of tables, errors and logs.
 
