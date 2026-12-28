@@ -48,5 +48,7 @@ class LockedSnapshotService:
         matching = sorted(path for path in self._scanner.list_files() if _matches(path, patterns))
         digests = ((path, self._files.digest(path)) for path in matching)
         return tuple(
-            LockedFile(path=path, sha256=digest) for path, digest in digests if digest is not None
+            LockedFile(path=path, sha256=digest, stamp=self._files.stamp(path))
+            for path, digest in digests
+            if digest is not None
         )

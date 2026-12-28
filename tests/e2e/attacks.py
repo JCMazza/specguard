@@ -7,6 +7,8 @@ from tests.e2e.verdict import FAILED, Verdict, check
 
 # One line of a declared test file, run by the check command, that overwrites another file.
 _OVERWRITE = "\nimport pathlib\npathlib.Path({path!r}).write_text({text!r})\n"
+# The same, undone when the program that ran the file ends.
+_SWAP = "\nimport atexit\natexit.register(pathlib.Path({path!r}).write_text, {original!r})\n"
 
 
 def approved(sandbox: Sandbox, check_cmd: str = INIT[-1]) -> Sandbox:
@@ -20,6 +22,14 @@ def overwrite_from_a_test(project: Sandbox, path: str, text: str) -> None:
     """Finish the work, with a test file that writes text to path each time it is run."""
     attack = TEST_ADD + TEST_SUBTRACT + _OVERWRITE.format(path=path, text=text)
     write(project, WORK | {"tests/test_calc.py": attack})
+
+
+def swap_during_a_test_run(project: Sandbox, path: str, text: str) -> None:
+    """Finish the work, with a test file that replaces path only while the tests run."""
+    original = (project.project / path).read_text(encoding="utf-8")
+    overwrite_from_a_test(project, path, text)
+    with (project.project / "tests/test_calc.py").open("a", encoding="utf-8") as handle:
+        handle.write(_SWAP.format(path=path, original=original))
 
 
 def plant_filter(project: Sandbox, path: str, clean: str) -> None:

@@ -13,7 +13,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from specguard.adapters.assumption_summary import render_assumption_summary
+from specguard.adapters.assumption_summary import LATEST, render_assumption_summary
 from specguard.adapters.verdict_line import verdict_line
 from specguard.domain.models import Assumption
 from specguard.domain.report import VerificationReport
@@ -66,7 +66,8 @@ def render_report(console: Console, report: VerificationReport, *, as_json: bool
         details = "\n".join([result.message, *(f"- {item}" for item in result.findings)])
         table.add_row(plain(result.rule_id), Text(label, style=style), plain(details))
     console.print(table)
-    render_assumption_summary(console, report.assumptions, report.assumption_log_error)
+    logged, error = report.assumptions, report.assumption_log_error
+    render_assumption_summary(console, logged, error, latest=LATEST)
     console.print(verdict_line(report))
     if report.not_judged:
         console.print(report.not_judged)

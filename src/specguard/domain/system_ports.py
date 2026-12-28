@@ -90,6 +90,10 @@ class FileDigestPort(Protocol):
         still gets a digest, so it can never be missing from a snapshot.
         """
 
+    @abstractmethod
+    def stamp(self, rel_path: str) -> str:
+        """Return a value that changes when rel_path is written, even to the same bytes."""
+
 
 class LockedFilesPort(Protocol):
     """Pins the files a spec locks, so that a later change to any of them shows."""

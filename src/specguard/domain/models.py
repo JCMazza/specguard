@@ -94,15 +94,15 @@ class Assumption(FrozenModel):
 
 
 class LockedFile(FrozenModel):
-    """A file whose content was pinned when a spec was approved.
+    """A file whose content is pinned: its project-relative posix path and its SHA-256.
 
-    Attributes:
-        path: Project-relative posix path.
-        sha256: SHA-256 of the file's content at approval time.
+    `stamp` is FileDigestPort.stamp at that moment. It is compared within one check only,
+    so an approval does not record it.
     """
 
     path: str = Field(min_length=1)
     sha256: str = Field(min_length=1)
+    stamp: str = Field(default="", exclude=True)
 
 
 class ApprovalRecord(FrozenModel):

@@ -451,3 +451,4 @@
 {"spec_id":"wording-for-the-reader","text":"The hint on specguard's own Python needs the exact report of python -m for a missing module and an interpreter in the directory of the one that runs specguard.","logged_at":"2026-12-27T23:27:40.620338Z"}
 {"spec_id":"texts-an-agent-acts-on","text":"The check --mode help says that an unapproved spec fails in both modes; a spec without any invariant would only warn, but init never writes one.","logged_at":"2026-12-27T23:31:47.586625Z"}
 {"spec_id":"texts-an-agent-acts-on","text":"next_step names a directory only when the root is a sub-directory of its repository; elsewhere the user's terminal is expected to be at the top.","logged_at":"2026-12-27T23:31:47.836808Z"}
+{"spec_id":"swapped-locked-test","text":"On Windows a swap that also restores the modification time is not seen, because Windows keeps no change time.","logged_at":"2026-12-28T00:00:51.331024Z"}

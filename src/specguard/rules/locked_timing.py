@@ -7,6 +7,7 @@ from specguard.domain.locked_changes import ChangeKind, locked_changes
 from specguard.domain.models import ApprovalRecord, LockedFile
 
 _BY_THE_RUN = " (while the check command ran)"
+_SWAPPED = " (while the check command ran, which then put it back)"
 _UNDONE = " (before the check command ran, which put it back)"
 
 
@@ -24,19 +25,22 @@ class LockedDifferences:
     by_the_run: bool = False
 
 
+def _swapped(before: Sequence[LockedFile], after: Sequence[LockedFile]) -> set[str]:
+    """Return the paths that hold what they held before the run but were written during it."""
+    old = {file.path: file for file in before}
+    pairs = ((old[file.path], file) for file in after if file.path in old)
+    return {new.path for was, new in pairs if was.sha256 == new.sha256 and was.stamp != new.stamp}
+
+
 def locked_differences(
     record: ApprovalRecord | None,
     before: Sequence[LockedFile],
     after: Sequence[LockedFile],
     words: Mapping[ChangeKind, str],
 ) -> LockedDifferences:
-    """Compare both snapshots of the locked files with the one an approval recorded.
+    """Compare the locked files before and after the check commands with an approval's.
 
-    Args:
-        record: The approval; without one there is nothing to differ from.
-        before: The locked files before any check command ran.
-        after: The locked files now.
-        words: How each kind of change is worded.
+    Without a record there is nothing to differ from. words holds the word for each kind.
     """
     if record is None:
         return LockedDifferences()
@@ -44,8 +48,11 @@ def locked_differences(
     left = {change.path: change for change in locked_changes(record.locked, after)}
     notes = {path: "" if path in earlier else _BY_THE_RUN for path in left}
     notes |= dict.fromkeys(earlier.keys() - left.keys(), _UNDONE)
-    changes = earlier | left
+    kinds = {path: words[change.kind] for path, change in (earlier | left).items()}
+    swapped = _swapped(before, after) - kinds.keys()
+    notes |= dict.fromkeys(swapped, _SWAPPED)
+    kinds |= dict.fromkeys(swapped, words[ChangeKind.MODIFIED])
     return LockedDifferences(
-        findings=tuple(f"{words[changes[p].kind]}: {p}{notes[p]}" for p in sorted(changes)),
-        by_the_run=set(notes.values()) == {_BY_THE_RUN},
+        findings=tuple(f"{kinds[path]}: {path}{notes[path]}" for path in sorted(kinds)),
+        by_the_run=bool(notes) and set(notes.values()) <= {_BY_THE_RUN, _SWAPPED},
     )

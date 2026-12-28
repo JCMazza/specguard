@@ -1,0 +1,38 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "swapped-locked-test"
+title: "A locked test swapped during the run is reported"
+intent: "A locked test that the check command rewrites and then puts back fails locked-tests, although its bytes match before and after; approve and show list every assumption logged for the spec."
+touches:
+  - "src/specguard/domain/models.py"
+  - "src/specguard/domain/system_ports.py"
+  - "src/specguard/infrastructure/write_stamp.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "src/specguard/services/locked_snapshot.py"
+  - "src/specguard/rules/locked_timing.py"
+  - "src/specguard/rules/locked_test_rule.py"
+  - "src/specguard/rules/touched_files_rule.py"
+  - "src/specguard/adapters/assumption_summary.py"
+  - "src/specguard/adapters/formatters.py"
+  - "tests/fakes.py"
+  - "tests/e2e/attacks.py"
+  - "tests/test_write_stamp.py"
+  - "tests/test_locked_timing.py"
+  - "tests/test_assumption_summary.py"
+  - "tests/test_scorecard_assumptions.py"
+  - "tests/assumption_log.py"
+  - "tests/e2e/test_swapped_test.py"
+  - "tests/test_cli.py"
+  - "tests/test_nested_root.py"
+  - "tests/test_other_specs_bookkeeping.py"
+  - "tests/test_strict_scope.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q` exits 0"
+    command: "uv run pytest -q"
+base_ref: "ff5ec5fe9a32ed90094ae49ce4b7698fc10d1089"
+policy:
+  require_tests: true
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]

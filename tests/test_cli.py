@@ -48,7 +48,7 @@ def test_committed_work_stays_visible_after_init_pins_base(git_repo: Path) -> No
     git(git_repo, "add", "-A")
     git(git_repo, "commit", "-q", "-m", "agent work")
     code, out = run_cli(git_repo, "check")
-    assert (code, "All 1 declared files modified" in out) == (0, True)
+    assert (code, "The declared file was modified" in out) == (0, True)
 
 
 def test_check_json_output_is_machine_readable(git_repo: Path) -> None:

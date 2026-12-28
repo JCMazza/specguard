@@ -104,7 +104,7 @@ def test_cli_a_spec_file_left_uncommitted_is_not_the_next_specs_work(git_repo: P
     _start_and_do(git_repo, "b")
     code, out = run_cli(git_repo, "check")
     assert (code, "a.spec.yaml" in out) == (0, False)
-    assert "All 1 declared files modified." in out
+    assert "The declared file was modified." in out
     assert "No budget declared (1 file(s), 2 line(s))." in out
 
 
