@@ -1,0 +1,19 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "release-by-hand"
+title: "A release can be started by hand"
+intent: "The release workflow can be started from the Actions page or with gh workflow run, and refuses to continue unless it was started on a tag."
+touches:
+  - ".github/workflows/release.yml"
+  - "docs/development.md"
+  - "tests/test_workflows.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q -n auto` exits 0"
+    command: "uv run pytest -q -n auto"
+base_ref: "f99edb322ecf71a6569770b7ca8aac4a04c14cd9"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]

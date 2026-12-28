@@ -3,11 +3,15 @@
 # attach the sdist and wheel to a GitHub Release. The run can be repeated: a release that
 # already exists gets its files replaced. Publishing to PyPI is opt-in: it runs only when
 # the repository variable PUBLISH_TO_PYPI is "true".
+#
+# A tag that another workflow creates starts nothing, and a failed release may need a second
+# try, so it can also be started by hand: gh workflow run release.yml --ref v0.4.0
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 # Actions are pinned to commit SHAs (tags can be moved); the comment names the release.
 permissions:
@@ -30,6 +34,10 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           project="$(uv version --short)"
           failed=0
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "::error::Started on the $GITHUB_REF_TYPE $GITHUB_REF_NAME. Choose a version tag instead."
+            failed=1
+          fi
           if [ "$project" != "$version" ]; then
             echo "::error file=pyproject.toml::Tag $GITHUB_REF_NAME does not match project version $project. Tag v$project instead, or set version = \"$version\" in pyproject.toml (then uv lock) and push the tag again."
             failed=1

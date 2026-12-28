@@ -124,7 +124,7 @@ record how the project was built. Read them for what they are:
 | `ci.yml` | On every pull request and every push to `main`: the four checks on Ubuntu with Python 3.12, 3.13 and 3.14 and on Windows with 3.12 and 3.14, then the package job |
 | `ci-macos.yml` | The same checks on macOS with Python 3.14, in a workflow of its own |
 | `package.yml` | Builds the sdist and the wheel, installs the wheel into a fresh environment outside the source tree, runs `specguard --help` and starts `specguard-mcp` |
-| `release.yml` | On a `v*` tag; see below |
+| `release.yml` | On a `v*` tag, or by hand on one; see below |
 
 Actions are pinned to commit ids.
 
@@ -137,10 +137,10 @@ Actions are pinned to commit ids.
    `docs/ci.md`. `tests/test_release_version.py` fails while any of them disagree.
 4. Merge to `main`, then tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
-The release workflow refuses to continue unless the tag, the project version, a
-`## [X.Y.Z]` heading in the changelog and an `@vX.Y.Z` in the README agree. It then runs
-the four checks, builds and smoke-tests the package, and creates a GitHub Release with
-the sdist and the wheel attached; the release notes are that version's changelog section.
-Running it again for the same tag replaces the files and keeps the notes. Publishing to
-PyPI is a separate job that runs only when the repository variable `PUBLISH_TO_PYPI` is
-`true`.
+The release workflow refuses to continue unless the tag, the project version, a `##
+[X.Y.Z]` heading in the changelog and an `@vX.Y.Z` in the README agree. It then runs the
+four checks, builds and smoke-tests the package, and creates a GitHub Release with the
+sdist and the wheel attached; the release notes are that version's changelog section.
+`gh workflow run release.yml --ref vX.Y.Z` runs it again, which replaces the files and
+keeps the notes. Publishing to PyPI is a separate job that runs only when the repository
+variable `PUBLISH_TO_PYPI` is `true`.

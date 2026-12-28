@@ -47,6 +47,14 @@ def test_ci_runs_once_per_change(name: str) -> None:
     assert workflow[True] == {"push": {"branches": ["main"]}, "pull_request": None}
 
 
+def test_a_release_starts_on_a_version_tag_or_by_hand_and_needs_a_tag_either_way() -> None:
+    """Started by hand on a branch, it stops in its first job, on which all others depend."""
+    workflow = yaml.safe_load((WORKFLOW_DIR / "release.yml").read_text(encoding="utf-8"))
+    assert workflow[True] == {"push": {"tags": ["v*"]}, "workflow_dispatch": None}
+    assert '[ "$GITHUB_REF_TYPE" != "tag" ]' in repr(workflow["jobs"]["verify"]["steps"])
+    assert workflow["jobs"]["package"]["needs"] == "verify"
+
+
 @pytest.mark.parametrize("name", ["ci.yml", "ci-macos.yml"])
 def test_only_a_newer_commit_on_the_same_pull_request_cancels_a_run(name: str) -> None:
     """Runs are grouped by workflow and pull request, else by commit: main keeps every run."""
