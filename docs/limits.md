@@ -28,11 +28,11 @@ specguard is not a sandbox; the [security model](security.md) explains what it r
 - A process that runs as you with an unrestricted shell can run `specguard approve` on a
   pseudo-terminal, set `SPECGUARD_ALLOW_HEADLESS_APPROVAL=1`, or write the approval
   record in the state directory.
-- A process that can write `.git/` can change what git reports. The
-  [tricks specguard knows](security.md#out-of-scope-an-unrestricted-shell) are reported or
-  have no effect. Forged file times and sizes in the index are not detected. In a partial
-  clone, git may fetch a missing object with a command that `.git/config` names
-  (`core.sshCommand`, `remote.<name>.uploadpack`).
+- A process that can write `.git/` can change what git reports. The [tricks specguard
+  knows](security.md#out-of-scope-an-unrestricted-shell) are reported or have no effect.
+  Forged file times and sizes in the index are not detected, so an undeclared edit that
+  keeps a file's length can be hidden. In a partial clone, git may fetch a missing object
+  with a command that `.git/config` names (`core.sshCommand`, `remote.<name>.uploadpack`).
 - Test code runs with your privileges during the check, so it can interfere with the run
   itself, for example by patching the test runner in memory. A locked test that it swaps
   and puts back is reported through the file's change time. That does not work when the

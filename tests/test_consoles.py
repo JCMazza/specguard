@@ -82,7 +82,8 @@ def test_the_stdout_console_is_wide_in_a_pipe_and_obeys_columns(
     monkeypatch.delenv("COLUMNS", raising=False)
     assert stdout_console().width == PIPED_WIDTH
     monkeypatch.setenv("COLUMNS", "91")
-    assert stdout_console().width == 91
+    # Rich keeps the last column of an old Windows console free.
+    assert stdout_console().width == 91 - stdout_console().legacy_windows
 
 
 def test_piped_output_on_a_windows_code_page_does_not_crash(git_repo: Path) -> None:

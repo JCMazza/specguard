@@ -41,8 +41,9 @@ The same holds for `.git/`. The tricks specguard knows for hiding a change there
 reported or have no effect: entries in `.git/info/exclude`, `skip-worktree` and
 `assume-unchanged` flags, replace refs, filters and hooks. That list is not a proof.
 Whoever can write in `.git/` can, for one, forge the file times and sizes that git
-compares first. If you need a guarantee against that, run the agent where it cannot reach
-your state directory or `.git/`.
+compares first. A filter that is defined, used by `git status` and removed again does that
+for an edit that keeps the file's length. If you need a guarantee against that, run the
+agent where it cannot reach your state directory or `.git/`.
 
 The code an agent writes also runs as you, as soon as the check command runs it. A locked
 test that is swapped during the run and put back is reported, but code in the same process

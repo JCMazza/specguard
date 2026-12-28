@@ -23,7 +23,8 @@ jobs:
   check:
     name: ${{ matrix.os }} / py${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    # The suite starts thousands of git processes, which takes Windows some 12 minutes.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -58,7 +59,7 @@ jobs:
         run: uv run pyright
 
       - name: Test (100% branch coverage gate)
-        run: uv run pytest
+        run: uv run pytest -n auto
 
   package:
     uses: ./.github/workflows/package.yml

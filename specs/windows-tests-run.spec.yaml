@@ -1,0 +1,35 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "windows-tests-run"
+title: "Run the tests on Windows to the end"
+intent: "The test suite passes on Windows with its default git settings and old console, runs in parallel in CI, and has time to finish there."
+touches:
+  - ".github/workflows/ci.yml"
+  - ".github/workflows/ci-macos.yml"
+  - ".github/workflows/release.yml"
+  - "docs/development.md"
+  - "pyproject.toml"
+  - "uv.lock"
+  - "tests/conftest.py"
+  - "tests/cli_helpers.py"
+  - "tests/e2e/attacks.py"
+  - "tests/test_consoles.py"
+  - "tests/test_excluded_files.py"
+  - "tests/test_git_filters.py"
+  - "tests/test_termination.py"
+  - "tests/test_unrun_filters.py"
+  - "docs/limits.md"
+  - "docs/security.md"
+  - "tests/test_pipe_output.py"
+  - "tests/test_assumptions_reviewed.py"
+  - "tests/test_approval_assumptions.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q -n auto` exits 0"
+    command: "uv run pytest -q -n auto"
+base_ref: "12e312f725e85b63c51ab653c000d854cc85201b"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]

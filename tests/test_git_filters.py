@@ -24,7 +24,9 @@ def user_config(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Mo
 
 def _attach(root: Path, pattern: str, name: str = "up") -> None:
     """Send the files matching pattern through the filter called name."""
-    (root / ".git" / "info" / "attributes").write_text(f"{pattern} filter={name}\n", "utf-8")
+    (root / ".git" / "info" / "attributes").write_text(
+        f"{pattern} filter={name}\n", encoding="utf-8", newline="\n"
+    )
 
 
 def _changes(root: Path) -> tuple[FileChange, ...]:
@@ -33,12 +35,12 @@ def _changes(root: Path) -> tuple[FileChange, ...]:
 
 
 @pytest.fixture
-def filtered(git_repo: Path, user_config: None) -> Path:
+def filtered(user_config: None, git_repo: Path) -> Path:
     """Provide a repository whose data.txt went through a filter of the user on its way in."""
     git(git_repo, "config", "--global", "filter.up.clean", STORES_UPPER_CASE)
     git(git_repo, "config", "--global", "filter.up.required", "true")
     _attach(git_repo, "*.txt")
-    (git_repo / "data.txt").write_text("data\n", encoding="utf-8")
+    (git_repo / "data.txt").write_text("data\n", encoding="utf-8", newline="\n")
     git(git_repo, "add", "-A")
     git(git_repo, "commit", "-q", "-m", "data")
     assert git(git_repo, "show", "HEAD:data.txt") == "DATA\n"
@@ -52,7 +54,7 @@ def test_a_filter_of_the_user_keeps_working(filtered: Path) -> None:
     git(filtered, "update-index", "--assume-unchanged", "data.txt")
     assert _changes(filtered) == ()
     git(filtered, "update-index", "--no-assume-unchanged", "data.txt")
-    (filtered / "data.txt").write_text("data\nmore\n", encoding="utf-8")
+    (filtered / "data.txt").write_text("data\nmore\n", encoding="utf-8", newline="\n")
     assert _changes(filtered) == (FileChange(path="data.txt", added=1),)
 
 
@@ -60,7 +62,7 @@ def test_the_repository_cannot_replace_a_filter_of_the_user(filtered: Path) -> N
     """With `git lfs install --local` beside the user's own, the user's definition is run."""
     git(filtered, "config", "filter.up.clean", "echo DATA")
     git(filtered, "config", "filter.up.comment", "a setting git does not know")
-    (filtered / "data.txt").write_text("edited\n", encoding="utf-8")
+    (filtered / "data.txt").write_text("edited\n", encoding="utf-8", newline="\n")
     assert git(filtered, "diff", "--name-only") == ""
     assert _changes(filtered) == (FileChange(path="data.txt", added=1, deleted=1),)
 
@@ -85,8 +87,8 @@ def test_an_edit_that_a_print_only_filter_hides_is_found(git_repo: Path) -> None
     )
     git(git_repo, "config", "include.path", "more")
     _attach(git_repo, "*")
-    (git_repo / "README.md").write_text("edited\n", encoding="utf-8")
-    (git_repo / "new.txt").write_text("new\n", encoding="utf-8")
+    (git_repo / "README.md").write_text("edited\n", encoding="utf-8", newline="\n")
+    (git_repo / "new.txt").write_text("new\n", encoding="utf-8", newline="\n")
     assert git(git_repo, "diff", "--name-only") == ""
     edited = FileChange(path="README.md", added=1, deleted=1, unrun_filter="up")
     assert _changes(git_repo) == (edited, FileChange(path="new.txt", untracked=True))

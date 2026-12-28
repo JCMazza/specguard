@@ -47,7 +47,7 @@ def init_repo(path: Path, *, commit: bool) -> Path:
     git(path, "config", "user.name", "specguard-tests")
     git(path, "config", "commit.gpgsign", "false")
     if commit:
-        (path / "README.md").write_text("baseline\n", encoding="utf-8")
+        (path / "README.md").write_text("baseline\n", encoding="utf-8", newline="\n")
         git(path, "add", "-A")
         git(path, "commit", "-q", "-m", "baseline")
     return path

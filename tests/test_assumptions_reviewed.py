@@ -7,7 +7,7 @@ from pydantic import TypeAdapter
 
 from specguard.adapters.wiring import ROOT_ENV
 from specguard.domain.models import Assumption
-from tests.cli_helpers import init_committed_spec, run_as_person, run_cli
+from tests.cli_helpers import PANEL_CORNERS, init_committed_spec, run_as_person, run_cli
 from tests.mcp_helpers import Arguments, call
 
 LOG = ".specguard/assumptions.jsonl"
@@ -51,7 +51,7 @@ def test_show_and_approve_print_the_assumptions_under_the_panel(project: Path) -
     run_cli(project, "assumptions", "--add", "Ints only [not floats]")
     shown = [line.rstrip() for line in run_cli(project, "show")[1].splitlines()]
     code, asked = run_as_person(project, "approve", answer="n\n")
-    assert shown[-3].startswith("╰")
+    assert shown[-3].startswith(PANEL_CORNERS)
     assert shown[-2:] == ["Assumptions logged (1):", "  - Ints only [not floats]"]
     assert (code, "No assumptions" in asked) == (3, False)
     assert asked.index("  - Ints only [not floats]") < asked.index("Approve this contract")

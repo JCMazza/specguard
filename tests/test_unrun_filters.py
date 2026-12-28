@@ -1,5 +1,6 @@
 """What a filter that was not run costs: check fails and init refuses, each saying why."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -60,8 +61,11 @@ def test_a_filter_inside_a_submodule_is_not_run_either(with_submodule: Path, fla
     """Git looks into the submodule by its own configuration."""
     assert change_set(with_submodule).changes_since("HEAD") == ()
     _filter_everything(with_submodule / ".git" / "modules" / "libs" / "lib", "echo baseline")
-    (with_submodule / "libs" / "lib" / "README.md").write_text("BASELINE\n", encoding="utf-8")
+    edited = with_submodule / "libs" / "lib" / "README.md"
+    edited.write_text("BASELINE\n", encoding="utf-8")
     assert git(with_submodule, "diff", "--name-only") == ""
+    # That call may have cached the file as unchanged, which docs/limits.md says is trusted.
+    os.utime(edited, (1, 1))
     if flagged:
         git(with_submodule, "update-index", "--assume-unchanged", "libs/lib")
     (change,) = change_set(with_submodule).changes_since("HEAD")

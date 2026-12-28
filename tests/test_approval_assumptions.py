@@ -9,6 +9,7 @@ from specguard.domain.models import Assumption
 from specguard.services.approval_service import ApprovalService, SpecReview
 from specguard.services.spec_assumptions import SpecAssumptions
 from tests.builders import SPEC_PATH, make_loaded
+from tests.cli_helpers import PANEL_CORNERS
 from tests.fake_runners import FakeChangeSet
 from tests.fake_state import FakeApprovalStore
 from tests.fakes import LOG_ERROR, FakeLockedFiles, FakeRepository, UnreadableLogRepository
@@ -58,5 +59,5 @@ def test_the_assumptions_follow_the_panel_and_precede_the_legacy_note() -> None:
     console = Console(record=True, width=200)
     render_review(console, review)
     lines = [line.rstrip() for line in console.export_text().splitlines()]
-    assert lines[-4].startswith("╰")
+    assert lines[-4].startswith(PANEL_CORNERS)
     assert lines[-3:] == ["Assumptions logged (1):", "  - UTC everywhere", LEGACY_NOTE]

@@ -67,7 +67,9 @@ def test_json_is_written_past_rich_as_ascii() -> None:
 
 def test_at_80_columns_a_long_path_is_folded_not_cropped() -> None:
     """Every character of the path is printed: in the scorecard, the frame and a logged guess."""
-    report, frame, guesses = (Console(record=True, width=80) for _ in range(3))
+    report, frame, guesses = (
+        Console(record=True, width=80, legacy_windows=False) for _ in range(3)
+    )
     render_report(report, REPORT, as_json=False)
     render_frame(frame, FRAME, as_json=False)
     render_assumptions(guesses, [Assumption(spec_id="demo", text=DEEP, logged_at=NOW)])

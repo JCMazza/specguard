@@ -31,24 +31,28 @@ def user_config(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Mo
 
 
 @pytest.fixture
-def project(git_repo: Path, user_config: Path) -> Path:
-    """Provide a repository with two new files, seen.py and pytest.ini."""
+def project(user_config: Path, git_repo: Path) -> Path:
+    """Provide a repository with two new files, seen.py and pytest.ini.
+
+    user_config comes first: the baseline is then committed under the settings the test
+    reads it with, which on Windows decide the line endings.
+    """
     assert user_config.is_dir()
     for name in ("seen.py", "pytest.ini"):
-        (git_repo / name).write_text("x = 1\n", encoding="utf-8")
+        (git_repo / name).write_text("x = 1\n", encoding="utf-8", newline="\n")
     return git_repo
 
 
 def test_a_file_named_in_info_exclude_is_reported_with_the_reason(project: Path) -> None:
     """Git does not list it; specguard does, once, and says why nobody else sees it."""
-    (project / INFO).write_text("pytest.ini\n", encoding="utf-8")
+    (project / INFO).write_text("pytest.ini\n", encoding="utf-8", newline="\n")
     assert git(project, "ls-files", "--others", "--exclude-standard") == "seen.py\n"
     assert _untracked(project) == {"pytest.ini": INFO, "seen.py": ""}
 
 
 def test_an_excludes_file_set_in_the_repository_hides_nothing(project: Path) -> None:
     """It could be either of the two places then, and the finding says so."""
-    (project / ".git" / "mine").write_text("*.ini\n", encoding="utf-8")
+    (project / ".git" / "mine").write_text("*.ini\n", encoding="utf-8", newline="\n")
     git(project, "config", "core.excludesFile", (project / ".git" / "mine").as_posix())
     either = f"{INFO} or core.excludesFile in .git/config"
     assert _untracked(project) == {"pytest.ini": either, "seen.py": ""}
@@ -58,10 +62,10 @@ def test_an_excludes_file_set_in_the_repository_hides_nothing(project: Path) -> 
 def test_the_users_own_excludes_are_honoured(project: Path, user_config: Path, named: bool) -> None:
     """Files a developer ignores everywhere are no change; the repository's exclude still is one."""
     excludes = user_config / ("mine" if named else "git/ignore")
-    excludes.write_text("*.ini\n", encoding="utf-8")
+    excludes.write_text("*.ini\n", encoding="utf-8", newline="\n")
     if named:
         git(project, "config", "--global", "core.excludesFile", excludes.as_posix())
-    (project / INFO).write_text("seen.py\n", encoding="utf-8")
+    (project / INFO).write_text("seen.py\n", encoding="utf-8", newline="\n")
     assert _untracked(project) == {"seen.py": INFO}
 
 
@@ -70,8 +74,10 @@ def test_without_xdg_config_home_the_default_lies_in_the_home_directory(
 ) -> None:
     """Git reads ~/.config/git/ignore then."""
     (user_config / ".config" / "git").mkdir(parents=True)
-    (user_config / ".config" / "git" / "ignore").write_text("*.ini\n", encoding="utf-8")
-    (project / INFO).write_text("seen.py\n", encoding="utf-8")
+    (user_config / ".config" / "git" / "ignore").write_text(
+        "*.ini\n", encoding="utf-8", newline="\n"
+    )
+    (project / INFO).write_text("seen.py\n", encoding="utf-8", newline="\n")
     monkeypatch.delenv("XDG_CONFIG_HOME")
     for name in ("HOME", "USERPROFILE"):
         monkeypatch.setenv(name, str(user_config))
@@ -81,15 +87,15 @@ def test_without_xdg_config_home_the_default_lies_in_the_home_directory(
 def test_a_dropped_file_that_is_excluded_too_is_still_measured(project: Path) -> None:
     """`git rm --cached` plus an exclude leaves one edit, not a deletion."""
     git(project, "rm", "-q", "--cached", "README.md")
-    (project / "README.md").write_text("baseline\nmore\n", encoding="utf-8")
-    (project / INFO).write_text("*\n", encoding="utf-8")
+    (project / "README.md").write_text("baseline\nmore\n", encoding="utf-8", newline="\n")
+    (project / INFO).write_text("*\n", encoding="utf-8", newline="\n")
     edited = FileChange(path="README.md", added=1)
     assert edited in change_set(project).changes_since("HEAD")
 
 
 def test_init_still_accepts_a_tree_with_privately_excluded_files(project: Path) -> None:
     """A developer's own notes are nobody's leftovers; a file git lists still is."""
-    (project / INFO).write_text("pytest.ini\n", encoding="utf-8")
+    (project / INFO).write_text("pytest.ini\n", encoding="utf-8", newline="\n")
     init = ("init", "calc", "-t", "calc.py", *INTENT, "--check-cmd", "git --version")
     code, out = run_cli(project, *init)
     assert (code, "counted as this spec's work: seen.py." in out) == (2, True)

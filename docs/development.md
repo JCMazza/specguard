@@ -17,13 +17,14 @@ uv run pyright
 uv run pytest
 ```
 
-`uv run pytest` measures branch coverage of `src/specguard` and fails below 100%. The
-tests use in-memory fakes and real temporary git repositories; there are no mocks and no
-runtime patching, and a test enforces that. `tests/e2e` starts the installed `specguard`
-and `specguard-mcp` in a throwaway repository, takes a task from `frame_task` to `done`,
-and then spoils the finished change in one way at a time to see that the right gate fails.
-It also plays tricks that would get a PASS without the work, such as a test that
-overwrites a locked file.
+`uv run pytest` measures branch coverage of `src/specguard` and fails below 100%. CI
+adds `-n auto`, which runs the tests on every core. The tests use in-memory fakes and
+real temporary git repositories; there are no mocks and no runtime patching, and a test
+enforces that. `tests/e2e` starts the installed `specguard` and `specguard-mcp` in a
+throwaway repository, takes a task from `frame_task` to `done`, and then spoils the
+finished change in one way at a time to see that the right gate fails. It also plays
+tricks that would get a PASS without the work, such as a test that overwrites a locked
+file.
 
 To try the tools against a scratch project without installing them:
 

@@ -13,6 +13,8 @@ WIDE = {"COLUMNS": "200"}
 # The test runner has no terminal; the override stands in for the person at one.
 PERSON = {**WIDE, HEADLESS_APPROVAL_ENV: "1"}
 DONE = "def add(a: int, b: int) -> int:\n    return a + b\n"
+# How a panel's last line starts; an old Windows console gets the square corner.
+PANEL_CORNERS = ("╰", "└")
 INTENT = ("--intent", "Do one thing.")
 
 
@@ -31,7 +33,10 @@ def run_as_person(root: Path, *args: str, answer: str | None = None) -> tuple[in
 def init_committed_spec(root: Path, *init_options: str) -> None:
     """Create the 'calc' spec touching calc.py with a trivial invariant, approve and commit it."""
     proposal = ("calc", "-t", "calc.py", *INTENT, "--check-cmd", "git --version")
-    code, _ = run_cli(root, "init", *proposal, *init_options)
-    assert (code, run_as_person(root, "approve", "--yes")[0]) == (0, 0)
+    for code, out in (
+        run_cli(root, "init", *proposal, *init_options),
+        run_as_person(root, "approve", "--yes"),
+    ):
+        assert code == 0, out
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "spec")

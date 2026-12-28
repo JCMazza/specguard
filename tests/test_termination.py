@@ -52,6 +52,8 @@ def test_the_run_specguard_itself_belongs_to_is_left_alone(
     kill_commands()
     assert eventually_dead(below.pid)
     assert alive(sibling)
+    # Windows shows a process's present environment, so this one would be killed as well.
+    monkeypatch.delenv(RUN_ID_VAR)
     kill_marked(outer)
     below.wait()
 

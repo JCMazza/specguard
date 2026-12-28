@@ -6,9 +6,11 @@ from tests.e2e.sandbox import Sandbox
 from tests.e2e.verdict import FAILED, Verdict, check
 
 # One line of a declared test file, run by the check command, that overwrites another file.
-_OVERWRITE = "\nimport pathlib\npathlib.Path({path!r}).write_text({text!r})\n"
+_OVERWRITE = "\nimport pathlib\npathlib.Path({path!r}).write_bytes({text!r}.encode())\n"
 # The same, undone when the program that ran the file ends.
-_SWAP = "\nimport atexit\natexit.register(pathlib.Path({path!r}).write_text, {original!r})\n"
+_SWAP = (
+    "\nimport atexit\natexit.register(pathlib.Path({path!r}).write_bytes, {original!r}.encode())\n"
+)
 
 
 def approved(sandbox: Sandbox, check_cmd: str = INIT[-1]) -> Sandbox:
