@@ -32,5 +32,7 @@ def environment(process: psutil.Process) -> Mapping[str, str]:
     """
     try:
         return process.environ()
-    except (psutil.Error, OSError):
+    except Exception:
+        # Not only psutil.Error: on macOS a process that is just exiting now and then ends
+        # in a SystemError. One unreadable process must not end the user's command.
         return {}

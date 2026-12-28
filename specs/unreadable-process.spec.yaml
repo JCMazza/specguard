@@ -1,0 +1,18 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "unreadable-process"
+title: "A process that cannot be read never ends a check"
+intent: "Whatever psutil raises while it reads a process's environment, including the SystemError it gives on macOS, counts as unreadable, and the command goes on."
+touches:
+  - "src/specguard/infrastructure/run_marker.py"
+  - "tests/test_marker_looks.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q -n auto` exits 0"
+    command: "uv run pytest -q -n auto"
+base_ref: "1461ce289b02975b6444bcf7d0634669ad8a6e73"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]

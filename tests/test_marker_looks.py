@@ -25,6 +25,26 @@ class Unready(psutil.Process):
         return {} if self.reads <= self.empty_reads else super().environ()
 
 
+class Broken(psutil.Process):
+    """A handle that fails the way psutil does on macOS when a process is just exiting."""
+
+    def environ(self) -> dict[str, str]:
+        """Raise what the C extension raises there."""
+        msg = "<built-in function proc_environ> returned a result with an exception set"
+        raise SystemError(msg)
+
+
+def test_a_process_that_psutil_fails_to_read_does_not_stop_the_sweep() -> None:
+    """It counts as unreadable, and the marked process after it is still killed."""
+    run_id = new_run_id()
+    (proc,) = sleepers(run_id, 1)
+    looks = [Broken(os.getpid()), psutil.Process(proc.pid)]
+    table = ScriptedTable(looks, looks[:1], looks[:1])
+    kill_marked(run_id, table.pids, table.open)
+    assert eventually_dead(proc.pid)
+    proc.wait()
+
+
 def test_looks_go_on_while_marked_processes_turn_up_and_end_on_a_quiet_one() -> None:
     """A process that only shows up in the third look is killed; the fourth finds none."""
     run_id = new_run_id()
