@@ -11,6 +11,7 @@ from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort, LockedFilesPort
 from specguard.services.active_spec import is_approved
 from specguard.services.base_standing import base_standing
+from specguard.services.hidden_files import HiddenFile, hidden_files
 from specguard.services.placement_service import nested_directory
 from specguard.services.spec_assumptions import SpecAssumptions, assumptions_of
 from specguard.services.spec_status import spec_status
@@ -28,14 +29,14 @@ class SpecReview:
         approved: Whether the user's record approves this exact text.
         base_is_head: Whether the spec's base commit is the commit checked out now. When
             it is not, changes made before this task also count as the task's diff.
-        base_problem: Why the base commit cannot be found, or None. It is what `check`
-            will stop with, so a person learns it before approving.
+        base_problem: Why the base commit cannot be found, as `check` will say it, or None.
         legacy_approval_file: Whether the project still carries a 0.3 approval file,
             which no longer approves anything.
         locked: The files matching the spec's locked patterns as they are now; approving
             this review pins exactly these.
         locked_changes: How `locked` differs from what the user's last approval for
             this spec path pinned, whichever text it approved; empty without one.
+        hidden: The files hidden from git now, which will not count as changes.
         logged: What the agent has logged against the spec. An approval does not cover
             it; it is shown so that the person reads the guesses before deciding.
     """
@@ -47,6 +48,7 @@ class SpecReview:
     legacy_approval_file: bool
     locked: tuple[LockedFile, ...]
     locked_changes: tuple[LockedChange, ...] = ()
+    hidden: tuple[HiddenFile, ...] = ()
     logged: SpecAssumptions
 
 
@@ -92,6 +94,7 @@ class ApprovalService:
             legacy_approval_file=self._files.is_file(LEGACY_APPROVAL_FILE),
             locked=locked,
             locked_changes=locked_changes(last.locked, locked) if last is not None else (),
+            hidden=hidden_files(self._changes, loaded.spec.base_ref),
             logged=assumptions_of(self._log, loaded.spec.id),
         )
 
@@ -105,12 +108,13 @@ class ApprovalService:
         )
 
     def approve(self, review: SpecReview) -> None:
-        """Record that the user approved exactly the text and locked files that were reviewed.
+        """Record that the user approved exactly the text and the files that were reviewed.
 
         Taking the review (not re-reading the files) means an edit made between review
         and approval is never approved by accident. Approvals are kept per spec path,
         so approving one spec leaves every other approval in place.
         """
         loaded = review.loaded
-        record = ApprovalRecord(fingerprint=loaded.fingerprint, locked=review.locked)
+        hidden = tuple(file.pin for file in review.hidden)
+        record = ApprovalRecord(fingerprint=loaded.fingerprint, locked=review.locked, hidden=hidden)
         self._store.approve(loaded.path, record)

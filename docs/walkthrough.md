@@ -200,7 +200,9 @@ Tests that the agent writes are as good as the agent. A locked file is one that 
 may run but not change: write the test yourself, approve, and only then let the agent
 implement.
 
-1. Create the spec with `specguard init`, as above.
+1. Create the spec with `specguard init`, as above, and declare the test you are about to
+   write with `-t` as well: `-t src/shop/shipping.py -t tests/test_shipping_locked.py`.
+   Left out, it is an undeclared change, which warns or, with `strict_scope: true`, fails.
 2. Write the acceptance test, and name a pattern for it in the spec's `locked_patterns`.
    Use a file name your test runner collects. pytest collects
    `tests/test_shipping_locked.py` and ignores `shipping.locked.test.py`, so a pytest
@@ -211,6 +213,12 @@ implement.
 
 ```console
 $ specguard approve
+│ Touches:                                                                     │
+│   - src/shop/shipping.py                                                     │
+│   - tests/test_shipping_locked.py                                            │
+│ Invariants (each command runs without a shell):                              │
+│   - checks-pass: `uv run pytest -q` exits 0                                  │
+│     runs: uv run pytest -q                                                   │
 │ Policy:                                                                      │
 │   require_tests: false  (tests-added gate only warns)                        │
 │   strict_scope: true                                                         │
@@ -221,7 +229,7 @@ $ specguard approve
 ╰──────────────────────────────────────────────────────────────────────────────╯
 No assumptions logged.
 Approve this contract, including its commands? [y/N]: y
-Approved specs/free-shipping-threshold.spec.yaml (b6568648694d). Tell the agent it is approved. When it reports done, run `specguard check`.
+Approved specs/free-shipping-threshold.spec.yaml (017cc08faa68). Tell the agent it is approved. When it reports done, run `specguard check`.
 ```
 
 4. Let the agent implement. `check` compares the locked files, byte for byte, with what

@@ -8,6 +8,7 @@ from specguard.domain.ports import SpecRepositoryPort
 from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
 from specguard.services.active_spec import load_active_spec, no_active_spec
+from specguard.services.declared_files import refuse_directories
 from specguard.services.spec_draft import SpecDraft
 from specguard.services.spec_writer import SizeBudget, pin_draft, write_spec
 
@@ -78,10 +79,11 @@ class SpecService:
 
         Raises:
             SpecNotFoundError: The file does not exist.
-            SpecValidationError: The spec is invalid or over budget.
+            SpecValidationError: The spec is invalid, over budget or declares a directory.
         """
         loaded = self._repo.load_spec(spec_path)
         self._budget.check(loaded.line_count, loaded.char_count, loaded.path)
+        refuse_directories(self._changes, loaded)
         if not keep_approval:
             self._store.revoke(loaded.path)
         self._store.set_active(loaded.path)

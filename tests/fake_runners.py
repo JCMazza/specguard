@@ -42,9 +42,13 @@ class FakeChangeSet:
     """Returns a fixed change set, resolves refs and ids from a table, and records queries."""
 
     def __init__(
-        self, changes: Sequence[FileChange] = (), commits: dict[str, str] | None = None
+        self,
+        changes: Sequence[FileChange] = (),
+        commits: dict[str, str] | None = None,
+        directories: Sequence[str] = (),
     ) -> None:
-        """Configure the reported changes and resolvable refs (default: HEAD only)."""
+        """Configure the changes, the resolvable refs (default: HEAD only) and directories."""
+        self.directories = tuple(directories)
         self.changes = tuple(changes)
         self.commits = dict(commits if commits is not None else {"HEAD": HEAD_SHA})
         self.refs: list[str] = []
@@ -60,6 +64,10 @@ class FakeChangeSet:
         """Record base_ref and return the configured changes."""
         self.refs.append(base_ref)
         return self.changes
+
+    def is_directory(self, rel_path: str) -> bool:
+        """Return True for a configured directory."""
+        return rel_path in self.directories
 
 
 class FakeRepoScanner:

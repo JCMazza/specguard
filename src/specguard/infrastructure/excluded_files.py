@@ -1,4 +1,4 @@
-"""New files that only the repository's private settings keep out of git's listing.
+"""Untracked files that only the repository's private settings keep out of git's listing.
 
 `git ls-files --others --exclude-standard` obeys .git/info/exclude and a core.excludesFile
 set in .git/config. An agent can write to both and nobody sees them in a diff, so a file

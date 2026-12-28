@@ -10,6 +10,7 @@ from specguard.domain.state_ports import ApprovalStorePort
 from specguard.domain.system_ports import ChangeSetPort
 from specguard.services.active_spec import approval_of, load_active_spec
 from specguard.services.gate_set import GateSet
+from specguard.services.hidden_files import since_approval
 from specguard.services.spec_assumptions import assumptions_of
 
 logger = logging.getLogger(__name__)
@@ -87,9 +88,10 @@ class VerifierService:
     ) -> VerificationContext:
         """Describe the project as it is now, for loaded and what the store holds for its path."""
         approval = approval_of(record, loaded)
+        listed = self._changes.changes_since(loaded.spec.base_ref)
         return VerificationContext(
             loaded=loaded,
-            diff=self._changes.changes_since(loaded.spec.base_ref),
+            diff=since_approval(listed, record, loaded),
             mode=mode,
             approval=approval,
             earlier_approval=None if approval else record,

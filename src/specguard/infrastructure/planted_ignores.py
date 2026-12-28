@@ -10,7 +10,7 @@ import posixpath
 from collections.abc import Iterable
 
 from specguard.domain.results import FileChange
-from specguard.domain.runner_config import steers_checks
+from specguard.domain.runner_config import steered_folder, steers_checks
 from specguard.infrastructure.git_cli import GitCli
 
 # A directory that is ignored as a whole is one entry ending in '/', and is not looked into.
@@ -29,11 +29,6 @@ def _folders(path: str) -> list[str]:
     return folders
 
 
-def _home(path: str) -> str:
-    """Return the folder path takes effect in: its own, or the one that holds its .cargo."""
-    return f"/{posixpath.dirname(path)}".removesuffix("/.cargo").removeprefix("/")
-
-
 def _beside_tracked(git: GitCli, paths: list[str]) -> list[str]:
     """Return the paths whose folder is the project root or holds a tracked file.
 
@@ -42,7 +37,7 @@ def _beside_tracked(git: GitCli, paths: list[str]) -> list[str]:
     """
     tracked = git.output("ls-files", "-z").split("\0")
     homes = {"", *(folder for path in tracked if path for folder in _folders(path))}
-    return [path for path in paths if _home(path) in homes]
+    return [path for path in paths if steered_folder(path) in homes]
 
 
 def planted_ignores(git: GitCli, changes: Iterable[FileChange]) -> list[FileChange]:

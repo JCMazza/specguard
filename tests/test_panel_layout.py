@@ -89,3 +89,8 @@ def test_init_shows_a_multi_line_intent_line_by_line(git_repo: Path) -> None:
     assert "│ Intent:  " in out
     assert "│     Show the order total.  " in out
     assert "│     Approval: approved  " in out
+
+
+def test_a_spec_without_invariants_says_so() -> None:
+    """An empty list is stated, not shown as a bare heading."""
+    assert "Invariants: (none)" in _rows(make_spec())

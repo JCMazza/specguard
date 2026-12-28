@@ -99,7 +99,7 @@ def test_the_record_is_plain_json_that_names_its_project(tmp_path: Path) -> None
         "version": 1,
         "root": str((tmp_path / "project").resolve()),
         "active": A,
-        "approvals": {A: {"fingerprint": "a1", "locked": [], "revoked": False}},
+        "approvals": {A: {"fingerprint": "a1", "locked": [], "hidden": [], "revoked": False}},
     }
     assert (raw.endswith(b"}\n"), b"\r" in raw) == (True, False)
 

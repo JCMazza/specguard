@@ -45,7 +45,7 @@ repository.
 |---|---|
 | `0` | The command did what it was asked. For `check`: no gate failed |
 | `1` | `check` only: a gate failed, or a gate warned under `--strict` |
-| `2` | A usage error, or a failure you can fix: no active spec, an invalid spec, `approve` without a terminal. One `error:` line on stderr, nothing on stdout (`approve` prints the panel first) |
+| `2` | A failure you can fix: no active spec, an invalid spec, `approve` without a terminal. One `error:` line on stderr, nothing on stdout (`approve` prints the panel first). A mistyped command or option exits 2 as well, and prints the usage and the reason on stderr instead |
 | `3` | `approve` only: you answered no. Nothing was recorded |
 
 `--json` changes what `check` and `frame` print and nothing else: the exit codes are the
@@ -81,8 +81,8 @@ specs/*.spec.* text eol=lf
 
 `init` writes `specs/<id>.spec.yaml`. A spec you write by hand can live anywhere inside
 the project and is activated with `specguard use <path>`; its name must end in
-`.spec.yaml`, `.spec.yml` or `.spec.toml`. The README shows one in YAML. The same fields in
-TOML:
+`.spec.yaml`, `.spec.yml` or `.spec.toml`, in any letter case; `use` refuses any other.
+The README shows one in YAML. The same fields in TOML:
 
 ```toml
 id = "expired-coupons-rejected-checkout"
@@ -132,11 +132,12 @@ become `src/app.py`. An entry is refused when it:
 
 - is absolute (`/abs/a.py`, `C:\a.py`),
 - leaves the project (`../a.py`),
-- names a directory (`src/`) or no file (`.`),
+- names a directory (`src/`, or `src` when that is one in the project) or no file (`.`),
 - contains a NUL character,
 - is inside `.specguard/`,
 - spans several lines.
 
+A submodule and a link to a directory can be declared: git reports each as one path.
 Globs are not expanded: `src/*.py` is taken as the literal name of one file.
 
 A declared path is compared with the paths git reports, character for character. On a
@@ -206,16 +207,22 @@ not detected: the old path is a deletion and the new one an addition. Untracked 
 left out when the project's `.gitignore` files or your own global excludes ignore them.
 These are listed although git leaves them out:
 
-- a new file that only `.git/info/exclude`, or a `core.excludesFile` set in the
-  repository's own configuration, hides. `init` does not count it as uncommitted work;
-- a new `.gitignore` that hides itself, in the project root or in a folder that holds a
-  tracked file. A new folder whose own `.gitignore` hides all of it is taken for a cache;
+- an untracked file that only `.git/info/exclude`, or a `core.excludesFile` set in the
+  repository's own configuration, hides;
+- an untracked `.gitignore` that hides itself, in the project root or in a folder that
+  holds a tracked file. A new folder whose own `.gitignore` hides all of it is taken for a
+  cache;
 - a file that configures the test run (see `touched-files`), hidden by a `.gitignore` that
   is new or was edited;
 - an edited file marked `skip-worktree` or `assume-unchanged`.
 
 For the first three the finding says what hides the file, as in `notes.txt (outside the
-declared scope, hidden by .git/info/exclude)`.
+declared scope, hidden by .git/info/exclude)`. `init` does not count them as uncommitted
+work, and a file that was already hidden when you approved is not a change either: the
+review panel names it, and the approval records it. It counts again when it is edited. A
+folder that is excluded as a whole, such as `node_modules/`, is recorded by its name, so
+files added to it later or edited in it do not count. When such a file of your own turns
+up during the work, `specguard approve` again records it too.
 
 Spec files in `specs/`, or in the directory of the active spec, and
 `.specguard/assumptions.jsonl` are bookkeeping: `touched-files` and `diff-budget` leave
@@ -347,7 +354,10 @@ zero counters of `node --test` are left out.
 - every policy value, with a note where a value switches a gate off or to warning only;
 - the files that match `locked_patterns` now (the first five by name, the rest counted);
 - under `Changed since your last approval:`, each file that was modified, or is locked now
-  and was not then, or the reverse.
+  and was not then, or the reverse;
+- if there are any, the files and folders [hidden from git](#the-gates-in-detail) that will
+  not count as changes: the first five by name, the rest counted, and always by name each
+  one that configures the test run.
 
 Below the panel come the spec's logged assumptions, each cut to one line.
 
@@ -444,13 +454,14 @@ from the project root's resolved path. An example:
   "active": "specs/free-shipping-threshold.spec.yaml",
   "approvals": {
     "specs/free-shipping-threshold.spec.yaml": {
-      "fingerprint": "b6568648694d30a9965053e48298029e610b6ce51699d7f1f0993ca6e16b6d95",
+      "fingerprint": "017cc08faa68e5046cb08c7346851de1c1bccf94d7c59dbb46334970d9a97579",
       "locked": [
         {
           "path": "tests/test_shipping_locked.py",
-          "sha256": "416023786ce2e77e4d99964220b67c73a6cb1f255eaa90fbce9b0849d111b67f"
+          "sha256": "87bdc4ac14c2afc7493a49d1c162e94c0764c07d6973161ed5c9ec7b783c85ad"
         }
       ],
+      "hidden": [],
       "revoked": false
     }
   }
@@ -462,10 +473,13 @@ The record is specguard's own; edit it only to delete it, which makes every spec
 project unapproved. `done` clears `active` and keeps the approvals. An approval that is
 withdrawn (by `init` recreating the spec, or by `use` without a terminal) is marked
 `revoked`: it no longer approves anything, but its locked files are still compared.
+`hidden` holds the files and folders that were hidden from git at the approval, in the same
+form as `locked`.
 
 ## Messages and what to do
 
-Every failure a user can fix is one line that starts with `error:`, with exit code 2.
+Every failure below is one line that starts with `error:`, with exit code 2. Only a
+mistyped command or option is answered with the usage and the reason instead.
 Over MCP the same text is the tool's error.
 
 | Message begins | Cause | What to do |
@@ -477,6 +491,7 @@ Over MCP the same text is the tool's error.
 | `State directory '...' is a relative path` | `SPECGUARD_STATE_DIR` is relative | Make it absolute |
 | `State file '...' is unreadable` | The record is damaged, or another specguard version wrote it | Delete the file, `specguard use` the spec and approve again |
 | `Uncommitted changes would be counted as this spec's work` | `init` on a tree with uncommitted changes | Commit or stash them; or `init --allow-dirty` to count them on purpose |
+| `Spec '...' is not named like a spec file` | `use` with a file whose name has another ending. The gates know the file of another spec by its name | Rename it to end in `.spec.yaml`, `.spec.yml` or `.spec.toml` |
 | `Spec '...' already exists` | `init` with an id that has a file | Choose a new id, or edit the file and approve again |
 | `... (filter '...' was not run)` | `init`, where a filter defined only in the repository's git configuration covers a file that may have changed | Define the filter with `git config --global`, or remove it from `.git/config` |
 | `Invalid spec '...': command: ... is shell syntax` | An operator, a redirection, command substitution or `NAME=value` in a command | `sh -c "..."`, `env NAME=value ...`, or quote the word |

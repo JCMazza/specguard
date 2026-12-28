@@ -1,7 +1,6 @@
 """Spec-side domain models: the contract, what agents record against it, and its approval.
 
-Every model is a frozen Pydantic model, so values handed across layers cannot be
-mutated after validation. This module is pure data: no I/O, no framework imports.
+Every model is frozen, so a value handed across layers cannot be mutated after validation.
 """
 
 from collections.abc import Mapping
@@ -111,9 +110,11 @@ class ApprovalRecord(FrozenModel):
     Attributes:
         fingerprint: LoadedSpec.fingerprint of the approved text.
         locked: Files pinned together with the spec; empty when none were.
+        hidden: FileChange.pin of each file that was hidden from git at that moment.
         revoked: True once it approves nothing; `locked` is then kept only to compare with.
     """
 
     fingerprint: str = Field(min_length=1)
     locked: tuple[LockedFile, ...] = ()
+    hidden: tuple[LockedFile, ...] = ()
     revoked: bool = False

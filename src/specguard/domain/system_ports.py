@@ -55,6 +55,14 @@ class ChangeSetPort(Protocol):
                 VCS is set up to inspect a directory tree other than the project's.
         """
 
+    @abstractmethod
+    def is_directory(self, rel_path: str) -> bool:
+        """Return True for a directory whose files the VCS lists one by one.
+
+        A submodule is one path to the VCS, and so is a link to a directory: either can be
+        reported as changed, and neither is a directory here.
+        """
+
 
 class BaseReaderPort(Protocol):
     """Reads project files as a commit holds them, to compare the working tree with."""

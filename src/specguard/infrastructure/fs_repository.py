@@ -5,11 +5,12 @@ import logging
 from pathlib import Path
 
 from specguard.domain.conventions import SPEC_DIR
-from specguard.domain.exceptions import SpecGuardError, SpecNotFoundError, SpecValidationError
+from specguard.domain.exceptions import SpecValidationError
 from specguard.domain.models import Assumption, LoadedSpec
 from specguard.infrastructure.assumption_log import AssumptionLog
 from specguard.infrastructure.project_files import ProjectFiles
 from specguard.infrastructure.spec_parser import parse_spec
+from specguard.infrastructure.spec_refusals import require_spec_name, unloadable
 from specguard.infrastructure.state_location import display_path
 from specguard.infrastructure.work_tree import enclosing_work_tree
 from specguard.infrastructure.write_stamp import write_stamp
@@ -45,7 +46,8 @@ class FsSpecRepository:
         rel = self._files.relative(spec_path)
         text = self.read_file(rel)
         if text is None:
-            raise self._unloadable(spec_path, rel)
+            raise unloadable(spec_path, self._files.resolve(rel))
+        require_spec_name(spec_path, rel)
         spec = parse_spec(text, Path(rel).suffix, rel)
         logger.debug("Loaded spec %s from %s", spec.id, rel)
         fingerprint = hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -53,17 +55,6 @@ class FsSpecRepository:
         return LoadedSpec(
             spec=spec, path=rel, line_count=lines, char_count=chars, fingerprint=fingerprint
         )
-
-    def _unloadable(self, spec_path: str, rel: str) -> SpecGuardError:
-        """Say whether a spec that could not be read is missing, a directory or not text."""
-        target = self._files.resolve(rel)
-        if target.is_dir():
-            named = "is a directory. Name a spec file, such as specs/<id>.spec.yaml."
-            return SpecValidationError(f"Spec '{spec_path}' {named}")
-        if target.exists():
-            readable = "is not a readable UTF-8 text file. Save it as UTF-8 text."
-            return SpecValidationError(f"Spec '{spec_path}' {readable}")
-        return SpecNotFoundError(f"Spec '{spec_path}' does not exist.")
 
     def save_spec(self, spec_id: str, content: str) -> str:
         """Write specs/<spec_id>.spec.yaml, refusing to overwrite (see SpecRepositoryPort)."""

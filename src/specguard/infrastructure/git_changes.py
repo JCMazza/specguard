@@ -1,6 +1,7 @@
 """ChangeSetPort implementation backed by git (numstat vs base ref + untracked files)."""
 
 import logging
+import stat
 from pathlib import Path
 
 from specguard.domain.exceptions import CommandExecutionError
@@ -10,8 +11,10 @@ from specguard.infrastructure.dropped_files import possibly_changed
 from specguard.infrastructure.excluded_files import excluded_files
 from specguard.infrastructure.git_cli import BUILT_IN_DIFF, GIT_TIMEOUT_S, GitCli
 from specguard.infrastructure.git_filters import naming_unrun_filters, repository_filters
+from specguard.infrastructure.git_objects import lstat_mode
 from specguard.infrastructure.git_refs import commit_query, why_unresolved
 from specguard.infrastructure.hidden_changes import HiddenChanges
+from specguard.infrastructure.hidden_pins import pinning_hidden_files
 from specguard.infrastructure.planted_ignores import planted_ignores
 from specguard.infrastructure.work_tree import require_project_work_tree
 
@@ -80,6 +83,7 @@ class GitChangeSet:
         changes = self._listed_changes(git, base_ref)
         changes += HiddenChanges(git, self._root).find({change.path for change in changes})
         changes = naming_unrun_filters(git, self._root, filters.unrun, changes)
+        changes = pinning_hidden_files(git, self._root, changes)
         logger.debug("%d changed file(s) since %s", len(changes), base_ref)
         return tuple(sorted(changes, key=lambda change: change.path))
 
@@ -96,6 +100,13 @@ class GitChangeSet:
         changes = [change for change in tracked + untracked if change.path not in dropped]
         suspects = possibly_changed(git, self._root, base_ref, dropped)
         return changes + [c for path in suspects for c in _unindexed(git, base_ref, path)]
+
+    def is_directory(self, rel_path: str) -> bool:
+        """Return True for a directory that git does not list as one path (see port)."""
+        mode = lstat_mode(self._root / rel_path)
+        if mode is None or not stat.S_ISDIR(mode):
+            return False
+        return rel_path not in self._git.output("ls-files", "-z", "--", rel_path).split("\0")
 
     def resolve_commit(self, ref: str) -> str:
         """Return the full sha of ref, or explain why git cannot name that commit."""

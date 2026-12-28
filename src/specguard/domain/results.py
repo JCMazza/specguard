@@ -51,6 +51,8 @@ class FileChange(FrozenModel):
             text under a `-diff` or `binary` attribute. Also measured from disk.
         hidden_by: What keeps a new file out of git's listing although no .gitignore of
             the project does, such as '.git/info/exclude'; '' for every other change.
+        pin: What an approval records of a hidden file, to recognise it by: its path and
+            hash, or the outermost folder hidden as a whole around it, with a final '/'.
         unrun_filter: The filter git applies to the file and specguard does not run (see
             repository_filter), which alone may be why it looks changed; '' if none.
     """
@@ -61,6 +63,7 @@ class FileChange(FrozenModel):
     untracked: bool = False
     binary: bool = False
     hidden_by: str = ""
+    pin: LockedFile | None = None
     unrun_filter: str = ""
 
 

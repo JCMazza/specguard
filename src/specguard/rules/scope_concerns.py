@@ -22,6 +22,8 @@ STEERS_CHECKS = (
     "Undeclared files changed that decide what the check command runs, and can switch tests "
     "off. Revert them, or ask the user to add them to touches."
 )
+# Closes the message when git hides one of the files, which reverting may not be right for.
+HIDDEN = " A hidden file of the user's own stops counting with their next `specguard approve`."
 COSMETIC = (
     "Declared files changed only in comments or spacing. Confirm that this was the whole task."
 )
@@ -75,14 +77,18 @@ def undeclared_concerns(
     """Return what can be wrong with changes to files the spec does not declare."""
     steering = [c for c in undeclared if steers_checks(c.path)]
     others = [c for c in undeclared if not steers_checks(c.path)]
+    remark = HIDDEN if any(change.hidden_by for change in undeclared) else ""
+    status, outside = _OUTSIDE[strict_scope]
     return (
         Concern(
             RuleStatus.FAIL,
-            STEERS_CHECKS,
+            STEERS_CHECKS + remark,
             [_outside(c, "undeclared, read by the check command") for c in steering],
         ),
         Concern(
-            *_OUTSIDE[strict_scope], [_outside(c, "outside the declared scope") for c in others]
+            status,
+            outside if steering else outside + remark,
+            [_outside(c, "outside the declared scope") for c in others],
         ),
     )
 

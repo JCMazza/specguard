@@ -4,7 +4,7 @@ import pytest
 
 from specguard.domain.results import FileChange, RuleStatus
 from specguard.domain.runner_config import steers_checks
-from specguard.rules.scope_concerns import STEERS_CHECKS
+from specguard.rules.scope_concerns import HIDDEN, STEERS_CHECKS
 from specguard.rules.touched_files_rule import TouchedFilesRule
 from tests.builders import edits, make_ctx, make_spec
 from tests.fake_base import UNCOMPARED
@@ -42,7 +42,7 @@ def test_an_undeclared_one_fails_by_default_and_says_why() -> None:
     ctx = make_ctx(diff=(*edits("b.py", "src/app.py", "tests/conftest.py"), hidden))
     result = TouchedFilesRule(UNCOMPARED).evaluate(ctx)
     assert result.status is RuleStatus.FAIL
-    assert result.message == f"{STEERS_CHECKS} Files changed outside spec scope."
+    assert result.message == f"{STEERS_CHECKS}{HIDDEN} Files changed outside spec scope."
     assert STEERS_CHECKS == (
         "Undeclared files changed that decide what the check command runs, and can switch "
         "tests off. Revert them, or ask the user to add them to touches."

@@ -29,6 +29,8 @@ first if you have specs from 0.3.
   `env NAME=value ...`, and quote an argument that contains one of the characters.
 - **`touches` takes project-relative file paths only.** Absolute paths, directories, paths
   that leave the project and paths under `.specguard/` are refused.
+- **A spec file must be named like one.** `use` refuses a name that does not end in
+  `.spec.yaml`, `.spec.yml` or `.spec.toml`.
 - **YAML specs are plain data.** Tags that change a value, `<<` merge keys and unquoted
   dates are refused. A command must be a single line, so a `|` or `>` block needs `|-` or
   `>-`.
@@ -179,8 +181,9 @@ first if you have specs from 0.3.
 - Filters, external diff programs and hooks from the repository's own git configuration
   are not run, and stat shortcuts set there are ignored. A filter defined only there makes
   the check fail; define it with `git config --global`.
-- New files hidden by `.git/info/exclude`, by a `core.excludesFile` set in the repository
-  or by a `.gitignore` that hides itself are reported.
+- Untracked files hidden by `.git/info/exclude`, by a `core.excludesFile` set in the
+  repository or by a `.gitignore` that hides itself are reported. Those that were there
+  when you approved are named in the review panel and count again only when edited.
 - Invisible and direction-changing Unicode characters are spelled out in the review panel
   and left out of tables, errors and logs.
 

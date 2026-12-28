@@ -1,5 +1,7 @@
 """The review panel: the whole contract on one screen, with nothing a value could forge."""
 
+from dataclasses import replace
+
 import pytest
 from rich.console import Console
 
@@ -15,13 +17,17 @@ CHECK = Invariant(id="tests", description="The suite passes.", command='pytest -
 STRICT = Policy(require_tests=True, strict_scope=True, max_changed_files=5, max_diff_lines=100)
 
 
-def _review(spec: AtomicSpec | None = None, *, approved: bool = False, **facts: bool) -> SpecReview:
+def _review(spec: AtomicSpec | None = None, **facts: bool) -> SpecReview:
     """Wrap a spec as a review: based on the current HEAD and without a legacy file by default."""
-    standing = {"base_is_head": True, "legacy_approval_file": False, "approved": approved, **facts}
-    loaded, nothing = make_loaded(spec), SpecAssumptions()
-    return SpecReview(
-        loaded=loaded, locked=(), locked_changes=(), logged=nothing, base_problem=None, **standing
+    review = SpecReview(
+        loaded=make_loaded(spec),
+        approved=False,
+        base_is_head=True,
+        legacy_approval_file=False,
+        locked=(),
+        logged=SpecAssumptions(),
     )
+    return replace(review, **facts)
 
 
 def _governed_by(policy: Policy) -> SpecReview:
@@ -95,11 +101,6 @@ def test_no_value_can_forge_a_line_of_the_panel() -> None:
     assert "    runs: true '<U+0009>'" in lines
 
 
-def test_a_spec_without_invariants_says_so() -> None:
-    """An empty list is stated, not shown as a bare heading."""
-    assert "Invariants: (none)" in _printed(_review(make_spec()))
-
-
 @pytest.mark.parametrize(
     ("approved", "moment", "status"),
     [(True, None, "approved"), (False, None, "NOT APPROVED"), (False, "on hold", "on hold")],
@@ -116,5 +117,4 @@ def test_a_base_that_is_not_the_current_head_is_called_out_with_the_legacy_file(
     stale = make_spec(base_ref="b" * 40)
     lines = _printed(_review(stale, base_is_head=False, legacy_approval_file=True))
     assert f"Base: {stale.base_ref} (NOT the current HEAD)" in lines
-    assert lines[-1] == LEGACY_NOTE
-    assert LEGACY_NOTE not in _printed(_review())
+    assert (lines[-1], LEGACY_NOTE in _printed(_review())) == (LEGACY_NOTE, False)

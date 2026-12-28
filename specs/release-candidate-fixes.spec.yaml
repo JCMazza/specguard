@@ -1,0 +1,46 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "release-candidate-fixes"
+title: "Hidden files that were there at approval are not changes"
+intent: "A file that private excludes hid when the user approved is listed in the panel and is no change until it is edited; one planted later still counts. A declared directory and a spec with another file ending are refused, and the docs match the tool."
+touches:
+  - "src/specguard/domain/models.py"
+  - "src/specguard/domain/results.py"
+  - "src/specguard/domain/runner_config.py"
+  - "src/specguard/domain/system_ports.py"
+  - "src/specguard/infrastructure/hidden_pins.py"
+  - "src/specguard/infrastructure/planted_ignores.py"
+  - "src/specguard/infrastructure/git_changes.py"
+  - "src/specguard/infrastructure/fs_repository.py"
+  - "src/specguard/services/hidden_files.py"
+  - "src/specguard/services/approval_service.py"
+  - "src/specguard/services/verifier_service.py"
+  - "src/specguard/services/declared_files.py"
+  - "src/specguard/services/spec_service.py"
+  - "src/specguard/adapters/locked_panel.py"
+  - "src/specguard/rules/scope_concerns.py"
+  - "tests/test_hidden_pins.py"
+  - "tests/test_hidden_files.py"
+  - "tests/test_declared_directories.py"
+  - "tests/test_spec_names.py"
+  - "tests/fake_runners.py"
+  - "docs/reference.md"
+  - "docs/walkthrough.md"
+  - "docs/limits.md"
+  - "CHANGELOG.md"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q` exits 0"
+    command: "uv run pytest -q"
+  - id: "types"
+    description: "pyright strict reports no errors."
+    command: "uv run pyright"
+  - id: "lint"
+    description: "ruff lint passes."
+    command: "uv run ruff check ."
+base_ref: "ab6549f59347c3f22d4a810d39571221aeaab231"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]

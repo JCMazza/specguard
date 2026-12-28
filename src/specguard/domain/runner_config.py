@@ -23,6 +23,11 @@ _NAMES = (
 _PATHS = (".cargo/config.toml", ".cargo/config")
 
 
+def steered_folder(path: str) -> str:
+    """Return the folder path takes effect in: its own, or the one that holds its .cargo."""
+    return f"/{posixpath.dirname(path)}".removesuffix("/.cargo").removeprefix("/")
+
+
 def steers_checks(path: str) -> bool:
     """Return True for a file that a test runner or build tool reads to decide what to run.
 

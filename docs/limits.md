@@ -52,6 +52,10 @@ specguard is not a sandbox; the [security model](security.md) explains what it r
 - **Files ignored by the project's `.gitignore` or by your own global excludes.** They are
   not listed as changes, not counted and never locked, yet a test command still reads
   them. That includes output a tool trusts, such as `__pycache__/` and build directories.
+- **Files in a folder that was hidden when you approved.** A folder that
+  `.git/info/exclude` names as a whole, such as `node_modules/`, is listed in the review
+  panel and recorded by its name. What is added to it or edited in it later is not
+  reported.
 - **Files that an edit to a `.gitignore` hides.** The edit itself is reported, and so is a
   hidden file that configures the test run. Other files it hides are not named. When it
   ignores a whole `.cargo/` directory, a configuration file inside goes unnamed too.
