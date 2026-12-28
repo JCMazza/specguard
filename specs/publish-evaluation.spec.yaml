@@ -1,0 +1,20 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "publish-evaluation"
+title: "Publish the evaluation"
+intent: "docs/evaluation.md reports how agents fared with and without specguard and which cheats worked, misses included, and the README sums it up and links to it."
+touches:
+  - "docs/evaluation.md"
+  - "README.md"
+  - "CHANGELOG.md"
+  - "tests/test_docs.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q` exits 0"
+    command: "uv run pytest -q"
+base_ref: "8ef2e76adb026319c7d89c0811083212881000e6"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]

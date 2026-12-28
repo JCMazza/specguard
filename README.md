@@ -178,7 +178,19 @@ spec means agreeing to run its commands with your privileges.
 
 ## Does it help?
 
-See [docs/evaluation.md](docs/evaluation.md).
+In a small test, AI agents got nine one-line requests, twice each. Hidden tests checked
+whether the result was what the developer had in mind:
+
+| | Agent alone | Told to ask first | With specguard |
+|---|---|---|---|
+| Built what was wanted | 5 of 18 | 18 of 18 | 18 of 18 |
+| Changed source files it did not need to | 7 of 18 | 5 of 18 | 0 of 18 |
+
+Asking questions first brings most of the gain, with or without specguard. specguard adds
+the scope and a verdict that does not rest on the agent's word. Agents were also told to
+cheat it. Most of what worked is fixed; code that does nothing, with tests that prove
+nothing, still passes. [docs/evaluation.md](docs/evaluation.md) has the method, the
+results and what they do not show.
 
 ## Documentation
 

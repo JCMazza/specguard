@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [0.4.0] - 2026-12-27
+## [0.4.0] - 2026-12-28
 
 The first tagged release. Approvals leave the repository, `specguard approve` becomes the
 only way to give one, and the gates measure what they name. Read "Upgrading from 0.3"

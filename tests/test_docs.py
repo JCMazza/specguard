@@ -20,8 +20,6 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 REFERENCE = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
 AGENTS = (ROOT / "docs" / "agents.md").read_text(encoding="utf-8")
 PAGES = sorted([ROOT / "README.md", *(ROOT / "docs").glob("*.md")])
-# Linked before it exists: the page is added together with the results it reports.
-AWAITED = ROOT / "docs" / "evaluation.md"
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```", re.MULTILINE | re.DOTALL)
 INVOKED = re.compile(
     r"^(?:\$ |- run: )?(?:uv run )?specguard (?:-C \S+ |-v )?([a-z]+)\b(.*)$", re.M
@@ -109,7 +107,7 @@ def test_relative_links_resolve(page: Path) -> None:
     broken: list[str] = []
     for target, anchor in LINK.findall(page.read_text(encoding="utf-8")):
         path = (page.parent / target).resolve() if target else page
-        missing = not path.exists() and path != AWAITED
+        missing = not path.exists()
         if missing or (anchor and anchor not in _anchors(path)):
             broken.append(f"{target}#{anchor}")
     assert broken == []
