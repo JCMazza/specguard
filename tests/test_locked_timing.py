@@ -57,6 +57,15 @@ def test_a_difference_in_either_snapshot_fails_and_says_when_it_appeared(
     assert result.findings == findings
 
 
+def test_a_file_swapped_during_the_run_fails_although_its_bytes_are_back() -> None:
+    """The tests that ran were not the approved ones, whatever the file holds afterwards."""
+    before = (LockedFile(path="a", sha256="1", stamp="t0"), LockedFile(path="b", sha256="1"))
+    after = (LockedFile(path="a", sha256="1", stamp="t1"), LockedFile(path="b", sha256="1"))
+    result = _evaluate(before, after)
+    assert (result.status, result.message) == (RuleStatus.FAIL, CHANGED_BY_THE_RUN)
+    assert result.findings == ("modified: a (while the check command ran, which then put it back)",)
+
+
 def test_the_message_for_a_change_by_the_run_says_what_to_remove() -> None:
     """Reverting the file alone would not help: the next run would change it again."""
     assert CHANGED_BY_THE_RUN == (

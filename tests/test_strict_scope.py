@@ -71,4 +71,4 @@ def test_strict_scope_still_allows_the_assumption_log(git_repo: Path) -> None:
     (git_repo / "calc.py").write_text(DONE, encoding="utf-8")
     assert run_cli(git_repo, "assumptions", "--add", "Ints only")[0] == 0
     code, out = run_cli(git_repo, "check")
-    assert (code, OUTSIDE in out, "All 1 declared files modified" in out) == (0, False, True)
+    assert (code, OUTSIDE in out, "The declared file was modified" in out) == (0, False, True)

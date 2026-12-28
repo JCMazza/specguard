@@ -35,7 +35,8 @@ class LockedTestRule:
 
     They are compared twice: as they were before the check commands ran, and as those left
     them. The comparison is by content, not by git diff, so it does not depend on the base
-    commit, on what was committed since, or on index flags that hide an edit.
+    commit, on what was committed since, or on index flags that hide an edit. A file that
+    was written during the run fails too, even when its content is back.
     """
 
     def __init__(self, locked: LockedFilesPort) -> None:

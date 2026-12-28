@@ -12,6 +12,7 @@ from specguard.infrastructure.project_files import ProjectFiles
 from specguard.infrastructure.spec_parser import parse_spec
 from specguard.infrastructure.state_location import display_path
 from specguard.infrastructure.work_tree import enclosing_work_tree
+from specguard.infrastructure.write_stamp import write_stamp
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +100,10 @@ class FsSpecRepository:
     def digest(self, rel_path: str) -> str | None:
         """Digest what is at rel_path; None only when nothing is there (see FileDigestPort)."""
         return self._files.digest(rel_path)
+
+    def stamp(self, rel_path: str) -> str:
+        """Return what changes when rel_path is written (see FileDigestPort)."""
+        return write_stamp(self._files.root / rel_path)
 
     def is_file(self, rel_path: str) -> bool:
         """Return True when rel_path names a file in the project (see SourceReaderPort)."""

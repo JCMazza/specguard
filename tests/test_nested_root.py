@@ -47,7 +47,7 @@ def test_the_top_of_a_repository_gets_no_such_remark(git_repo: Path) -> None:
     """There is nothing outside to miss."""
     init_committed_spec(git_repo)
     (git_repo / "calc.py").write_text(DONE, encoding="utf-8")
-    assert _touched_files(git_repo).message == "All 1 declared files modified."
+    assert _touched_files(git_repo).message == "The declared file was modified."
 
 
 def test_the_remark_changes_nothing_else_about_the_verdict() -> None:

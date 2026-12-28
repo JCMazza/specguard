@@ -35,6 +35,13 @@ def _untouched(declared: AbstractSet[str], changed: AbstractSet[str]) -> list[st
     ]
 
 
+def _all_modified(count: int) -> str:
+    """Word a pass for this many declared files."""
+    return (
+        "The declared file was modified." if count == 1 else f"All {count} declared files modified."
+    )
+
+
 class TouchedFilesRule:
     """Fails on untouched declared files and undeclared runner configuration.
 
@@ -69,4 +76,4 @@ class TouchedFilesRule:
             ),
             *undeclared_concerns(undeclared, strict_scope=spec.policy.strict_scope),
         )
-        return combined(self.rule_id, concerns, f"All {len(declared)} declared files modified.")
+        return combined(self.rule_id, concerns, _all_modified(len(declared)))

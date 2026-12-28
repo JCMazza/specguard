@@ -64,6 +64,10 @@ class FakeRepository:
         text = self.files.get(rel_path)
         return None if text is None else hashlib.sha256(text.encode("utf-8")).hexdigest()
 
+    def stamp(self, rel_path: str) -> str:
+        """Return a constant: nothing here is rewritten behind the test's back."""
+        return ""
+
     def is_file(self, rel_path: str) -> bool:
         """Return True for a stored file, whatever its size."""
         return rel_path in self.files
