@@ -11,8 +11,10 @@ marked process or cannot read a process that appeared since the look before: it 
 been marked and have started the next one. A process whose environment was read once is
 not read again.
 
-The sweep is bounded: after MAX_LOOKS looks it stops with a warning. A program that keeps
-starting its own successor can therefore outlive the command.
+The sweep is bounded: after MAX_LOOKS looks it stops, with a warning if it found a marked
+process. A program that keeps starting its own successor can therefore outlive the
+command. Without one the machine is just busy: other users' processes cannot be read, and
+on macOS new ones appear all the time.
 """
 
 import contextlib
@@ -100,16 +102,16 @@ def kill_marked(
         list_pids: Returns the pid of every process.
         open_process: Returns a handle on the process with a pid; psutil.Error if it is gone.
     """
-    cleared: set[psutil.Process] = set()
+    cleared, found = set[psutil.Process](), False
     known: frozenset[int] = frozenset()
     for look in range(1, MAX_LOOKS + 1):
-        # Opening every process takes longer than a short-lived one lasts, so the ones
-        # that appeared since the look before come first.
+        # New ones first: opening every process takes longer than a short-lived one lasts.
         pids = sorted(list_pids(), key=known.__contains__)
         marked, read = _look(run_id, _handles(pids, open_process), cleared)
         kill_all(marked)
+        found |= bool(marked)
         unread_newcomers = frozenset(pids) - known - read
         known = frozenset(pids)
         if look >= MIN_LOOKS and not marked and not unread_newcomers:
             return
-    logger.warning(GAVE_UP, MAX_LOOKS, run_id)
+    logger.log(logging.WARNING if found else logging.DEBUG, GAVE_UP, MAX_LOOKS, run_id)

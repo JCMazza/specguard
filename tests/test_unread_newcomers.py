@@ -71,17 +71,22 @@ def test_only_processes_that_appeared_since_the_look_before_keep_the_sweep_going
     proc.wait()
 
 
+@pytest.mark.parametrize(("strays", "level"), [(0, logging.DEBUG), (1, logging.WARNING)])
 def test_the_sweep_gives_up_when_unreadable_processes_keep_appearing(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, strays: int, level: int
 ) -> None:
-    """A new process that is gone before it can be read in each of MAX_LOOKS looks: a warning."""
+    """New processes that nobody could read only earn a warning after a marked one."""
     run_id = new_run_id()
-    me = psutil.Process(os.getpid())
-    table = ScriptedTable(*([me, *range(GONE, GONE + count)] for count in range(MAX_LOOKS + 1)))
-    with caplog.at_level(logging.WARNING, logger="specguard"):
+    procs = sleepers(run_id, strays)
+    seen = [psutil.Process(pid) for pid in (os.getpid(), *(proc.pid for proc in procs))]
+    table = ScriptedTable(*([*seen, *range(GONE, GONE + count)] for count in range(MAX_LOOKS + 1)))
+    with caplog.at_level(logging.DEBUG, logger="specguard"):
         kill_marked(run_id, table.pids, table.open)
     assert table.unused == 1
     assert f"SPECGUARD_RUN_ID={run_id} in its environment" in caplog.text
+    assert caplog.records[-1].levelno == level
+    for proc in procs:
+        proc.wait()
 
 
 def test_newcomers_come_first_and_each_process_is_read_as_soon_as_it_is_opened() -> None:

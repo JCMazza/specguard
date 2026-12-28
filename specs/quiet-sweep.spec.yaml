@@ -1,0 +1,18 @@
+# Atomic spec: one behaviour, <= 50 lines. Split if it grows.
+id: "quiet-sweep"
+title: "A busy machine is no reason to warn"
+intent: "The clean-up after a command warns that something may still run only if it found a process of that command; new processes it merely could not read are noted at debug level."
+touches:
+  - "src/specguard/infrastructure/process_kill.py"
+  - "tests/test_unread_newcomers.py"
+invariants:
+  - id: "checks-pass"
+    description: "`uv run pytest -q -n auto` exits 0"
+    command: "uv run pytest -q -n auto"
+base_ref: "3ad094b6904a4ca9f7f88be9d337265bbbdd8878"
+policy:
+  require_tests: false
+  strict_scope: false  # true = a change outside touches fails
+  max_changed_files: null  # null = no limit
+  max_diff_lines: null  # null = no limit
+  locked_patterns: ["*.locked.test.*", "*_locked_test.go"]
